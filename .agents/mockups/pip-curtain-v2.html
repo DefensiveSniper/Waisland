@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>A 岛下垂帘 · 卷帘三态设计 v2</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9e9ec; --dim:#9a9aa2; --line:#2a2a30; --accent:#3a9bff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0c0c0e; color:var(--ink);
+          font:14px/1.75 -apple-system,"PingFang SC",system-ui,sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  .sub { color:var(--dim); margin:0 0 30px; font-size:13px; }
+  h2 { font-size:16px; margin:36px 0 4px; }
+  h3 { font-size:14px; margin:22px 0 4px; color:#cfd0d8; }
+  .note { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  .stage { position:relative; width:100%; aspect-ratio:1800/1169; border-radius:10px;
+            overflow:hidden; border:1px solid var(--line);
+            background:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNTEyIDk4MiI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxZjNhNGQiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxMDE4MjAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTUxMiIgaGVpZ2h0PSI5ODIiIGZpbGw9InVybCgjZykiLz48cmVjdCB3aWR0aD0iMTUxMiIgaGVpZ2h0PSIzMyIgZmlsbD0iIzBiMTAxNSIvPjxyZWN0IHg9IjE3MCIgeT0iNjAiIHdpZHRoPSIxMTcwIiBoZWlnaHQ9IjgzMCIgcng9IjEyIiBmaWxsPSIjMjYyODJjIi8+PC9zdmc+) center/cover no-repeat; }
+  .stage::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,.3); }
+  .stage > * { position:absolute; z-index:2; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
+  .row .cap-t { font-size:12px; color:var(--dim); margin:6px 0 0; text-align:center; }
+  .island { left:43.889%; top:0; width:12.222%; height:3.422%; background:#000;
+             border-radius:0 0 12px 12px; display:flex; align-items:center;
+             justify-content:center; gap:5px; font-size:9px; color:#cfcfd6; }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--accent);
+          box-shadow:0 0 8px var(--accent); }
+  .handle { background:rgba(0,0,0,.72); border-radius:0 0 6px 6px;
+             box-shadow:0 0 0 .5px rgba(255,255,255,.14), 0 2px 10px rgba(0,0,0,.5); }
+  .shot { background:#15161a; border:1px solid #34353c; border-top:none;
+           box-shadow:0 14px 34px rgba(0,0,0,.55); overflow:hidden; }
+  .shot .body { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                 color:#5c5d66; font-size:10px;
+                 background:repeating-linear-gradient(135deg,#1b1c21 0 8px,#191a1f 8px 16px); }
+  .cap { position:absolute; left:0; right:0; display:flex; align-items:center; gap:5px;
+          padding:0 9px; font-size:9px; color:#c9cad2; background:#0f1013; }
+  .chev { margin-left:auto; color:#8b8c95; }
+  .cursor { width:11px; height:11px; border-radius:50%; border:2px solid #fff;
+             background:rgba(255,255,255,.22); box-shadow:0 0 10px rgba(255,255,255,.5); }
+  .outline { border:2px solid var(--accent); border-radius:10px;
+              box-shadow:0 0 0 1px rgba(58,155,255,.3), 0 0 30px rgba(58,155,255,.3) inset; }
+  .badge { background:var(--accent); color:#04121f; font-size:9px; font-weight:600;
+            padding:2px 7px; border-radius:5px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:8px; }
+  th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#141419; font-weight:600; }
+  code { background:#17181d; padding:1px 5px; border-radius:4px; font-size:12px; }
+  .box { border-left:3px solid var(--accent); background:#111319; padding:13px 16px;
+          border-radius:0 8px 8px 0; margin:14px 0; }
+  .zoombox { position:relative; aspect-ratio:640/380; overflow:hidden; border-radius:10px;
+              border:1px solid var(--line); }
+  .zoombox .stage { position:absolute; top:0; left:-90.6%; width:281.25%; border:none;
+                     border-radius:0; }
+  ul { margin:6px 0 0; padding-left:20px; } li { margin:3px 0; }
+</style></head><body><div class="wrap">
+
+<h1>A 岛下垂帘 · 卷帘三态 <span style="color:var(--dim);font-size:14px">v2</span></h1>
+<p class="sub">物理隐喻是<b>卷帘</b>：向上收、向下放。收起不是"隐藏一个面板"，而是<b>把帧停掉</b> —— 见下方性能约定。</p>
+
+<h2>三态</h2>
+<div class="row">
+  <div><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="handle" style="left:46.667%;top:3.422%;width:6.667%;height:0.428%;"></div></div>
+       <p class="cap-t">① 收起 · 只留一条 5pt 帘轴</p></div>
+  <div><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:2.053%;border-radius:0 0 14px 14px;"><div class="cap" style="top:0;height:2.053%;">⏱ 时钟 · 点击「开始」<span class="chev">⌄</span></div><div style="position:absolute;left:0;right:0;top:2.053%;bottom:0;"></div></div></div>
+       <p class="cap-t">② 帘头 · 只有一行文字状态</p></div>
+  <div><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:22.926%;border-radius:0 0 14px 14px;"><div class="cap" style="top:0;height:2.053%;">⏱ 时钟 · 点击「开始」<span class="chev">⌃</span></div><div style="position:absolute;left:0;right:0;top:2.053%;bottom:0;"><div class="body">被操控窗口实时画面</div><div class="cursor" style="position:absolute;left:44%;top:54%;"></div></div></div></div>
+       <p class="cap-t">③ 展开 · 实时画面 + 虚拟光标</p></div>
+</div>
+
+<h3 style="margin-top:26px">放大细节（刘海周边 640×380 点）</h3>
+<div class="row">
+  <div><div class="zoombox"><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="handle" style="left:46.667%;top:3.422%;width:6.667%;height:0.428%;"></div></div></div><p class="cap-t">① 帘轴 5pt · 下拉手柄</p></div>
+  <div><div class="zoombox"><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:2.053%;border-radius:0 0 14px 14px;"><div class="cap" style="top:0;height:2.053%;">⏱ 时钟 · 点击「开始」<span class="chev">⌄</span></div><div style="position:absolute;left:0;right:0;top:2.053%;bottom:0;"></div></div></div></div><p class="cap-t">② 帘头 24pt · 一行状态 + ⌄</p></div>
+  <div><div class="zoombox"><div class="stage"><div class="island"><span class="dot"></span>操作 时钟</div><div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:22.926%;border-radius:0 0 14px 14px;"><div class="cap" style="top:0;height:2.053%;">⏱ 时钟 · 点击「开始」<span class="chev">⌃</span></div><div style="position:absolute;left:0;right:0;top:2.053%;bottom:0;"><div class="body">被操控窗口实时画面</div><div class="cursor" style="position:absolute;left:44%;top:54%;"></div></div></div></div></div><p class="cap-t">③ 展开 · 上沿与刘海无缝</p></div>
+</div>
+
+<div class="box">
+  <b>为什么要中间这一态。</b>只有「收起 / 展开」两态时，用户想知道"进行到哪一步"就必须承受一块 260pt 高的画面。
+  帘头态用一行字（<code>时钟 · 点击「开始」</code>）回答同一个问题，成本是 24pt —— 它才是长时间任务的<b>默认停靠态</b>。
+</div>
+
+<h2>D + A 同屏</h2>
+<p class="note">两层分工明确：<b>描边</b>回答「动的是哪个窗口」（在真实位置，不搬像素）；<b>垂帘</b>回答「它现在长什么样」（目标被遮挡或在别的 Space 时唯一有效）。两者共用同一 accent 色，视觉上是一组。</p>
+<div class="stage">
+  <div class="island"><span class="dot"></span>操作 时钟</div>
+  <div class="outline" style="left:11.111%;top:5.304%;width:77.778%;height:85.543%;"></div>
+  <div class="badge" style="left:11.667%;top:6.159%;">WAI 正在操作</div>
+  <div class="cursor" style="left:42.222%;top:44.482%;"></div>
+  <div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:22.926%;border-radius:0 0 14px 14px;"><div class="cap" style="top:0;height:2.053%;">⏱ 时钟 · 点击「开始」<span class="chev">⌃</span></div><div style="position:absolute;left:0;right:0;top:2.053%;bottom:0;"><div class="body">被操控窗口实时画面</div><div class="cursor" style="position:absolute;left:44%;top:54%;"></div></div></div>
+</div>
+
+<h2>状态机</h2>
+<table>
+<tr><th style="width:26%">触发</th><th>目标态</th><th>理由</th></tr>
+<tr><td>本轮首个 CU 动作</td><td><b>帘头</b></td><td>先给一行字，不上来就占屏；用户要看画面自己拉</td></tr>
+<tr><td>用户向下拖 / 点帘头</td><td><b>展开</b></td><td>手势跟手，松手吸附到最近态</td></tr>
+<tr><td>用户向上拖 / 点 ⌃</td><td><b>收起</b></td><td>本轮内不再自动弹出 —— 用户已表达"别挡我"</td></tr>
+<tr><td>turn 结束 / 用户接管</td><td><b>收起</b></td><td>与虚拟光标、雾同一拍收场（复用 <code>releaseComputerLease</code>）</td></tr>
+<tr><td>目标 app 切换</td><td>维持当前态</td><td>只换内容与帘头文字，不打断用户已选的高度</td></tr>
+<tr><td>动作失败</td><td>维持当前态 + 帘头标红</td><td>失败信息在处理过程列表里已有，这里只做提示</td></tr>
+</table>
+
+<h2>性能约定（这是"收缩"的真正收益）</h2>
+<div class="box">
+  <ul>
+    <li><b>收起 = 不推帧。</b>内核侧停止周期截图，开销归零。收起不是"把画面藏起来"，是"根本不去拍"。</li>
+    <li><b>帘头态 = 不推帧。</b>只靠已有的 <code>cursor_sink</code> 动作上报更新那一行文字，零额外截图。</li>
+    <li><b>只有展开态才推帧</b>，目标 ~2fps、JPEG、按帘宽（380pt @2x = 760px）下采样后再传 —— 不复用 <code>get_app_state</code> 那张全尺寸截图（那条链路正是你反馈"传图 &gt;3s"的地方，两者必须分开）。</li>
+    <li>帧走<b>已有的 localhost 旁路</b>（<code>/overlay/*</code>），不进 app-server 事件协议。</li>
+  </ul>
+</div>
+
+<h2>细节约定</h2>
+<h3>几何</h3>
+<ul>
+  <li>帘宽 380pt，居中于刘海中线（x 710–1090）；下沿圆角 14pt，上沿<b>无</b>圆角、无上边框 —— 与刘海底边严丝合缝，视觉上是"从岛里拉出来的"。</li>
+  <li>展开高度 = 帘头 24pt + 画面。画面按目标窗口宽高比自适应，上限 300pt，下限 160pt。</li>
+  <li>收起态残留 5pt 高、120pt 宽的帘轴，仅在 CU 期间存在；非 CU 期间整条消失。</li>
+</ul>
+<h3>动效</h3>
+<ul>
+  <li>展开/收起走<b>高度</b>动画（0.22s ease-out），不是淡入淡出 —— 卷帘不会"渐隐"。</li>
+  <li>拖拽跟手，松手按最近态吸附；越过中点即切换。</li>
+  <li>画面首帧到达前显示帘头 + 骨架纹理，不显示空白。</li>
+</ul>
+<h3>边界</h3>
+<ul>
+  <li><b>多会话</b>：岛只有一条帘，只显示<b>当前活动会话</b>的目标；其它会话也在 CU 时，帘头右侧加 <code>+1</code> 角标，点它切会话。</li>
+  <li><b>目标窗口正好在帘下方</b>：不做自动避让（会引入位置记忆与抖动），交给用户收起 —— 这正是三态存在的意义。</li>
+  <li><b>穿透</b>：帘体不接收点击穿透 —— 与虚拟光标叠层相反，它是可交互的（要能拖、能点）。因此必须<b>严格限制在帘的矩形内</b>，不得像光标层那样铺满屏。</li>
+  <li><b>全屏 app</b>：目标在全屏 Space 时帘随岛一起隐藏（沿用 <code>hideInFullscreen</code> 既有语义），此时只剩 D 的描边。</li>
+</ul>
+
+<h2>D 的补充约定</h2>
+<ul>
+  <li>描边画在<b>目标窗口的可见区</b>（复用 <code>WindowVisibility.occlusion</code>，被遮挡处不画），而不是整个窗口边框 —— 否则会在压在上面的窗口上画出穿帮的线。</li>
+  <li>完全被遮挡 → 描边自动隐去，此时垂帘是唯一可感知面（两层互补的分工点）。</li>
+  <li>角标「WAI 正在操作」贴在可见区左上角；可见区太小（&lt;160×80）时只留描边、不放角标。</li>
+</ul>
+
+</div></body></html>

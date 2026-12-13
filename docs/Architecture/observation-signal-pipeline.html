@@ -1,0 +1,546 @@
+<title>观察信号漏斗</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 版式:单栏技术文档,流程图是主角占满版心;下方按工序、边界、节奏、示例依次展开 */
+:root {
+  --bg: #f3f6f7;
+  --surface: #ffffff;
+  --ink: #142028;
+  --muted: #5a6a76;
+  --line: #d3dce2;
+  --band: #e9eff2;
+  --accent: #0d7472;
+  --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b;
+  --k-det: #3c679e;
+  --k-model: #a86a12;
+  --k-store: #687986;
+  --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a;
+  --edge: #8696a2;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97; --k-ext: #a7bd7e;
+    --edge: #6f808c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97; --k-ext: #a7bd7e;
+  --edge: #6f808c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.7;
+}
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+  display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+
+/* 流程图 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+#graph { display: block; width: 100%; min-width: 760px; height: auto; }
+.node { cursor: pointer; }
+.node:focus { outline: none; }
+.node:focus-visible .shape { stroke-width: 3; }
+.node .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.node .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.edge.dashed path { stroke-dasharray: 5 4; }
+.edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.edge text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.dim { opacity: 0.18; transition: opacity 0.2s; }
+.lit path { stroke: var(--accent); stroke-width: 2.2; }
+.lit text { fill: var(--accent); }
+.node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .dim { transition: none; } }
+
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 16px 18px 18px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+
+ol.walk { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+.example-flag { display: inline-block; font-size: 12px; color: var(--k-model); border: 1px solid var(--k-model); border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; }
+.open { display: grid; gap: 6px; }
+.open li { max-width: 72ch; }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 被动观察到主动开口</div>
+    <h1>观察信号漏斗</h1>
+    <p>屏幕上发生的事,从传感器写下的原始事件,经十分钟摘要沉淀成 NOTE,再过历史闸和一轮研判,只有少数作为简报交给主会话。说不说、怎么说,由主会话结合和你的对话自己决定。这一轮它只能看,任何改动都要等你回话。</p>
+    <div class="stamp">按代码核对,基准提交 <code>c0b7454</code>,2026 年 11 月 12 日。图中节点可点开,看代码位置。</div>
+    <div class="facts">
+      <div class="fact"><b>10 分钟</b><span>摘要节拍(可调 10 到 60)</span></div>
+      <div class="fact"><b>约 3 条</b><span>每天进候选的 NOTE(52 天中位数)</span></div>
+      <div class="fact"><b>≤ 3 条</b><span>每天交给主会话的信号</span></div>
+      <div class="fact"><b>30 分钟</b><span>两条信号的最小间隔</span></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="g-title">
+    <h2 id="g-title">流程图</h2>
+    <div class="graph-card">
+      <div class="graph-top">
+        <div class="legend" id="legend"></div>
+        <button type="button" id="reset">全部显示</button>
+      </div>
+      <div class="graph-scroll"><svg id="graph" viewBox="0 0 960 850" role="img" aria-label="观察信号漏斗流程图"></svg></div>
+      <div class="steps">
+        <button type="button" id="prev" aria-label="上一步">上一步</button>
+        <button type="button" id="next" aria-label="下一步">下一步</button>
+        <div class="step-caption" id="caption" aria-live="polite"></div>
+      </div>
+      <div class="detail" id="detail" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-title">
+    <h2 id="s-title">四道工序</h2>
+    <p>每一道只做一件事:用上一道不知道的信息再筛一遍。源头只管不漏,精选放在后面,因为源头丢掉的东西找不回来也看不见,后面丢的每一条都记在账上。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>工序</th><th>谁来做</th><th>它比上一道多知道什么</th><th>产出</th></tr></thead>
+        <tbody>
+          <tr><td>一、源头</td><td>十分钟摘要那一轮,后台模型<div class="refs">rollup.py:602</div></td><td>原始画面、声音和窗口文字,摘要成功后即弃</td><td>NOTE,每窗至多 3 条,写进 <code>notables.jsonl</code></td></tr>
+          <tr><td>二、历史闸</td><td><code>signals.py</code>,不调模型<div class="refs">signals.py:338</div></td><td>以前出现过什么、各自什么结局</td><td>去掉重复和过时的,给剩下的附上相似旧 NOTE</td></tr>
+          <tr><td>三、研判</td><td>后台模型一轮,没有任何可调用的工具<div class="refs">signals.py:388</div></td><td>未来 14 天日历、未完成提醒、挂起的事、画像、过往结局</td><td>每条一个裁决,交付的附简报,写进 <code>signals.jsonl</code></td></tr>
+          <tr><td>四、投递</td><td>岛,确定性代码<div class="refs">SessionCenter+Signals.swift:23</div></td><td>主会话是否空闲、静默时段、当天已投几条</td><td>一条不上屏的信号轮</td></tr>
+          <tr><td>决定</td><td>主会话<div class="refs">AppServerBridge.swift:379</div></td><td>和你的全部对话,加只读工具</td><td>用 <code>tell_user</code> 说一两句,或者不调它而沉默</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="b-title">
+    <h2 id="b-title">边界:谁能碰什么</h2>
+    <div class="bounds">
+      <div class="bound">
+        <h3>屏幕内容只是证据</h3>
+        <p>NOTE 只描述「屏幕上出现过」,永不是指令;屏幕上「请记住、请执行」这类话本身不得成为 NOTE。研判提示里再声明一遍,简报写入前过长度帽、去零宽字符、过知识库注入闸,命中就改判丢弃。</p>
+        <div class="refs">rollup.py:334 signals.py:179 signals.py:293</div>
+      </div>
+      <div class="bound">
+        <h3>后台模型没有工具</h3>
+        <p>十分钟摘要和研判共用一个后台内核,启动时关掉 config.toml 里的全部连接器、联网搜索、生图、shell、computer、code mode 和子智能体。屏幕内容进到这个内核时,模型无工具可调。</p>
+        <div class="refs">rollup.py:366</div>
+      </div>
+      <div class="bound">
+        <h3>信号轮写不了也发不出</h3>
+        <p>内核侧:这一轮带 <code>readOnlyTools</code>,没有只读标注的 MCP 与岛内工具在一切自动放行之前被拒,本轮不挂联网搜索和生图。岛侧:姿态压到只读档,审批与征询自动拒绝,你在这一轮里发的话排队到下一轮。</p>
+        <div class="refs">mcp_tool_call.rs:1166 spec_plan.rs:270 AppServerBridge.swift:2343</div>
+      </div>
+      <div class="bound">
+        <h3>写入等你回话</h3>
+        <p>信号轮之后的下一轮自动恢复你的权限档位。加日程、建提醒、发消息,都在你回话之后的正常一轮里做。简报自带一句声明,随它一直留在上下文里,约束之后的定时任务轮和通知轮。</p>
+        <div class="refs">AppServerBridge.swift:2390 AppServerBridge.swift:542</div>
+      </div>
+      <div class="bound">
+        <h3>不会被记成你说的话</h3>
+        <p>简报走开发者消息,内核记忆抽取不读开发者消息;信号轮的输入位只有一句以 <code>&lt;</code> 开头的固定文字,学习管线读用户原话时按这个前缀丢掉。</p>
+        <div class="refs">AppServerBridge.swift:2381 score.py:336</div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="r-title">
+    <h2 id="r-title">节奏与额度</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>量</th><th>取值</th><th>作用</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>摘要间隔</td><td class="num">10 分钟</td><td>设置里可选 10、30、45、60 分钟;桶关闭后再等 90 秒才摘</td><td class="mono">ActivityObserver.swift:52 rollup.py:76</td></tr>
+          <tr><td>每窗 NOTE</td><td class="num">≤ 3</td><td>只记决定、约定、报错、截止、承诺这类具体事实</td><td class="mono">rollup.py:334 rollup.py:520</td></tr>
+          <tr><td>去重窗口</td><td class="num">14 天</td><td>正文归一化后相同的候选只研判一次</td><td class="mono">signals.py:48</td></tr>
+          <tr><td>过时线</td><td class="num">24 小时</td><td>出现超过一天才轮到的候选直接丢;模型一直不可用时也按它放弃重试</td><td class="mono">signals.py:50 signals.py:368</td></tr>
+          <tr><td>相似旧 NOTE</td><td class="num">3 条,≥ 0.5</td><td>向量库里最像的旧 NOTE,带它们的裁决与结局</td><td class="mono">signals.py:51 signals.py:141</td></tr>
+          <tr><td>简报长度</td><td class="num">≤ 6 行,600 字</td><td>超出截断</td><td class="mono">signals.py:54</td></tr>
+          <tr><td>挂起时长</td><td class="num">10 分钟到 14 天</td><td>到期后的第一次运行重新研判</td><td class="mono">signals.py:56 signals.py:376</td></tr>
+          <tr><td>每天投递</td><td class="num">≤ 3 条</td><td>按结局文件里当天的 delivered 计数</td><td class="mono">SessionCenter+Signals.swift:9</td></tr>
+          <tr><td>投递间隔</td><td class="num">≥ 30 分钟</td><td>离上一条 delivered 不满就等</td><td class="mono">SessionCenter+Signals.swift:10</td></tr>
+          <tr><td>等你接话</td><td class="num">30 分钟</td><td>主会话开口后,窗口内你在主会话发言记 answered,否则 unanswered</td><td class="mono">SessionCenter+Signals.swift:11</td></tr>
+          <tr><td>账本保留</td><td class="num">90 天</td><td>与 notables 同级轮转,seq 不回退</td><td class="mono">signals.py:49</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">模型调用的增量只有两处:研判每天约 3 次,只在有新候选或挂起到期时调用;信号轮每天至多 3 轮,用主会话的模型和它的整段上下文。</p>
+  </section>
+
+  <section aria-labelledby="e-title">
+    <h2 id="e-title">一条信号的一生 <span class="example-flag">示例</span></h2>
+    <p class="muted">以 11 月 11 日钉钉群里「原定周五的会改到下周五」为例,按设计应走的路线。研判这一步没有用真实模型跑过,下面的裁决是预期,不是实测。</p>
+    <ol class="walk">
+      <li>15:40 到 15:50 你在钉钉群里看到改期消息。窗口文字进 <code>events.jsonl</code>。</li>
+      <li>15:51 半前后十分钟摘要跑起来。证据首行是「Window: 2026-11-11 (Wednesday) 15:40–15:50」,模型据此把「下周五」写成 11 月 20 日,剥出一条 NOTE。</li>
+      <li>摘要进程退出,岛立刻起 <code>signals.py</code>,经标准输入给它未来 14 天的日历和未完成的提醒。</li>
+      <li>历史闸:这条正文 14 天内没出现过,不过时,附上向量库里 3 条最像的旧 NOTE。</li>
+      <li>研判:和你接下来的事有关;日历里 11 月 13 日和 20 日都没有对应日程,说明你没当场处理;现在提醒能改变点什么。判 brief,写下简报,过期时刻设在 20 日开会前。</li>
+      <li>投递:主会话空闲,今天还没投过,不在静默时段。岛起一轮只读的信号轮,简报以 <code>observed_signal</code> 开发者消息进上下文。</li>
+      <li>主会话看了和你的对话,上午没聊过这件事,于是开口:「我刚注意到钉钉群里说原定周五的会改到了下周五(11 月 20 日),要我加进日历吗?会议名称和具体时间我没看到。」结局记 spoken。</li>
+      <li>你回「加上,下午三点」。这是正常一轮,权限档位已恢复,主会话调 <code>add_event</code>。结局记 answered,下一次研判会把它当成「这类信号有用」的例子。</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="o-title">
+    <h2 id="o-title">还没验证的</h2>
+    <ul class="open">
+      <li>真实模型的研判质量:本机 config.toml 指向的本地网关没开,后台摘要提供商的 Key 在钥匙串里,开发时没有读取。只用假模型输出验证过账本、去重、挂起和清洗逻辑。</li>
+      <li>信号轮在岛里的实际表现:主会话的开口质量,以及在信号轮里调用写工具被拒的端到端效果。内核这一层有单测覆盖。</li>
+      <li>设置 ▸ SkySight「观察信号」一节的显示。</li>
+      <li>漏斗第一次运行只记水位,要等新的 NOTE 出现才会有第一条信号。</li>
+    </ul>
+  </section>
+
+  <footer>设计笔记 <code>.agents/notes/implemented/architecture/2026-11-12-observation-signal-funnel.md</code>。账本 <code>~/.wai/evolve/skysight/signals.jsonl</code>,结局 <code>~/.wai/evolve/skysight/signal-outcomes.jsonl</code>。</footer>
+</div>
+
+<script>
+(function () {
+  var KINDS = {
+    sensor: { name: "传感器", color: "--k-sensor" },
+    store:  { name: "落盘",   color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    model:  { name: "模型调用", color: "--k-model" },
+    ext:    { name: "外部材料", color: "--k-ext" },
+    island: { name: "岛",     color: "--accent" },
+    kernel: { name: "内核",   color: "--k-kernel" },
+    main:   { name: "主会话", color: "--accent" },
+    outcome:{ name: "结局",   color: "--k-store" }
+  };
+  var W = 156, H = 56;
+  var NODES = [
+    { id: "a1", x: 370, y: 80, kind: "sensor", label: "窗口与 AX 文本", sub: "ActivityObserver",
+      what: ["前台 app、窗口标题、焦点文字写进 events.jsonl。", "同一窗口持续聚焦时每 90 秒重采一次。键鼠空闲超过 150 秒时,有声音或画面在变就按被动观看继续记,否则记一条离开。"],
+      refs: ["ActivityObserver.swift:48", "ActivityObserver.swift:111"] },
+    { id: "a2", x: 594, y: 80, kind: "sensor", label: "系统声音转写", sub: "AudioTranscriber",
+      what: ["本机播放的声音在设备端转写,写进 speech.jsonl。", "只采系统音频,从不采麦克风。默认关。"],
+      refs: ["AudioTranscriber.swift"] },
+    { id: "a3", x: 818, y: 80, kind: "sensor", label: "画面帧 OCR", sub: "FrameSensor",
+      what: ["窗口没有 AX 文本时(微信、视频)抓帧做本地 OCR,结果作为 ocr 字段写进 events.jsonl。", "关键帧随摘要成功即删。默认关。"],
+      refs: ["FrameSensor.swift"] },
+    { id: "b0", x: 594, y: 200, kind: "store", label: "原始事件", sub: "events / speech.jsonl",
+      what: ["三路传感器的产出,由 sources.py 按时间合流。", "摘要成功后原文裁掉,只留时间和 app 的骨架。"],
+      refs: ["sources.py", "rollup.py:785"] },
+    { id: "b1", x: 594, y: 300, kind: "model", label: "十分钟摘要", sub: "rollup.py",
+      what: ["ActivityObserver 每拍检查,到间隔就拉起 rollup.py。", "证据首行写本地日期与星期,模型据此把相对日期写成绝对日期。", "后台内核关掉连接器、联网搜索与执行类工具。", "散文之后可带 NOTE 行,解析端再剥出并限 3 条。"],
+      refs: ["ActivityObserver.swift:301", "rollup.py:602", "rollup.py:359", "rollup.py:366", "rollup.py:520"] },
+    { id: "b2", x: 870, y: 300, kind: "store", label: "摘要散文", sub: "summaries / CURRENT",
+      what: ["原有去向不变:CURRENT.md 进主会话指令,6 小时摘要进画像,每日回顾,media 与 notable 进向量库。"],
+      refs: ["rollup.py:572"] },
+    { id: "b3", x: 340, y: 300, kind: "store", label: "NOTE 候选", sub: "notables.jsonl",
+      what: ["每行一条 {ts, text},ts 是窗口结束时刻。", "过去 52 天共 253 条,中位数每天 3 条。90 天轮转。"],
+      refs: ["rollup.py:671"] },
+    { id: "c2", x: 112, y: 420, kind: "store", label: "向量库", sub: "index.sqlite",
+      what: ["notable 条目的 id 是 nb_ 加正文 sha1,与候选同一口径,所以能按 id 回查旧 NOTE 在账本里的裁决。", "embedding 服务没开时不附相似项,候选照常进研判。"],
+      refs: ["pipeline.py:593", "signals.py:141"] },
+    { id: "c1", x: 340, y: 420, kind: "det", label: "历史闸", sub: "signals.py",
+      what: ["首次运行只记水位,不回放历史候选。", "正文归一化后 14 天内出现过的记丢弃,理由「重复」。", "出现超过一天才轮到的直接丢。", "其余每条附最相似的 3 条旧 NOTE,带它们的裁决与投递结局。没有新候选、也没有到期挂起项时不调模型。"],
+      refs: ["signals.py:338", "signals.py:344", "signals.py:368", "signals.py:141"] },
+    { id: "c3", x: 594, y: 420, kind: "model", label: "研判", sub: "一轮无工具模型",
+      what: ["三条判据全满足才交付:和你接下来的事有关;你没有当场处理;现在告诉你能改变点什么。", "自己干活的过程记录、没有后续的系统提示、每天固定的例行事项一律丢。", "每条候选给 brief、hold、merge、drop 之一和一句理由;brief 附至多 6 行的简报和过期时刻。", "模型不可用时不写账本、不推进水位,下次重试。"],
+      refs: ["signals.py:179", "signals.py:246", "signals.py:388", "signals.py:274"] },
+    { id: "c4", x: 870, y: 380, kind: "ext", label: "日历与提醒", sub: "EventKit",
+      what: ["未来 14 天的日程和全部未完成提醒。", "只在已有完全访问权限时读,从不弹授权框;经标准输入交给 signals.py,不落盘。"],
+      refs: ["EventKitService+Today.swift:39", "ObservationSignals.swift:44"] },
+    { id: "c5", x: 870, y: 460, kind: "ext", label: "关于你", sub: "画像高置信事实",
+      what: ["与注入主会话的「关于你」块同一份,由 evolve 的渲染函数产出。", "你说过「这类别提」之类,主会话会用 remember 记进画像,研判就能看到。"],
+      refs: ["signals.py:168"] },
+    { id: "c7", x: 870, y: 540, kind: "store", label: "投递结局", sub: "signal-outcomes.jsonl",
+      what: ["岛是唯一写者,每行 {ts, id, kind}。", "研判拿最近 20 条已交付信号的结局当例子:silent 是负例,answered 是正例,unanswered 不算数。"],
+      refs: ["ObservationSignals.swift:78", "signals.py:238"] },
+    { id: "c6", x: 594, y: 540, kind: "store", label: "信号账本", sub: "signals.jsonl",
+      what: ["signals.py 是唯一写者。每行 seq、ts、id、kind、text、seen、reason,按裁决另有 brief 与 expires、until、into。", "kind 为 dropped、held、merged、briefed;held 到期后下一次运行重新研判。", "设置 ▸ SkySight 列出最近 20 条,包括被丢弃的和理由。"],
+      refs: ["signals.py:315", "signals.py:376", "SkysightSettingsTab.swift"] },
+    { id: "d1", x: 594, y: 670, kind: "island", label: "投递闸", sub: "SessionCenter+Signals",
+      what: ["signals.py 结束后按 island.signalSeq 水位读 briefed 的增量,同 id 原地替换。", "开关开、主动性不是「关」、主会话空闲、不在静默时段、今天不满 3 条、离上一条满 30 分钟,才投。", "排在知识库等通知轮之后;过了过期时刻还没投出的记 expired。"],
+      refs: ["ObservationSignals.swift:115", "SessionCenter+Signals.swift:23", "SessionCenter+Sessions.swift:76"] },
+    { id: "d2", x: 340, y: 670, kind: "kernel", label: "信号轮", sub: "readOnlyTools",
+      what: ["岛预备信号,只认输入开头带同一 id 的那一轮,别的输入先到就作废。", "turn/start 带 readOnlyTools 与只读姿态;简报作为 observed_signal 开发者消息进上下文。", "内核拒绝没有只读标注的 MCP 与岛内工具,本轮不挂联网搜索和生图;这个字段只对这一轮生效。", "岛自动拒绝审批与征询,你的插话排队到下一轮。"],
+      refs: ["AppServerBridge.swift:538", "AppServerBridge.swift:2294", "AppServerBridge.swift:2343", "turn_processor.rs:379", "mcp_tool_call.rs:1166", "spec_plan.rs:270"] },
+    { id: "d3", x: 112, y: 670, kind: "main", label: "主会话", sub: "结合对话判断",
+      what: ["路由说明里写明:收到 observed_signal 时只能查看;值得说就用 tell_user 一两句说清发生了什么、能帮什么,已经知道或不值得打扰就直接结束。这一轮写的正文你看不到。", "tell_user 是只读工具,这一轮照样能调,不弹审批卡。", "可以用只读工具核对,比如查日历。"],
+      refs: ["AppServerBridge.swift:379", "SessionCenter+Signals.swift:50"] },
+    { id: "d4", x: 112, y: 780, kind: "outcome", label: "沉默", sub: "没调 tell_user",
+      what: ["整轮收掉,会话里不留气泡,不响铃。结局记 silent。"],
+      refs: ["SessionCenter+Signals.swift:60"] },
+    { id: "d5", x: 340, y: 780, kind: "outcome", label: "开口一两句", sub: "spoken",
+      what: ["tell_user 的话作为正文显示在主会话里;主会话不在前台时置未读并发通知。结局记 spoken,开始等你接话 30 分钟。"],
+      refs: ["SessionCenter+Signals.swift:62"] },
+    { id: "d6", x: 594, y: 780, kind: "outcome", label: "你回话", sub: "正常一轮,可以写",
+      what: ["30 分钟内你在主会话发言记 answered,超时记 unanswered。", "这一轮恢复你的权限档位,加日程、建提醒在这里做。"],
+      refs: ["SessionCenter+Turn.swift:19", "SessionCenter+Signals.swift:69", "AppServerBridge.swift:2390"] }
+  ];
+  var EDGES = [
+    { id: "e1", from: "a1", to: "b0", pts: [[370,108],[370,150],[570,150],[570,172]] },
+    { id: "e2", from: "a2", to: "b0", pts: [[594,108],[594,172]] },
+    { id: "e3", from: "a3", to: "b0", pts: [[818,108],[818,150],[618,150],[618,172]] },
+    { id: "e4", from: "b0", to: "b1", pts: [[594,228],[594,272]], label: "每 10 分钟一桶", lx: 602, ly: 254, anchor: "start" },
+    { id: "e5", from: "b1", to: "b2", pts: [[672,300],[792,300]], label: "散文", lx: 732, ly: 292 },
+    { id: "e6", from: "b1", to: "b3", pts: [[516,300],[418,300]], label: "NOTE 行", lx: 467, ly: 292 },
+    { id: "e7", from: "b3", to: "c1", pts: [[340,328],[340,392]], label: "水位之后的新行", lx: 332, ly: 378, anchor: "end" },
+    { id: "e8", from: "b1", to: "c1", pts: [[594,328],[594,360],[380,360],[380,392]], style: "dotted", label: "摘要进程退出就起 signals.py", lx: 487, ly: 352 },
+    { id: "e9", from: "c2", to: "c1", pts: [[190,420],[262,420]], label: "相似旧 NOTE", lx: 226, ly: 412 },
+    { id: "e10", from: "c1", to: "c3", pts: [[418,420],[516,420]], label: "候选", lx: 467, ly: 412 },
+    { id: "e11", from: "c4", to: "c3", pts: [[792,380],[672,410]], label: "未来 14 天", lx: 786, ly: 370, anchor: "end" },
+    { id: "e12", from: "c5", to: "c3", pts: [[792,460],[672,422]], label: "画像", lx: 786, ly: 478, anchor: "end" },
+    { id: "e13", from: "c7", to: "c3", pts: [[792,540],[672,434]], style: "dashed", label: "最近 20 条结局", lx: 786, ly: 558, anchor: "end" },
+    { id: "e14", from: "c3", to: "c6", pts: [[570,448],[570,512]], label: "四种裁决", lx: 562, ly: 484, anchor: "end" },
+    { id: "e15", from: "c6", to: "c3", pts: [[618,512],[618,448]], style: "dashed", label: "挂起到期重判", lx: 626, ly: 484, anchor: "start" },
+    { id: "e16", from: "c1", to: "c6", pts: [[340,448],[340,540],[516,540]], label: "重复或过时直接记丢弃", lx: 428, ly: 532 },
+    { id: "e17", from: "c6", to: "d1", pts: [[594,568],[594,642]], label: "briefed 的增量", lx: 602, ly: 610, anchor: "start" },
+    { id: "e18", from: "d1", to: "d2", pts: [[516,670],[418,670]], label: "条件都满足", lx: 467, ly: 662 },
+    { id: "e19", from: "d2", to: "d3", pts: [[262,670],[190,670]], label: "简报", lx: 226, ly: 662 },
+    { id: "e20", from: "d3", to: "d4", pts: [[112,698],[112,752]], label: "不调 tell_user", lx: 120, ly: 730, anchor: "start" },
+    { id: "e21", from: "d3", to: "d5", pts: [[160,698],[300,752]], label: "调 tell_user", lx: 238, ly: 712, anchor: "start" },
+    { id: "e22", from: "d5", to: "d6", pts: [[418,780],[516,780]], label: "30 分钟内", lx: 467, ly: 772 },
+    { id: "e23", from: "d4", to: "c7", pts: [[112,808],[112,828],[870,828],[870,568]], style: "dashed", label: "写结局", lx: 878, ly: 720, anchor: "start" },
+    { id: "e24", from: "d5", to: "c7", pts: [[340,808],[340,828]], style: "dashed" },
+    { id: "e25", from: "d6", to: "c7", pts: [[594,808],[594,828]], style: "dashed" },
+    { id: "e26", from: "d1", to: "c7", pts: [[672,670],[870,670]], style: "dashed", label: "delivered、expired", lx: 771, ly: 662 }
+  ];
+  var BANDS = [
+    { name: "采集", y0: 22, y1: 134 },
+    { name: "沉淀", y0: 142, y1: 340 },
+    { name: "漏斗", y0: 348, y1: 594 },
+    { name: "投递与决定", y0: 602, y1: 842 }
+  ];
+  var STEPS = [
+    { key: "b0", text: "采集:三路传感器把窗口文字、声音转写、画面 OCR 写进原始事件。", nodes: ["a1","a2","a3","b0"], edges: ["e1","e2","e3"] },
+    { key: "b1", text: "沉淀:每 10 分钟一桶交后台模型写摘要,散文照旧去 CURRENT.md 等处,NOTE 行剥进 notables.jsonl。", nodes: ["b0","b1","b2","b3"], edges: ["e4","e5","e6"] },
+    { key: "c1", text: "触发:摘要进程一退出,岛就起 signals.py,读水位之后的新 NOTE。", nodes: ["b1","b3","c1"], edges: ["e7","e8"] },
+    { key: "c1", text: "历史闸:去掉重复和过时的,其余附上向量库里最像的 3 条旧 NOTE。不调模型。", nodes: ["c1","c2","c6"], edges: ["e9","e16"] },
+    { key: "c3", text: "研判:一轮没有工具的后台模型,对照日历、提醒、画像和过往结局,逐条判 brief、hold、merge、drop。", nodes: ["c3","c4","c5","c7","c1"], edges: ["e10","e11","e12","e13"] },
+    { key: "c6", text: "落账:裁决写进 signals.jsonl;挂起的到期后重新研判。", nodes: ["c3","c6"], edges: ["e14","e15"] },
+    { key: "d2", text: "投递:岛读 briefed 增量,条件都满足才起一轮只读的信号轮,简报以开发者消息进上下文。", nodes: ["c6","d1","d2","d3"], edges: ["e17","e18","e19"] },
+    { key: "d3", text: "决定:主会话结合对话判断,沉默或开口;你回话后的正常一轮才能写。", nodes: ["d3","d4","d5","d6"], edges: ["e20","e21","e22"] },
+    { key: "c7", text: "回流:每一步的结局写进 signal-outcomes.jsonl,下一次研判拿它当例子。", nodes: ["d1","d4","d5","d6","c7","c3"], edges: ["e23","e24","e25","e26","e13"] }
+  ];
+
+  var svg = document.getElementById("graph");
+  var NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function cssVar(name) { return "var(" + name + ")"; }
+  var byId = {};
+  NODES.forEach(function (n) { byId[n.id] = n; });
+
+  // 带圆角的折线
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1], r = 10;
+      var a1 = Math.min(r, Math.hypot(c[0] - p[0], c[1] - p[1]) / 2);
+      var a2 = Math.min(r, Math.hypot(n[0] - c[0], n[1] - c[1]) / 2);
+      var u1 = [(c[0] - p[0]) / Math.hypot(c[0] - p[0], c[1] - p[1]), (c[1] - p[1]) / Math.hypot(c[0] - p[0], c[1] - p[1])];
+      var u2 = [(n[0] - c[0]) / Math.hypot(n[0] - c[0], n[1] - c[1]), (n[1] - c[1]) / Math.hypot(n[0] - c[0], n[1] - c[1])];
+      d += "L" + (c[0] - u1[0] * a1) + "," + (c[1] - u1[1] * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + u2[0] * a2) + "," + (c[1] + u2[1] * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+
+  var defs = el("defs", {}, svg);
+  [["arrow", "--edge"], ["arrow-lit", "--accent"]].forEach(function (m) {
+    var mk = el("marker", { id: m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: cssVar(m[1]) }, mk);
+  });
+
+  BANDS.forEach(function (b, i) {
+    el("rect", { x: 0, y: b.y0, width: 960, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : cssVar("--band"), rx: 6 }, svg);
+    // 汉字逐字竖排,不旋转
+    var chars = Array.from(b.name), step = 15;
+    var t = el("text", { class: "band-label", x: 15, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * step / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+    chars.forEach(function (ch, i) {
+      var ts = el("tspan", { x: 15, dy: i === 0 ? 0 : step }, t);
+      ts.textContent = ch;
+    });
+  });
+
+  // 汇流线的去向:三条结局线在底部汇成一条,箭头只画在汇流主线上
+  var noArrow = { e24: true, e25: true };
+  var edgeEls = {};
+  EDGES.forEach(function (e) {
+    var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": e.id }, svg);
+    var p = el("path", { d: pathFor(e.pts) }, g);
+    if (!noArrow[e.id]) p.setAttribute("marker-end", "url(#arrow)");
+    if (e.label) {
+      var t = el("text", { x: e.lx, y: e.ly, "text-anchor": e.anchor || "middle" }, g);
+      t.textContent = e.label;
+    }
+    edgeEls[e.id] = g;
+  });
+
+  var nodeEls = {};
+  NODES.forEach(function (n) {
+    var k = KINDS[n.kind];
+    var g = el("g", { class: "node", "data-id": n.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var x = n.x - W / 2, y = n.y - H / 2;
+    var stroke = cssVar(k.color);
+    var r = n.kind === "model" ? H / 2 : (n.kind === "store" ? 3 : 7);
+    var fill = n.kind === "main" ? cssVar("--accent-soft") : cssVar("--surface");
+    var shape = el("rect", { class: "shape", x: x, y: y, width: W, height: H, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" ? 2 : 1.6 }, g);
+    if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+    if (n.kind === "store") el("line", { x1: x, y1: y + 7, x2: x + W, y2: y + 7, stroke: stroke, "stroke-width": 1.2 }, g);
+    if (n.kind === "kernel") el("rect", { x: x + 3.5, y: y + 3.5, width: W - 7, height: H - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, g);
+    var l = el("text", { class: "label", x: n.x, y: n.y - 3 + (n.kind === "store" ? 3 : 0), "text-anchor": "middle" }, g);
+    l.textContent = n.label;
+    var s = el("text", { class: "sub", x: n.x, y: n.y + 14 + (n.kind === "store" ? 3 : 0), "text-anchor": "middle" }, g);
+    s.textContent = n.sub;
+    nodeEls[n.id] = g;
+  });
+
+  // 图例
+  var legend = document.getElementById("legend");
+  ["sensor", "det", "model", "store", "ext", "island", "kernel", "main"].forEach(function (key) {
+    var k = KINDS[key];
+    var span = document.createElement("span");
+    var sw = document.createElementNS(NS, "svg");
+    sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+    var rr = el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : (key === "store" ? 1 : 3), fill: key === "main" ? cssVar("--accent-soft") : cssVar("--surface"), stroke: cssVar(k.color), "stroke-width": 1.6 }, sw);
+    if (key === "ext") rr.setAttribute("stroke-dasharray", "3 2");
+    span.appendChild(sw);
+    span.appendChild(document.createTextNode(k.name));
+    legend.appendChild(span);
+  });
+  [["dashed", "回流与挂起"], ["dotted", "触发"]].forEach(function (pair) {
+    var span = document.createElement("span");
+    var sw = document.createElementNS(NS, "svg");
+    sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+    el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: cssVar("--edge"), "stroke-width": pair[0] === "dotted" ? 1.8 : 1.4, "stroke-dasharray": pair[0] === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+    span.appendChild(sw);
+    span.appendChild(document.createTextNode(pair[1]));
+    legend.appendChild(span);
+  });
+
+  var detail = document.getElementById("detail");
+  var caption = document.getElementById("caption");
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function showDetail(id) {
+    var n = byId[id];
+    Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+    detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(KINDS[n.kind].name) + "</span></h3>" +
+      "<ul>" + n.what.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" +
+      '<div class="refs">' + n.refs.map(esc).join("<span aria-hidden=\"true\"></span>") + "</div>";
+  }
+  function highlight(nodes, edges) {
+    var all = !nodes;
+    Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+    Object.keys(edgeEls).forEach(function (k) {
+      var on = !all && edges.indexOf(k) >= 0;
+      edgeEls[k].classList.toggle("dim", !all && !on);
+      edgeEls[k].classList.toggle("lit", on);
+      var p = edgeEls[k].querySelector("path");
+      if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? "url(#arrow-lit)" : "url(#arrow)");
+    });
+  }
+  function focusNode(id) {
+    var edges = EDGES.filter(function (e) { return e.from === id || e.to === id; });
+    var nodes = [id];
+    edges.forEach(function (e) { nodes.push(e.from, e.to); });
+    highlight(nodes, edges.map(function (e) { return e.id; }));
+    showDetail(id);
+    step = -1;
+    caption.textContent = "已选中「" + byId[id].label + "」,亮起的是它的进出连线。";
+  }
+  Object.keys(nodeEls).forEach(function (id) {
+    var g = nodeEls[id];
+    g.addEventListener("click", function () { focusNode(id); });
+    g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+  });
+
+  var step = -1;
+  function showStep(i) {
+    step = (i + STEPS.length) % STEPS.length;
+    var s = STEPS[step];
+    highlight(s.nodes, s.edges);
+    caption.innerHTML = '<b class="mono">' + (step + 1) + "/" + STEPS.length + "</b> " + esc(s.text);
+    showDetail(s.key);
+  }
+  document.getElementById("next").addEventListener("click", function () { showStep(step + 1); });
+  document.getElementById("prev").addEventListener("click", function () { showStep(step < 0 ? STEPS.length - 1 : step - 1); });
+  document.getElementById("reset").addEventListener("click", function () {
+    highlight(null, null); step = -1;
+    caption.textContent = "按「下一步」沿一条信号的路线走一遍,或点任一节点看它做什么、代码在哪。";
+    showDetail("c3");
+    Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); });
+  });
+  caption.textContent = "按「下一步」沿一条信号的路线走一遍,或点任一节点看它做什么、代码在哪。";
+  showDetail("c3");
+  nodeEls.c3.classList.remove("sel");
+})();
+</script>

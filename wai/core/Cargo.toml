@@ -1,0 +1,158 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-core"
+version.workspace = true
+
+[lib]
+name = "wai_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wai-write-config-schema"
+path = "src/bin/config_schema.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+arc-swap = { workspace = true }
+async-channel = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bm25 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+clap = { workspace = true, features = ["derive"] }
+wai-analytics = { workspace = true }
+wai-api = { workspace = true }
+wai-app-server-protocol = { workspace = true }
+wai-apply-patch = { workspace = true }
+wai-async-utils = { workspace = true }
+wai-code-mode = { workspace = true }
+wai-connectors = { workspace = true }
+wai-context-fragments = { workspace = true }
+wai-config = { workspace = true }
+wai-core-skills = { workspace = true }
+wai-exec-server = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-features = { workspace = true }
+wai-login = { workspace = true }
+wai-memories-read = { workspace = true }
+wai-mcp = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-models-manager = { workspace = true }
+wai-shell-command = { workspace = true }
+wai-execpolicy = { workspace = true }
+wai-git-utils = { workspace = true }
+wai-hooks = { workspace = true }
+wai-network-proxy = { workspace = true }
+wai-model-provider = { workspace = true }
+wai-protocol = { workspace = true }
+wai-response-debug-context = { workspace = true }
+wai-prompts = { workspace = true }
+wai-rollout = { workspace = true }
+wai-rollout-trace = { workspace = true }
+wai-rmcp-client = { workspace = true }
+wai-sandboxing = { workspace = true }
+wai-state = { workspace = true }
+wai-thread-store = { workspace = true }
+wai-tools = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-cache = { workspace = true }
+wai-utils-image = { workspace = true }
+wai-utils-home-dir = { workspace = true }
+wai-utils-output-truncation = { workspace = true }
+wai-utils-path = { workspace = true }
+wai-utils-pty = { workspace = true }
+wai-utils-string = { workspace = true }
+wai-utils-stream-parser = { workspace = true }
+csv = { workspace = true }
+dirs = { workspace = true }
+dunce = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+iana-time-zone = { workspace = true }
+image = { workspace = true, features = ["jpeg", "png", "webp"] }
+indexmap = { workspace = true }
+libc = { workspace = true }
+once_cell = { workspace = true }
+rand = { workspace = true }
+regex-lite = { workspace = true }
+reqwest = { workspace = true, features = ["json", "stream"] }
+rmcp = { workspace = true, default-features = false, features = [
+    "base64",
+    "macros",
+    "schemars",
+    "server",
+] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+shlex = { workspace = true }
+similar = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = [
+    "io-std",
+    "macros",
+    "process",
+    "rt-multi-thread",
+    "signal",
+] }
+tokio-util = { workspace = true, features = ["rt"] }
+tokio-tungstenite = { workspace = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+tracing = { workspace = true, features = ["log"] }
+url = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v4", "v5"] }
+which = { workspace = true }
+whoami = { workspace = true }
+
+# Build OpenSSL from source for musl builds.
+[target.x86_64-unknown-linux-musl.dependencies]
+openssl-sys = { workspace = true, features = ["vendored"] }
+
+# Build OpenSSL from source for musl builds.
+[target.aarch64-unknown-linux-musl.dependencies]
+openssl-sys = { workspace = true, features = ["vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+wai-shell-escalation = { workspace = true }
+
+[dev-dependencies]
+assert_matches = { workspace = true }
+wai-test-binary-support = { workspace = true }
+wai-utils-cargo-bin = { workspace = true }
+core_test_support = { workspace = true }
+ctor = { workspace = true }
+insta = { workspace = true }
+maplit = { workspace = true }
+pretty_assertions = { workspace = true }
+test-case = "3.3.1"
+serial_test = { workspace = true }
+tempfile = { workspace = true }
+test-log = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-test = { workspace = true, features = ["no-env-filter"] }
+walkdir = { workspace = true }
+wiremock = { workspace = true }
+zstd = { workspace = true }
+
+[package.metadata.cargo-shear]
+ignored = ["openssl-sys"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = { version = "0.24", features = ["highsierra", "elcapitan"] }
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+# computer 工具识别改了名的 Electron:扫框架二进制里的 `Electron/`(数百 MB,需要 memmem)。
+memchr = { workspace = true }
+# ScreenCaptureKit 进程内截图(computer 工具):objc2 提供 msg_send 运行时桥,block2 提供
+# 完成回调 block。只引这两个薄壳、不引 objc2-* 生成式框架 crate —— SCK 触面小,手写声明即可。
+objc2 = "0.6"
+block2 = "0.6"
+# core-graphics 0.24 的 CGImage/CGContext 是 foreign_type!,构造走 ForeignType::from_ptr,
+# 需要同版本 trait 在作用域(锁文件里本就有 0.5,零新增编译单元)。
+foreign-types = "0.5"

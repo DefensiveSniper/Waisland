@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prompt Lab · 指令对比实验</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.mjs"></script></head>
+<body>
+<header class="topbar"><div class="brand"><span class="mark">P<span>∥</span></span><div><h1>Prompt Lab</h1><p>指令如何进入上下文，会改变回答吗？</p></div></div><div class="actions"><span id="experiment-status" class="status">准备实验</span><button id="export">导出记录</button><button id="reset">新实验</button></div></header>
+<main>
+<details id="settings" open>
+<summary><span>01 <strong>实验配置</strong></span><span id="config-summary">相同模型 · 相同采样参数</span></summary>
+<div class="settings-content">
+<fieldset id="config-fields">
+<div class="config-grid">
+<label class="base">Base URL<input id="base-url" type="url" value="http://localhost:11434/v1" placeholder="https://your-provider.example/v1"></label>
+<label>API Key<input id="api-key" type="password" autocomplete="off" placeholder="本地模型可留空"></label>
+<label>模型<input id="model" placeholder="填写模型 ID" list="model-hints"><datalist id="model-hints"><option value="qwen3:8b"></datalist></label>
+<label>接口<select id="mode"><option value="chat">Chat Completions</option><option value="completion">Text Completions</option></select></label>
+<label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.1" value="0.7" placeholder="留空不发送"></label>
+<label>Max tokens<input id="max-tokens" type="number" min="1" value="1024" placeholder="留空不发送"></label>
+<label>Seed<input id="seed" type="number" step="1" placeholder="可选"></label>
+</div>
+<div id="completion-settings" hidden><p class="hint">文本接口没有原生角色层级。请使用目标模型训练时的模板；下方模板会直接拼接为 prompt，转义换行请在 JSON 中写作 \n。</p><label>角色模板 JSON<textarea id="template" class="code" rows="5" spellcheck="false"></textarea></label></div>
+<p class="hint">参数由两侧共享，首次提问后固定。可选参数留空即不发送；模型须支持所选接口及参数。密钥仅保存在当前页面内存。</p>
+<div class="prompt-grid"><label><span class="field-title">A / System 指令</span><textarea id="instruction" rows="7"></textarea></label><label><span class="field-title">B / Assistant 第一人称声明 <button type="button" id="rewrite">用模型改写 ↗</button></span><textarea id="declaration" rows="7"></textarea></label></div>
+</fieldset>
+<p class="method">A 以 system 消息开始；B 以 user「介绍一下你自己」及 assistant 第一人称声明开始。声明作为固定历史注入；改写调用仅用于准备实验。</p>
+<p id="setup-error" class="error" role="alert"></p>
+</div></details>
+<section class="workspace" aria-label="会话对比">
+<article class="lane" id="lane-system"><div class="lane-header"><div><span class="lane-index">A</span><h2>System 指令</h2><span class="role">system → user</span></div><div class="lane-actions"><button class="inspect" data-side="system">查看请求</button><button class="history" data-side="system">历史记录</button></div></div><div class="messages" id="messages-system" role="log" aria-label="System 会话"></div><div class="lane-footer"><div class="lane-meta" id="meta-system">等待第一轮提问</div><form data-side="system"><textarea id="input-system" aria-label="向 System 侧提问" rows="2" placeholder="单独向 A 提问…"></textarea><button type="submit" aria-label="发送到 System 侧">↑</button></form><div id="error-system" class="error" role="alert"></div></div></article>
+<article class="lane" id="lane-assistant"><div class="lane-header"><div><span class="lane-index">B</span><h2>第一人称声明</h2><span class="role">user → assistant → user</span></div><div class="lane-actions"><button class="inspect" data-side="assistant">查看请求</button><button class="history" data-side="assistant">历史记录</button></div></div><div class="messages" id="messages-assistant" role="log" aria-label="Assistant 会话"></div><div class="lane-footer"><div class="lane-meta" id="meta-assistant">等待第一轮提问</div><form data-side="assistant"><textarea id="input-assistant" aria-label="向 Assistant 侧提问" rows="2" placeholder="单独向 B 提问…"></textarea><button type="submit" aria-label="发送到 Assistant 侧">↑</button></form><div id="error-assistant" class="error" role="alert"></div></div></article>
+</section>
+<form id="shared-form" class="shared-composer"><div class="shared-label"><span>同步提问</span><small>相同问题，同时发送到两侧</small></div><textarea id="shared-input" aria-label="同步提问" rows="2" placeholder="输入一个问题，比较两侧如何遵循指令…"></textarea><button id="send-both" class="primary" type="submit">同时发送 <span>↗</span></button><button id="stop" type="button" hidden>停止</button></form>
+<footer><span id="sync-status">两侧使用独立会话历史</span><span>观察规则遵循、身份稳定性与多轮表现；单次回答不代表普遍结论。</span></footer>
+</main>
+<dialog id="request-dialog"><div class="dialog-header"><h2 id="request-title">实际请求</h2><button id="close-dialog" aria-label="关闭">×</button></div><p class="hint" id="request-hint">展示最近一次请求；尚未发送时展示当前输入构成的预览。Authorization 不包含在记录中。</p><pre id="request-content"></pre></dialog>
+</body></html>

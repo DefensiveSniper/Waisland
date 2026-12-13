@@ -1,0 +1,18 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-context-fragments"
+version.workspace = true
+
+[lib]
+name = "wai_context_fragments"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+wai-protocol = { workspace = true }
+wai-utils-string = { workspace = true }

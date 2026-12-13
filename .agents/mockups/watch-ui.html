@@ -1,0 +1,2476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAI Watch（Apple Watch Series 12 · 第 4 轮精修）— 精灵内置状态动画与点击弹出动作/停止双件</title>
+  <style>
+    :root {
+      /* 画布底色 */
+      --page-bg: #0D0E10;
+      --panel-bg: #16171A;
+      --panel-bg-2: #1D1E22;
+      --panel-border: rgba(255, 255, 255, 0.085);
+
+      /* WAI 全端 Pantone 语义色（严格一致，绝不覆写） */
+      --wai-running: #418FDE;   /* Pantone 279 C */
+      --wai-waiting: #FFA300;   /* Pantone 137 C */
+      --wai-done: #26D07C;      /* Pantone 7479 C */
+      --wai-standby: #21C45E;   /* WAI 精灵待命绿 */
+      --wai-mute: #97999B;      /* Pantone Cool Gray 7 C */
+      --wai-danger: #FF5F57;    /* Pantone 178 C 警报红 */
+      --wai-on-accent: #101820; /* Pantone Black 6 C */
+
+      /* 中性灰阶（Pantone Neutral Black / 433 C / 419 C） */
+      --n-oled: #000000;
+      --n-glass-bg: #08090C;
+      --n-window: #191919;
+      --n-surface: #222224;
+      --n-card: #2B2B2D;
+      --tx-1: rgba(255, 255, 255, 0.94);
+      --tx-2: rgba(255, 255, 255, 0.64);
+      --tx-3: rgba(255, 255, 255, 0.44);
+      --hairline: rgba(255, 255, 255, 0.10);
+
+      /* S12 屏幕逻辑尺寸（46mm 默认 222×272 展示比例，42mm 202×246） */
+      --watch-w: 222px;
+      --watch-h: 272px;
+      --watch-r: 52px;
+    }
+
+    body.size-42 {
+      --watch-w: 202px;
+      --watch-h: 246px;
+      --watch-r: 46px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--page-bg);
+      color: var(--tx-1);
+      font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Rounded", "PingFang SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .rounded { font-family: "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+    .cand-desc code, .pros-list code, .arch-meta code, .palette-ribbon code {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.92em;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 4px;
+      border-radius: 4px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .page {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 26px 24px 72px;
+    }
+
+    /* ================= 顶部标题、场景条与 Pantone 色板 ================= */
+    .top-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px 20px;
+      margin-bottom: 14px;
+    }
+    .top-head h1 {
+      margin: 0 0 5px;
+      font-size: 21px;
+      font-weight: 680;
+      letter-spacing: -0.015em;
+    }
+    .top-head p.sub {
+      margin: 0;
+      color: var(--tx-2);
+      font-size: 13px;
+      max-width: 760px;
+    }
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .seg-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 4px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--panel-border);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--tx-2);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 560;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--tx-1); background: rgba(255, 255, 255, 0.05); }
+    .seg-btn.active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+    .palette-ribbon {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid var(--panel-border);
+      font-size: 11.5px;
+      color: var(--tx-2);
+    }
+    .sw {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: rgba(255, 255, 255, 0.84);
+    }
+    .sw i {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .sw-sep { color: rgba(255, 255, 255, 0.18); }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin: 0 0 14px;
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 660;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sec-badge {
+      font-size: 11px;
+      font-weight: 620;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(65, 143, 222, 0.16);
+      color: #8BC2F7;
+      border: 1px solid rgba(65, 143, 222, 0.28);
+    }
+    .sec-note { font-size: 12px; color: var(--tx-2); }
+
+    /* ================= 1. 最顶部：设计对比（三方案并排） ================= */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(300px, 1fr));
+      gap: 18px;
+      margin-bottom: 34px;
+    }
+    @media (max-width: 1120px) {
+      .compare-grid { grid-template-columns: repeat(2, minmax(300px, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    .cand-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .cand-card.is-picked {
+      border-color: rgba(65, 143, 222, 0.55);
+      box-shadow: 0 0 0 1px rgba(65, 143, 222, 0.18), 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+
+    .cand-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .cand-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14.5px;
+      font-weight: 650;
+    }
+    .tag-pill {
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tag-base { background: rgba(255, 255, 255, 0.10); color: rgba(255,255,255,0.8); }
+    .tag-rec  { background: rgba(38, 208, 124, 0.18); color: #5CE49F; border: 1px solid rgba(38, 208, 124, 0.34); }
+    .tag-alt  { background: rgba(65, 143, 222, 0.16); color: #84C0FA; border: 1px solid rgba(65, 143, 222, 0.32); }
+
+    .cand-desc {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--tx-2);
+      line-height: 1.48;
+    }
+
+    .stage-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px 10px;
+      border-radius: 14px;
+      background:
+        radial-gradient(65% 55% at 50% 45%, rgba(255, 255, 255, 0.035), transparent 72%),
+        #0B0C0E;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      min-height: 318px;
+    }
+
+    .pros-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--tx-2);
+    }
+    .pros-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+    .pros-list li span.mk {
+      font-weight: 700;
+      flex: 0 0 auto;
+      margin-top: 1px;
+    }
+    .mk-plus { color: var(--wai-done); }
+    .mk-warn { color: var(--wai-waiting); }
+
+    .cand-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .load-btn {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 580;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .load-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28); }
+    .cand-card.is-picked .load-btn {
+      background: var(--wai-running);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    /* ================= Apple Watch Series 12 硬件表壳 ================= */
+    .watch-shell {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px;
+      border-radius: calc(var(--watch-r) + 11px);
+      background: linear-gradient(145deg, #3A3D44 0%, #1C1E22 46%, #2C2F36 100%);
+      box-shadow:
+        inset 0 1px 1.5px rgba(255, 255, 255, 0.30),
+        inset 0 -1px 2px rgba(0, 0, 0, 0.7),
+        0 20px 44px -14px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.07);
+      user-select: none;
+    }
+    /* 表冠 Digital Crown */
+    .watch-shell::before {
+      content: "";
+      position: absolute;
+      right: -9px;
+      top: 54px;
+      width: 9px;
+      height: 44px;
+      border-radius: 3px 5px 5px 3px;
+      background:
+        repeating-linear-gradient(180deg, rgba(255,255,255,0.22) 0 2px, rgba(0,0,0,0.45) 2px 4px),
+        linear-gradient(90deg, #25282E, #4A4E57 50%, #25282E);
+      box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.65);
+    }
+    /* 侧边按钮 Side Button */
+    .watch-shell::after {
+      content: "";
+      position: absolute;
+      right: -6px;
+      top: 122px;
+      width: 6px;
+      height: 54px;
+      border-radius: 2px 4px 4px 2px;
+      background: linear-gradient(90deg, #22252A, #444850 65%, #1E2025);
+      box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.6);
+    }
+
+    .watch-screen {
+      width: var(--watch-w);
+      height: var(--watch-h);
+      border-radius: var(--watch-r);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+      box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.06);
+      color: var(--tx-1);
+    }
+
+    /* 方案主题变量 */
+    .theme-a .watch-screen { background: var(--n-window); }
+    .theme-b .watch-screen { background: var(--n-oled); }
+    .theme-c .watch-screen { background: var(--n-glass-bg); }
+
+    /* OLED / Glass 顶部环境光（随语义色变化） */
+    .ambient-glow {
+      position: absolute;
+      top: -36px;
+      left: -24px;
+      right: -24px;
+      height: 140px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s, background 0.25s;
+      z-index: 0;
+    }
+    .theme-b .ambient-glow { opacity: 1; }
+    .theme-c .ambient-glow { opacity: 0.72; }
+
+    /* watchOS 顶部导航栏与时间 */
+    .w-nav {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px 5px;
+      flex: 0 0 auto;
+    }
+    .w-nav-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .w-nav-time {
+      font-size: 13px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 255, 255, 0.90);
+    }
+
+    /* 右侧垂直分页指示器（TabView .verticalPage） */
+    .w-vpager {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 4;
+      pointer-events: none;
+    }
+    .w-vpager span {
+      width: 3.5px;
+      height: 3.5px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.26);
+    }
+    .w-vpager span.on {
+      background: rgba(255, 255, 255, 0.92);
+      height: 7px;
+      border-radius: 2px;
+    }
+
+    /* 可滚内容区 */
+    .w-body {
+      position: relative;
+      z-index: 2;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 3px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: none;
+    }
+    .w-body::-webkit-scrollbar { display: none; }
+
+    /* 状态行 */
+    .w-status-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 3px;
+      font-size: 10.5px;
+      color: var(--tx-2);
+    }
+    .dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+    .dot-pulse {
+      animation: pulseDot 2.1s ease-in-out infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.48; transform: scale(0.86); }
+    }
+    .badge-cnt {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 760;
+      color: var(--wai-on-accent);
+      background: var(--wai-waiting);
+      padding: 0.5px 6px;
+      border-radius: 999px;
+      line-height: 1.45;
+    }
+
+    /* ================= 卡片样式：三套语言差异 ================= */
+    .w-card {
+      border-radius: 15px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+    }
+    /* 方案 A：现行实体暗灰卡 */
+    .theme-a .w-card {
+      background: var(--n-card);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .theme-a .w-card.tone-wait { border-color: rgba(255, 163, 0, 0.35); }
+
+    /* 方案 B：OLED 极黑呼吸态（去套娃、更通透的大弧胶囊） */
+    .theme-b .w-card {
+      background: rgba(255, 255, 255, 0.075);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 10px 11px;
+    }
+    .theme-b .w-card.flat {
+      background: transparent;
+      border: 0;
+      padding: 2px 2px 0;
+    }
+
+    /* 方案 C：Liquid Glass 磁贴（左侧 3px 语义色条 + 顶高光） */
+    .theme-c .w-card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.105) 0%, rgba(255,255,255,0.055) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-top-color: rgba(255, 255, 255, 0.24);
+      border-radius: 16px;
+      padding: 9px 10px 9px 13px;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+    }
+    .theme-c .w-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--card-accent, var(--wai-running));
+    }
+    .theme-c .w-card.no-bar { padding-left: 10px; }
+    .theme-c .w-card.no-bar::before { display: none; }
+
+    /* 代码块（命令审批） */
+    .w-code {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      line-height: 1.38;
+      color: rgba(255, 255, 255, 0.94);
+      background: rgba(0, 0, 0, 0.34);
+      border-radius: 9px;
+      padding: 7px 8px;
+      word-break: break-all;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .theme-a .w-code { background: var(--n-surface); border: 0; border-radius: 8px; }
+    .theme-b .w-code {
+      background: rgba(255, 255, 255, 0.085);
+      border: 1px solid rgba(255, 163, 0, 0.22);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-size: 11px;
+    }
+
+    /* 按钮系统 */
+    .btn-col { display: flex; flex-direction: column; gap: 6px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .w-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 0.1s, opacity 0.14s, filter 0.14s;
+      font-family: inherit;
+    }
+    .w-btn:active { transform: scale(0.95); }
+    .theme-a .w-btn { border-radius: 12px; padding: 7px 9px; font-size: 11.5px; }
+    .theme-b .w-btn { border-radius: 999px; padding: 9px 10px; font-size: 12.5px; }
+    .theme-c .w-btn { border-radius: 13px; padding: 8px 9px; font-size: 12px; }
+
+    .w-btn.ok { background: var(--wai-done); color: var(--wai-on-accent); }
+    .w-btn.run { background: var(--wai-running); color: #fff; }
+    .w-btn.deny { background: rgba(255, 95, 87, 0.18); color: #FF837D; border: 1px solid rgba(255, 95, 87, 0.30); }
+    .w-btn.ghost { background: rgba(255, 255, 255, 0.10); color: var(--tx-1); }
+    .w-btn.soft-run { background: rgba(65, 143, 222, 0.20); color: #8AC3FA; border: 1px solid rgba(65, 143, 222, 0.32); }
+
+    /* 选项按钮（问答卡） */
+    .w-opt {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--tx-1);
+      border-radius: 12px;
+      padding: 7px 9px;
+      font-size: 11.5px;
+      font-weight: 540;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .w-opt:hover { background: rgba(255, 255, 255, 0.12); }
+    .w-opt.picked {
+      background: rgba(33, 196, 94, 0.18);
+      border-color: rgba(33, 196, 94, 0.52);
+    }
+    .w-opt-ring {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1.5px solid var(--wai-mute);
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .w-opt.picked .w-opt-ring {
+      background: var(--wai-standby);
+      border-color: var(--wai-standby);
+    }
+    .w-opt.picked .w-opt-ring::after {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #08120B;
+    }
+
+    /* 聊天气泡 */
+    .chat-pills {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+      flex: 0 0 auto;
+    }
+    .chat-pills::-webkit-scrollbar { display: none; }
+    .chat-pill {
+      font-size: 10px;
+      font-weight: 580;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--tx-2);
+      white-space: nowrap;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .chat-pill.on { background: var(--wai-running); color: #fff; }
+
+    .bubble {
+      padding: 7px 9px;
+      border-radius: 13px;
+      font-size: 11px;
+      line-height: 1.42;
+      max-width: 92%;
+    }
+    .bubble.ai {
+      align-self: flex-start;
+      background: rgb(43, 43, 45);
+      color: var(--tx-1);
+      border-bottom-left-radius: 5px;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: var(--wai-running);
+      color: #fff;
+      border-bottom-right-radius: 5px;
+    }
+    .bubble code {
+      font-family: ui-monospace, "SF Mono", monospace;
+      font-size: 10px;
+      background: rgba(0, 0, 0, 0.28);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    /* 第 3 轮对话动态底栏：左键盘圆钮 · 中像素精灵 · 右语音圆钮 + 滚动隐藏/触底圆钮 */
+    .chat-dock-layer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .chat-dock {
+      padding: 16px 14px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.86) 44%, rgba(0,0,0,0.98) 100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      pointer-events: auto;
+    }
+    .chat-dock.is-hidden {
+      transform: translateY(64px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .round-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgb(43, 43, 45);
+      color: rgba(255, 255, 255, 0.94);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.14s;
+      padding: 0;
+      flex: 0 0 auto;
+    }
+    .round-btn:active { transform: scale(0.92); }
+    /* 第 4 轮：精灵作为原点「由点到面」快出缓入推出动作胶囊 + 同高停止圆钮 */
+    :root { --pop-speed: 1; }
+    body.slow-motion { --pop-speed: 2.6; }
+
+    .dock-mascot {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+      z-index: 5;
+      transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .dock-mascot:active { transform: scale(0.86); }
+    .dock-mascot.kick-launch {
+      animation: mascotLaunch calc(0.36s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .dock-mascot.kick-catch {
+      animation: mascotCatch calc(0.28s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes mascotLaunch {
+      0%   { transform: scale(1) translateY(0); }
+      24%  { transform: scale(0.82, 0.88) translateY(2px); }
+      58%  { transform: scale(1.12, 1.08) translateY(-3px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    @keyframes mascotCatch {
+      0%   { transform: scale(1); }
+      45%  { transform: scale(1.10, 0.90) translateY(1.5px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+
+    .status-pop-row {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 52px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+      z-index: 4;
+    }
+    .status-pop-row.is-collapsed {
+      pointer-events: none;
+    }
+    /* 左侧动作胶囊：锚点指向正下方精灵中心，由点到面快出缓入展开 */
+    .status-pop-row .action-pill {
+      transform-origin: 62% 100%;
+      transform: translate(0, 0) scale(1, 1);
+      opacity: 1;
+      transition:
+        transform calc(0.36s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1),
+        opacity calc(0.20s * var(--pop-speed)) ease-out;
+    }
+    .status-pop-row .action-pill > * {
+      opacity: 1;
+      transition: opacity calc(0.18s * var(--pop-speed)) ease-out calc(0.08s * var(--pop-speed));
+    }
+    /* 右侧停止圆钮：从精灵中心斜向上弹出到右侧落位 */
+    .status-pop-row .stop-circle-btn {
+      transform-origin: center center;
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+      transition:
+        transform calc(0.40s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.03s * var(--pop-speed)),
+        opacity calc(0.20s * var(--pop-speed)) ease-out calc(0.03s * var(--pop-speed));
+    }
+    .status-pop-row.is-collapsed .action-pill {
+      transform: translate(16px, 24px) scale(0.14, 0.20);
+      opacity: 0;
+      transition:
+        transform calc(0.22s * var(--pop-speed)) cubic-bezier(0.55, 0, 1, 0.45),
+        opacity calc(0.16s * var(--pop-speed)) ease-in;
+    }
+    .status-pop-row.is-collapsed .action-pill > * {
+      opacity: 0;
+      transition: opacity calc(0.08s * var(--pop-speed)) ease-in;
+    }
+    .status-pop-row.is-collapsed .stop-circle-btn {
+      transform: translate(-76px, 24px) scale(0.12);
+      opacity: 0;
+      transition:
+        transform calc(0.20s * var(--pop-speed)) cubic-bezier(0.55, 0, 1, 0.45),
+        opacity calc(0.14s * var(--pop-speed)) ease-in;
+    }
+    .action-pill {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 580;
+      color: var(--tx-1);
+      cursor: pointer;
+      border: 1px solid rgba(65, 143, 222, 0.34);
+      background: rgba(14, 24, 38, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
+      font-family: inherit;
+      text-align: left;
+    }
+    .action-pill:active { transform: scale(0.95); }
+    .action-pill-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1 1 auto;
+    }
+    .action-pill.tone-neutral {
+      background: rgba(43, 43, 45, 0.95);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .action-pill.tall {
+      height: 36px;
+      padding: 0 12px 0 9px;
+      background: rgba(22, 30, 42, 0.95);
+      border-color: rgba(65, 143, 222, 0.38);
+    }
+    .step-chip {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1.5px 5px;
+      border-radius: 999px;
+      background: rgba(65, 143, 222, 0.22);
+      color: #84C0FA;
+      flex: 0 0 auto;
+    }
+    .stop-circle-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      border: 1px solid rgba(255, 95, 87, 0.42);
+      background: rgba(255, 95, 87, 0.18);
+      color: #FF6B63;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
+    }
+    .stop-circle-btn:active { transform: scale(0.88); }
+    .stop-circle-btn.tall {
+      width: 36px;
+      height: 36px;
+    }
+    .stop-circle-btn.solid {
+      border-color: rgba(255, 255, 255, 0.12);
+      background: var(--wai-danger);
+      color: #FFFFFF;
+    }
+    .stop-square {
+      width: 10px;
+      height: 10px;
+      border-radius: 2.5px;
+      background: currentColor;
+      display: block;
+    }
+    .stop-circle-btn.tall .stop-square {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+    }
+
+    /* R4-B 原地切换：左右按钮退场，动作胶囊与停止圆钮从中间精灵向两侧由点到面绽放 */
+    .dock-morph-wrap {
+      position: relative;
+      width: 100%;
+      height: 36px;
+    }
+    .dock-layer-base,
+    .dock-layer-pop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dock-layer-base .round-btn,
+    .dock-layer-base .dock-mascot {
+      transition:
+        transform calc(0.24s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1),
+        opacity calc(0.18s * var(--pop-speed)) ease-out;
+    }
+    .dock-morph-wrap.is-open .dock-layer-base {
+      pointer-events: none;
+    }
+    .dock-morph-wrap.is-open .dock-layer-base .round-btn:first-child {
+      transform: translateX(-12px) scale(0.55);
+      opacity: 0;
+    }
+    .dock-morph-wrap.is-open .dock-layer-base .round-btn:last-child {
+      transform: translateX(12px) scale(0.55);
+      opacity: 0;
+    }
+    .dock-morph-wrap.is-open .dock-layer-base .dock-mascot {
+      transform: scale(0.45);
+      opacity: 0;
+    }
+    .dock-layer-pop {
+      pointer-events: none;
+    }
+    .dock-morph-wrap.is-open .dock-layer-pop {
+      pointer-events: auto;
+    }
+    .dock-layer-pop .action-pill {
+      transform-origin: 60% 50%;
+      transform: translateX(14px) scale(0.16, 0.45);
+      opacity: 0;
+      transition:
+        transform calc(0.22s * var(--pop-speed)) cubic-bezier(0.55, 0, 1, 0.45),
+        opacity calc(0.16s * var(--pop-speed)) ease-in;
+    }
+    .dock-layer-pop .action-pill > * {
+      opacity: 0;
+      transition: opacity calc(0.08s * var(--pop-speed)) ease-in;
+    }
+    .dock-layer-pop .stop-circle-btn {
+      transform-origin: center center;
+      transform: translateX(-76px) scale(0.14);
+      opacity: 0;
+      transition:
+        transform calc(0.20s * var(--pop-speed)) cubic-bezier(0.55, 0, 1, 0.45),
+        opacity calc(0.14s * var(--pop-speed)) ease-in;
+    }
+    .dock-morph-wrap.is-open .dock-layer-pop .action-pill {
+      transform: translateX(0) scale(1, 1);
+      opacity: 1;
+      transition:
+        transform calc(0.36s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1),
+        opacity calc(0.18s * var(--pop-speed)) ease-out;
+    }
+    .dock-morph-wrap.is-open .dock-layer-pop .action-pill > * {
+      opacity: 1;
+      transition: opacity calc(0.18s * var(--pop-speed)) ease-out calc(0.08s * var(--pop-speed));
+    }
+    .dock-morph-wrap.is-open .dock-layer-pop .stop-circle-btn {
+      transform: translateX(0) scale(1);
+      opacity: 1;
+      transition:
+        transform calc(0.40s * var(--pop-speed)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.03s * var(--pop-speed)),
+        opacity calc(0.18s * var(--pop-speed)) ease-out calc(0.03s * var(--pop-speed));
+    }
+    .scroll-bottom-btn {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%) translateY(48px) scale(0.84);
+      opacity: 0;
+      pointer-events: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgb(43, 43, 45);
+      color: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+    }
+    .scroll-bottom-btn.is-visible {
+      transform: translateX(-50%) translateY(0) scale(1);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 骨架屏扫光（遵循 AGENTS.md：无转圈无“加载中”文字） */
+    .skel-card {
+      border-radius: 15px;
+      padding: 11px;
+      background: rgba(255, 255, 255, 0.065);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .skel-bar {
+      height: 11px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.11);
+    }
+    .skel-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(100deg, transparent 22%, rgba(255,255,255,0.16) 50%, transparent 78%);
+      transform: translateX(-100%);
+      animation: shimmer 1.35s linear infinite;
+    }
+    @keyframes shimmer {
+      to { transform: translateX(100%); }
+    }
+
+    /* 开关控件 */
+    .w-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--tx-1);
+      padding-top: 2px;
+    }
+    .w-switch {
+      width: 32px;
+      height: 19px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      position: relative;
+      cursor: pointer;
+      border: 0;
+      transition: background 0.16s;
+      flex: 0 0 auto;
+    }
+    .w-switch.on { background: var(--wai-done); }
+    .w-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.16s;
+    }
+    .w-switch.on::after { transform: translateX(13px); }
+
+    /* 表盘复杂功能（Complications） */
+    .watch-face {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px 14px;
+      background: radial-gradient(95% 65% at 50% 0%, rgba(255, 163, 0, 0.14), transparent 65%), #000;
+    }
+    .wf-inline {
+      font-size: 10.5px;
+      font-weight: 620;
+      color: var(--wai-waiting);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      letter-spacing: 0.01em;
+    }
+    .wf-clock {
+      text-align: center;
+      font-size: 46px;
+      font-weight: 700;
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      margin: 4px 0;
+    }
+    .wf-rect {
+      display: flex;
+      gap: 7px;
+      align-items: stretch;
+      padding: 7px 9px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .wf-rect-bar {
+      width: 3.5px;
+      border-radius: 3px;
+      background: var(--wai-waiting);
+      flex: 0 0 auto;
+    }
+    .wf-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px;
+    }
+    .wf-circ {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1.5px solid rgba(255, 163, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+    }
+    .wf-corner {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 1px;
+    }
+
+    /* ================= 2. 中部：全屏交互精调台 ================= */
+    .studio-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 18px 20px 22px;
+      margin-bottom: 36px;
+    }
+    .studio-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .tune-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      align-items: center;
+    }
+    .tune-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--tx-2);
+    }
+    .studio-trio {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(220px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .studio-trio { grid-template-columns: repeat(2, minmax(220px, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .studio-trio { grid-template-columns: 1fr; }
+    }
+    .studio-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 8px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .studio-slot-cap {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--tx-2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .studio-slot-cap em {
+      font-style: normal;
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.08);
+      color: var(--tx-3);
+    }
+
+    /* 交互反馈提示条 */
+    .toast-bar {
+      margin-top: 14px;
+      padding: 9px 13px;
+      border-radius: 10px;
+      background: rgba(65, 143, 222, 0.10);
+      border: 1px solid rgba(65, 143, 222, 0.22);
+      font-size: 12px;
+      color: #AED5FB;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* ================= 3. 底部硬性区：往轮存档 ================= */
+    .archive-section {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 24px;
+    }
+    .archive-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .arch-card {
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    .arch-thumb {
+      width: 82px;
+      height: 100px;
+      border-radius: 20px;
+      background: var(--n-window);
+      border: 2px solid #2F3238;
+      padding: 7px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 0 0 auto;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.45);
+    }
+    .arch-meta h3 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 640;
+    }
+    .arch-meta p {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--tx-2);
+      line-height: 1.48;
+    }
+    .arch-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 650;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.09);
+      color: var(--tx-2);
+      margin-bottom: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- 顶部抬头 -->
+    <header class="top-head">
+      <div>
+        <h1>WAI Watch（Apple Watch Series 12）· 第 4 轮精修设计</h1>
+        <p class="sub">
+          移除主会话底部的常驻蓝色状态条，将运行态完全融入下方像素精灵（复刻 Mac 桌面端 <code>PixelLogo</code> 同款 <code>220ms</code> 蓝色两帧踏步 + <code>3.2s</code> 眨眼动画）；轻点精灵后弹出隔开的「动作描述胶囊」与同高度「停止圆按钮」。
+        </p>
+      </div>
+      <div class="top-controls">
+        <div class="seg-bar" id="size-switch" aria-label="表壳尺寸">
+          <button class="seg-btn active" data-size="46">S12 · 46mm</button>
+          <button class="seg-btn" data-size="42">S12 · 42mm</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 全局场景切换 -->
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+      <div class="seg-bar" id="scene-switch" aria-label="手表场景切换">
+        <button class="seg-btn active" data-scene="chat">主会话对话</button>
+        <button class="seg-btn" data-scene="approval">审批待决</button>
+        <button class="seg-btn" data-scene="email">邮件审批</button>
+        <button class="seg-btn" data-scene="question">等你回答</button>
+        <button class="seg-btn" data-scene="credential">本机凭证</button>
+        <button class="seg-btn" data-scene="running">任务运行中</button>
+        <button class="seg-btn" data-scene="idle">待命空闲</button>
+        <button class="seg-btn" data-scene="connection">连接与直连</button>
+        <button class="seg-btn" data-scene="skeleton">首次骨架屏</button>
+        <button class="seg-btn" data-scene="complications">表盘复杂功能</button>
+      </div>
+    </div>
+
+    <!-- Pantone 色卡标尺 -->
+    <div class="palette-ribbon">
+      <span><strong>Pantone 语义基色</strong>（与 Mac / iOS 严格同源）</span>
+      <span class="sw-sep">|</span>
+      <span class="sw"><i style="background:#418FDE"></i>运行 279 C <code>#418FDE</code></span>
+      <span class="sw"><i style="background:#FFA300"></i>等待 137 C <code>#FFA300</code></span>
+      <span class="sw"><i style="background:#26D07C"></i>完成 7479 C <code>#26D07C</code></span>
+      <span class="sw"><i style="background:#21C45E"></i>待命精灵 <code>#21C45E</code></span>
+      <span class="sw"><i style="background:#FF5F57"></i>警报 178 C <code>#FF5F57</code></span>
+      <span class="sw"><i style="background:#97999B"></i>离线 CG 7 C <code>#97999B</code></span>
+      <span class="sw-sep">|</span>
+      <span class="sw"><i style="background:#000000"></i>OLED 黑 <code>#000</code></span>
+      <span class="sw"><i style="background:#191919"></i>Neutral Black <code>#191919</code></span>
+      <span class="sw"><i style="background:#2B2B2D"></i>419 C <code>#2B2B2D</code></span>
+    </div>
+
+    <!-- =================================================================
+         区域 1（硬性要求 · 最顶部）：设计对比（本轮三套候选方案并排）
+         ================================================================= -->
+    <section aria-labelledby="compare-heading">
+      <div class="sec-head">
+        <h2 id="compare-heading">设计对比 <span class="sec-badge">第 4 轮 · 精灵状态动画与弹出动作/停止双件</span></h2>
+        <span class="sec-note">点击任意表屏底部中间的蓝色踏步精灵，可实时切换「弹出动作描述胶囊 + 独立停止圆钮 / 收起」；点右侧停止圆钮模拟终止任务并恢复绿精灵待命态。</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center;">
+        <div class="seg-bar" id="r4-state-switch" aria-label="精灵状态预设">
+          <button class="seg-btn active" data-r4="busy-open">运行中 · 已点开精灵</button>
+          <button class="seg-btn" data-r4="busy-closed">运行中 · 默认收起（仅精灵踏步）</button>
+          <button class="seg-btn" data-r4="idle">待命态 · 绿精灵</button>
+        </div>
+        <div class="seg-bar" id="r4-action-switch" aria-label="动作文案示例">
+          <button class="seg-btn active" data-r4-act="正在回复中…">正在回复中…</button>
+          <button class="seg-btn" data-r4-act="正在读取日本中转日志">正在读取日本中转日志</button>
+          <button class="seg-btn" data-r4-act="运行 WaiMobileCore 单测">运行 WaiMobileCore 单测</button>
+        </div>
+        <div class="seg-bar" id="r4-speed-switch" aria-label="动效速度">
+          <button class="seg-btn active" data-speed="1">1× 实速</button>
+          <button class="seg-btn" data-speed="slow">0.4× 慢放看轨迹</button>
+        </div>
+      </div>
+      <div class="compare-grid" id="compare-grid"></div>
+    </section>
+
+    <!-- =================================================================
+         区域 2：4 屏全景交互精调台（首页 / 语音对话 / 连接 / 表盘复杂功能同步看）
+         ================================================================= -->
+    <section class="studio-panel" id="studio-section" aria-labelledby="studio-heading">
+      <div class="studio-top">
+        <div>
+          <div class="sec-head" style="margin-bottom:4px;">
+            <h2 id="studio-heading">全景交互精调台 <span class="sec-badge" id="studio-active-badge">当前：方案 B · OLED 极黑呼吸态</span></h2>
+          </div>
+          <div class="sec-note">同时查看同一套视觉语言在 3 个纵向页面（首页 / 对话 / 连接）与表盘复杂功能上的整体协调度，并可实时微调关键参数。</div>
+        </div>
+        <div class="tune-row">
+          <div class="tune-group">
+            <span>审批按钮布局</span>
+            <div class="seg-bar" id="tune-btn-layout">
+              <button class="seg-btn active" data-tune="btnLayout" data-val="split">横排双胶囊</button>
+              <button class="seg-btn" data-tune="btnLayout" data-val="stack">纵排全宽</button>
+            </div>
+          </div>
+          <div class="tune-group">
+            <span>环境光晕</span>
+            <div class="seg-bar" id="tune-glow">
+              <button class="seg-btn active" data-tune="glow" data-val="soft">克制 18%</button>
+              <button class="seg-btn" data-tune="glow" data-val="vivid">饱满 30%</button>
+              <button class="seg-btn" data-tune="glow" data-val="off">关闭</button>
+            </div>
+          </div>
+          <div class="tune-group">
+            <span>审批状态预览</span>
+            <div class="seg-bar" id="tune-inbox-mode">
+              <button class="seg-btn active" data-tune="homeMode" data-val="approval">待审批</button>
+              <button class="seg-btn" data-tune="homeMode" data-val="question">待回答</button>
+              <button class="seg-btn" data-tune="homeMode" data-val="running">运行中</button>
+              <button class="seg-btn" data-tune="homeMode" data-val="idle">待命</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-trio" id="studio-trio"></div>
+
+      <div class="toast-bar" id="studio-toast">
+        <span id="toast-text">提示：点击表内任意「允许 / 拒绝」会模拟 Mac 确认与卡片消解；点「重置演示态」可随时恢复待决卡片。</span>
+        <button class="load-btn" id="reset-demo-btn" style="padding:4px 10px;">重置演示态</button>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         区域 3（硬性要求 · 底部）：往轮存档（历轮方案缩略留档，落选方案不删除）
+         ================================================================= -->
+    <section class="archive-section" aria-labelledby="archive-heading">
+      <div class="sec-head">
+        <h2 id="archive-heading">往轮存档 <span class="sec-badge" style="background:rgba(255,255,255,0.08);color:var(--tx-2);border-color:rgba(255,255,255,0.12);">迭代史留档</span></h2>
+        <span class="sec-note">每轮定稿后，未入选候选方案会缩略归档至此处保留完整演进脉络，不删除历史方案。</span>
+      </div>
+      <div class="archive-grid">
+        <article class="arch-card">
+          <div class="arch-thumb" aria-hidden="true">
+            <div style="display:flex;justify-content:space-between;font-size:7px;font-weight:700;">
+              <span>WAI</span><span style="color:#999;">20:51</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:3px;font-size:6.5px;color:#999;">
+              <span style="width:4px;height:4px;border-radius:50%;background:#FFA300;"></span>直连 · 在线
+            </div>
+            <div style="flex:1;background:#2B2B2D;border-radius:7px;border:1px solid rgba(255,163,0,0.35);padding:5px;display:flex;flex-direction:column;gap:4px;">
+              <div style="height:5px;width:65%;background:rgba(255,163,0,0.65);border-radius:2px;"></div>
+              <div style="height:14px;background:#222224;border-radius:4px;"></div>
+              <div style="height:11px;background:#26D07C;border-radius:4px;margin-top:auto;"></div>
+              <div style="height:10px;background:rgba(255,95,87,0.22);border-radius:4px;"></div>
+            </div>
+          </div>
+          <div class="arch-meta">
+            <span class="arch-tag">R0 / R1 方案 A · 落选归档</span>
+            <h3>磨砂深灰卡片流（首发基线）</h3>
+            <p>
+              <code>#191919</code> 底色在 OLED 表框边缘略显灰边，纵排双按钮压缩命令阅读区且对话页顶部语音按钮挤占消息区，由方案 B 替代。
+            </p>
+          </div>
+        </article>
+        <article class="arch-card">
+          <div class="arch-thumb" aria-hidden="true" style="background:#08090C;border-color:#343840;">
+            <div style="display:flex;justify-content:space-between;font-size:7px;font-weight:700;">
+              <span>WAI</span><span style="color:#999;">20:51</span>
+            </div>
+            <div style="flex:1;background:rgba(255,255,255,0.09);border-radius:8px;border:1px solid rgba(255,255,255,0.18);border-left:3px solid #FFA300;padding:5px;display:flex;flex-direction:column;gap:4px;">
+              <div style="height:5px;width:60%;background:rgba(255,163,0,0.7);border-radius:2px;"></div>
+              <div style="height:16px;background:rgba(0,0,0,0.38);border-radius:4px;"></div>
+              <div style="display:flex;gap:3px;margin-top:auto;">
+                <div style="flex:1;height:11px;background:rgba(255,95,87,0.25);border-radius:5px;"></div>
+                <div style="flex:1;height:11px;background:#26D07C;border-radius:5px;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="arch-meta">
+            <span class="arch-tag">R1 方案 C · 落选归档</span>
+            <h3>Liquid Glass 磁贴（左语义竖条）</h3>
+            <p>
+              毛玻璃顶高光边与 3px 左侧竖条精致度高，但在手表强光场景下不如方案 B 的 OLED 纯黑高反差与极简留白耐看，保留思路作为表盘复杂功能视觉呼应。
+            </p>
+          </div>
+        </article>
+        <article class="arch-card">
+          <div class="arch-thumb" aria-hidden="true" style="background:#000;border-color:#343840;">
+            <div style="display:flex;justify-content:space-between;font-size:7px;font-weight:700;">
+              <span>主会话</span><span style="color:#999;">20:51</span>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:4px;padding-top:2px;">
+              <div style="height:16px;width:82%;background:rgb(43,43,45);border-radius:6px;"></div>
+              <div style="height:12px;width:62%;background:#418FDE;border-radius:6px;align-self:flex-end;"></div>
+              <div style="height:16px;width:84%;background:rgb(43,43,45);border-radius:6px;"></div>
+            </div>
+            <div style="display:flex;gap:3px;align-items:center;">
+              <div style="flex:1;height:13px;background:#418FDE;border-radius:999px;"></div>
+              <div style="width:13px;height:13px;background:rgba(255,255,255,0.14);border-radius:50%;"></div>
+            </div>
+          </div>
+          <div class="arch-meta">
+            <span class="arch-tag">R2 方案 B1/B2 · 已演进归档</span>
+            <h3>底部蓝色语音胶囊 + 闪电快捷圆钮</h3>
+            <p>
+              确立了 OLED 纯黑融边、<code>rgb(43, 43, 45)</code> AI 气泡与仅保留主会话；第 3 轮移除闪电图标，进一步演进为「左键盘圆钮 · 中状态像素精灵 · 右语音圆钮」与滚动自适应显隐。
+            </p>
+          </div>
+        </article>
+        <article class="arch-card">
+          <div class="arch-thumb" aria-hidden="true" style="background:#000;border-color:#343840;">
+            <div style="display:flex;justify-content:flex-end;font-size:7px;font-weight:700;color:#999;">17:21</div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+              <div style="height:26px;width:86%;background:rgb(43,43,45);border-radius:6px;"></div>
+              <div style="height:13px;width:100%;background:rgba(65,143,222,0.16);border:1px solid rgba(65,143,222,0.45);border-radius:999px;display:flex;align-items:center;justify-content:space-between;padding:0 5px;">
+                <span style="width:4px;height:4px;border-radius:50%;background:#418FDE;"></span>
+                <span style="font-size:6px;color:#FF7B74;">停止</span>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="width:14px;height:14px;border-radius:50%;background:rgb(43,43,45);"></span>
+              <span style="width:10px;height:10px;border-radius:2px;background:#418FDE;"></span>
+              <span style="width:14px;height:14px;border-radius:50%;background:rgb(43,43,45);"></span>
+            </div>
+          </div>
+          <div class="arch-meta">
+            <span class="arch-tag">R3 方案 B3 · 已演进归档</span>
+            <h3>常驻蓝色进度/停止融合胶囊 + 静止蓝精灵</h3>
+            <p>
+              上轮实装版在底栏上方常驻「• WAI 正在回复… 停止」单胶囊，既挤占消息阅读区又与下方蓝色精灵重复表达状态；第 4 轮将运行态全部收敛进桌面同款踏步精灵，点击按需弹出隔开的动作胶囊与停止圆钮。
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ================= 8×8 WAI 像素精灵 SVG（与桌面端 PixelArt.swift PixelLogo 逐像素 + 踏步节拍完全一致） =================
+    const MASCOT_STAND = [
+      '.@....@.',
+      '...##...',
+      '.######.',
+      '#.@##@.#',
+      '########',
+      '.######.',
+      '.##..##.',
+      '..#..#..'
+    ];
+    const MASCOT_STEP = [
+      '..@..@..',
+      '...##...',
+      '.######.',
+      '#.@##@.#',
+      '########',
+      '.######.',
+      '.#.##.#.',
+      '#......#'
+    ];
+
+    function renderMascotRects(art, tint, bodyAlpha, glowAlpha, desktopPalette = true) {
+      let rects = '';
+      for (let r = 0; r < art.length; r++) {
+        for (let c = 0; c < 8; c++) {
+          const ch = art[r][c];
+          if (ch === '#' || ch === '@') {
+            if (desktopPalette) {
+              const alpha = ch === '@' ? glowAlpha : bodyAlpha;
+              rects += `<rect x="${c + 0.04}" y="${r + 0.04}" width="0.92" height="0.92" rx="0.14" fill="${tint}" fill-opacity="${alpha}"/>`;
+            } else {
+              const fill = ch === '@' ? '#FFFFFF' : tint;
+              rects += `<rect x="${c + 0.04}" y="${r + 0.04}" width="0.92" height="0.92" rx="0.14" fill="${fill}"/>`;
+            }
+          }
+        }
+      }
+      return rects;
+    }
+
+    // state: 'running' | 'waiting' | 'idle' | 'done' | 'offline'
+    function mascotSVG(tint, size = 26, state = 'idle') {
+      const isRunning = state === 'running';
+      const bodyAlpha = state === 'idle' ? 0.44 : 0.52;
+      const useDesktop = state === 'running' || state === 'waiting' || state === 'idle';
+      const rects = renderMascotRects(MASCOT_STAND, tint, bodyAlpha, 1, useDesktop);
+      return `<svg class="wai-sprite" data-sprite-state="${state}" data-sprite-tint="${tint}" width="${size}" height="${size}" viewBox="0 0 8 8" aria-hidden="true" style="display:block;flex:0 0 auto;">${rects}</svg>`;
+    }
+
+    // 复刻桌面端 PixelLogo 节拍：running 220ms 两帧踏步，3.2s 眨眼 130ms，waiting 1.1s 慢闪。
+    let spriteTickCount = 0;
+    setInterval(() => {
+      spriteTickCount += 1;
+      const now = performance.now() / 1000;
+      const stepping = Math.floor(now / 0.22) % 2 === 0;
+      const blinking = (now % 3.2) < 0.13;
+      const waitLull = (now % 1.1) > 0.55 ? 0.5 : 1.0;
+
+      document.querySelectorAll('svg.wai-sprite').forEach(svg => {
+        const st = svg.dataset.spriteState || 'idle';
+        const tint = svg.dataset.spriteTint || '#418FDE';
+        const art = (st === 'running' && stepping) ? MASCOT_STEP : MASCOT_STAND;
+        const baseBody = st === 'idle' ? 0.44 : 0.52;
+        const lull = st === 'waiting' ? waitLull : 1.0;
+        const bodyAlpha = +(baseBody * lull).toFixed(2);
+        const glowAlpha = +((blinking ? baseBody : 1.0) * lull).toFixed(2);
+        svg.innerHTML = renderMascotRects(art, tint, bodyAlpha, glowAlpha, true);
+      });
+    }, 110);
+
+    // ================= 第 4 轮精修候选定义 =================
+    const CANDIDATES = [
+      {
+        id: 'r4-a',
+        themeClass: 'theme-b',
+        dockStyle: 'float-glass',
+        dockModePreview: 'interactive',
+        name: '方案 R4-A · 精灵上方浮出双件（毛玻璃蓝胶囊 + 同高红框停钮）',
+        badge: '推荐方案',
+        badgeClass: 'tag-rec',
+        defaultBtnLayout: 'split',
+        defaultGlow: 'soft',
+        desc: '底栏键盘 / 踏步蓝精灵 / 语音原地待命；轻点精灵后在上方弹出 <code>32px</code> 深蓝半透动作胶囊，间隔 <code>7px</code> 放一枚 <code>32×32px</code> 同高浅红停止圆钮。',
+        points: [
+          { ok: true,  text: '展开状态详情时依然可直接点底部键盘或语音继续插话，操作不断流' },
+          { ok: true,  text: '动作胶囊与停止圆钮完全分离，<code>7px</code> 间隔避免看状态时误触急停' },
+          { ok: true,  text: '收起时 0 额外高度，消息区比旧版多露出近 2 行正文' }
+        ]
+      },
+      {
+        id: 'r4-b',
+        themeClass: 'theme-b',
+        dockStyle: 'morph-inline',
+        dockModePreview: 'interactive',
+        name: '方案 R4-B · 底栏就地变身（36px 等高双件替换输入栏）',
+        badge: '零遮挡极简',
+        badgeClass: 'tag-alt',
+        defaultBtnLayout: 'split',
+        defaultGlow: 'soft',
+        desc: '轻点踏步精灵后，三段底栏原地切换为 <code>36px</code> 动作胶囊（内置微型踏步精灵，点击切回）+ 间隔 <code>8px</code> 的 <code>36×36px</code> 圆形停止按钮。',
+        points: [
+          { ok: true,  text: '零纵向增高，展开状态时也不会多遮挡一行聊天气泡' },
+          { ok: true,  text: '与键盘/语音圆钮严格同为 <code>36px</code>，抬腕单指点按容错率最高' },
+          { ok: false, text: '展开态下需先轻点左侧胶囊切回，才能拉起键盘或语音' }
+        ]
+      },
+      {
+        id: 'r4-c',
+        themeClass: 'theme-b',
+        dockStyle: 'float-solid',
+        dockModePreview: 'interactive',
+        name: '方案 R4-C · 气泡同色胶囊（带步号）+ 实心红停止圆钮',
+        badge: '强辨识急停',
+        badgeClass: 'tag-base',
+        defaultBtnLayout: 'split',
+        defaultGlow: 'soft',
+        desc: '上方弹出与 AI 气泡同色 <code>rgb(43, 43, 45)</code> 的 <code>32px</code> 动作胶囊（含步号徽章），间隔 <code>6px</code> 配一枚实心警报红 <code>#FF5F57</code> 圆形停止按钮。',
+        points: [
+          { ok: true,  text: '胶囊材质与气泡、圆钮三者统一为 <code>rgb(43, 43, 45)</code>，减少蓝框视觉干扰' },
+          { ok: true,  text: '实心红圆 + 白方块急停辨识度最强，强光户外也能一瞥锁定' },
+          { ok: false, text: '实心红按钮在纯黑表盘上视觉权重偏高，情绪略显紧张' }
+        ]
+      }
+    ];
+
+    // ================= 交互演示状态 =================
+    let currentScene = 'chat';
+    let pickedCandidateId = 'r4-a';
+    let studioCfg = { btnLayout: 'split', glow: 'soft', homeMode: 'idle' };
+
+    const demoState = {
+      approvalStatus: 'pending',
+      emailStatus: 'pending',
+      questionPage: 0,
+      questionAnswers: {},
+      credStatus: 'pending',
+      directToggle: true,
+      sessionBusy: true,
+      statusPopoverOpen: true,
+      currentActionText: '正在回复中…',
+      currentStepChip: '2/4',
+      isRecording: false,
+      chatMessages: [
+        { role: 'user', text: '看一下语音录入在 watchOS 上怎么接' },
+        { role: 'ai', text: '先核对本机语音转写链路，再结合识别率、延迟和 watchOS 的限制给你分析。' },
+        { role: 'user', text: '那顺手帮我把手表冷启动也优化一下' },
+        { role: 'ai', text: '正在合并握手与快照为单次往返，并排查日本中转机日志…' }
+      ]
+    };
+
+    function showToast(msg) {
+      document.getElementById('toast-text').textContent = msg;
+    }
+
+    function glowStyle(colorHex, mode, themeClass) {
+      if (themeClass === 'theme-a' || mode === 'off') return '';
+      const alpha = mode === 'vivid' ? 0.30 : 0.18;
+      const rgb = hexToRgb(colorHex);
+      return `background: radial-gradient(95% 75% at 50% 0%, rgba(${rgb}, ${alpha}) 0%, rgba(${rgb}, 0) 72%);`;
+    }
+
+    function hexToRgb(hex) {
+      const h = hex.replace('#', '');
+      return `${parseInt(h.slice(0,2),16)}, ${parseInt(h.slice(2,4),16)}, ${parseInt(h.slice(4,6),16)}`;
+    }
+
+    // ================= 渲染单个手表屏幕 =================
+    function renderWatch({ cand, scene, btnLayout, glowMode, pageIdx = 0 }) {
+      const isB = cand.themeClass === 'theme-b';
+      const isC = cand.themeClass === 'theme-c';
+      const effBtnLayout = btnLayout || cand.defaultBtnLayout;
+      const effGlow = glowMode || cand.defaultGlow;
+
+      if (scene === 'complications') {
+        return wrapWatchShell(cand.themeClass, renderComplicationsFace(cand));
+      }
+
+      // 根据场景确定语义色与顶栏标题
+      let accent = '#26D07C';
+      let navTitle = 'WAI';
+      let navDotColor = '#26D07C';
+      let activePage = pageIdx;
+
+      if (scene === 'approval' || scene === 'email' || scene === 'question' || scene === 'credential') {
+        accent = '#FFA300';
+        navDotColor = '#FFA300';
+        activePage = 0;
+      } else if (scene === 'running') {
+        accent = '#418FDE';
+        navDotColor = '#418FDE';
+        activePage = 0;
+      } else if (scene === 'idle') {
+        accent = '#21C45E';
+        navDotColor = '#21C45E';
+        activePage = 0;
+      } else if (scene === 'skeleton') {
+        accent = '#418FDE';
+        navDotColor = '#418FDE';
+        activePage = 0;
+      } else if (scene === 'chat') {
+        accent = demoState.isRecording ? '#FF5F57' : '#418FDE';
+        navTitle = '';
+        activePage = 1;
+      } else if (scene === 'connection') {
+        accent = demoState.directToggle ? '#26D07C' : '#418FDE';
+        navTitle = '连接';
+        activePage = 2;
+      }
+
+      const titleHTML = isC && activePage === 0
+        ? `${mascotSVG(navDotColor, 14)}<span>${navTitle}</span>`
+        : `<span style="color:${isB && activePage === 0 ? accent : '#fff'}">${navTitle}</span>`;
+
+      let bodyHTML = '';
+      let dockHTML = '';
+
+      if (scene === 'approval') bodyHTML = renderApprovalBody(cand, effBtnLayout);
+      else if (scene === 'email') bodyHTML = renderEmailApprovalBody(cand, effBtnLayout);
+      else if (scene === 'question') bodyHTML = renderQuestionBody(cand);
+      else if (scene === 'credential') bodyHTML = renderCredentialBody(cand, effBtnLayout);
+      else if (scene === 'running') bodyHTML = renderRunningBody(cand);
+      else if (scene === 'idle') bodyHTML = renderIdleBody(cand);
+      else if (scene === 'skeleton') bodyHTML = renderSkeletonBody(cand);
+      else if (scene === 'connection') bodyHTML = renderConnectionBody(cand);
+      else if (scene === 'chat') {
+        const res = renderChatBody(cand);
+        bodyHTML = res.body;
+        dockHTML = res.dock;
+      }
+
+      const pagerHTML = '';
+
+      const bodyAttrs = scene === 'chat' ? ` data-chat-scroll="${cand.dockModePreview || 'interactive'}"` : '';
+      const inner = `
+        <div class="ambient-glow" style="${glowStyle(accent, effGlow, cand.themeClass)}"></div>
+        ${pagerHTML}
+        <div class="w-nav">
+          <div class="w-nav-title rounded">${titleHTML}</div>
+          <div class="w-nav-time rounded">20:51</div>
+        </div>
+        <div class="w-body"${bodyAttrs}>${bodyHTML}</div>
+        ${dockHTML}
+      `;
+      return wrapWatchShell(cand.themeClass, inner);
+    }
+
+    function wrapWatchShell(themeClass, innerHTML) {
+      return `
+        <div class="watch-shell ${themeClass}">
+          <div class="watch-screen">${innerHTML}</div>
+        </div>`;
+    }
+
+    function statusRowHTML() {
+      return '';
+    }
+
+    // ---- 1. 命令审批 ----
+    function renderApprovalBody(cand, btnLayout) {
+      const isB = cand.themeClass === 'theme-b';
+      if (demoState.approvalStatus === 'approved' || demoState.approvalStatus === 'denied') {
+        const ok = demoState.approvalStatus === 'approved';
+        return `
+          ${statusRowHTML('#26D07C', '直连 · 在线', 0)}
+          <div class="w-card ${isB ? 'flat' : ''}" style="--card-accent:${ok ? '#26D07C' : '#FF5F57'};align-items:center;text-align:center;padding:16px 8px;">
+            ${mascotSVG(ok ? '#26D07C' : '#97999B', 30)}
+            <div style="font-size:13px;font-weight:650;">${ok ? '已允许并在 Mac 执行' : '已拒绝本次操作'}</div>
+            <div style="font-size:10.5px;color:var(--tx-2);">已向 iPhone 与 Mac 广播消解</div>
+            <button class="w-btn ghost" data-act="reset-approval" style="margin-top:4px;padding:6px 14px;">再看一次审批卡</button>
+          </div>`;
+      }
+
+      const actions = demoState.approvalStatus === 'resolving'
+        ? `<div style="display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 0;font-size:11px;color:var(--tx-2);">
+             <span class="dot dot-pulse" style="background:var(--wai-running);"></span>等待 Mac 确认…
+           </div>`
+        : (btnLayout === 'split'
+          ? `<div class="btn-row">
+               <button class="w-btn deny" data-act="decide-approval" data-val="deny">拒绝</button>
+               <button class="w-btn ok" data-act="decide-approval" data-val="ok">允许</button>
+             </div>`
+          : `<div class="btn-col">
+               <button class="w-btn ok" data-act="decide-approval" data-val="ok">允许</button>
+               <button class="w-btn deny" data-act="decide-approval" data-val="deny">拒绝</button>
+             </div>`);
+
+      return `
+        ${statusRowHTML('#FFA300', '直连 · 在线', 2, true)}
+        <div class="w-card tone-wait ${isB ? 'flat' : ''}" style="--card-accent:#FFA300;">
+          <div style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:650;color:var(--wai-waiting);">
+            <span class="dot" style="background:var(--wai-waiting);width:5.5px;height:5.5px;"></span>
+            <span>工单 · 部署日本中转</span>
+          </div>
+          <div style="font-size:${isB ? '13px' : '12px'};font-weight:650;line-height:1.25;">重启中转服务</div>
+          <div class="w-code">ssh web-1 'systemctl restart waisland-relay'</div>
+          ${actions}
+        </div>`;
+    }
+
+    // ---- 2. 邮件审批 ----
+    function renderEmailApprovalBody(cand, btnLayout) {
+      const isB = cand.themeClass === 'theme-b';
+      if (demoState.emailStatus !== 'pending') {
+        const ok = demoState.emailStatus === 'approved';
+        return `
+          ${statusRowHTML('#26D07C', '直连 · 在线', 0)}
+          <div class="w-card ${isB ? 'flat' : ''}" style="--card-accent:#26D07C;align-items:center;text-align:center;padding:16px 8px;">
+            ${mascotSVG('#26D07C', 28)}
+            <div style="font-size:13px;font-weight:650;">${ok ? '邮件已确认发出' : '已取消发信'}</div>
+            <button class="w-btn ghost" data-act="reset-email" style="margin-top:4px;padding:6px 14px;">恢复预览</button>
+          </div>`;
+      }
+      const actions = btnLayout === 'split'
+        ? `<div class="btn-row">
+             <button class="w-btn deny" data-act="decide-email" data-val="deny">拒绝</button>
+             <button class="w-btn ok" data-act="decide-email" data-val="ok">发出</button>
+           </div>`
+        : `<div class="btn-col">
+             <button class="w-btn ok" data-act="decide-email" data-val="ok">允许发送</button>
+             <button class="w-btn deny" data-act="decide-email" data-val="deny">拒绝</button>
+           </div>`;
+
+      return `
+        ${statusRowHTML('#FFA300', '直连 · 在线', 1, true)}
+        <div class="w-card tone-wait ${isB ? 'flat' : ''}" style="--card-accent:#FFA300;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:650;color:var(--wai-waiting);">
+            <span>邮件确认</span>
+            <span style="color:var(--tx-3);font-weight:500;">1 附件</span>
+          </div>
+          <div style="font-size:${isB ? '13.5px' : '12.5px'};font-weight:660;line-height:1.3;">本周客户端进度同步</div>
+          <div style="font-size:10.5px;color:var(--tx-2);line-height:1.38;">
+            <div>致：team@wai.dev <span style="color:var(--tx-3);">抄送 2 人</span></div>
+            <div style="margin-top:3px;color:var(--tx-3);">已完成 Watch HTTPS 直连与双端联调…</div>
+          </div>
+          ${actions}
+        </div>`;
+    }
+
+    // ---- 3. 等你回答（分页 1/2） ----
+    function renderQuestionBody(cand) {
+      const isB = cand.themeClass === 'theme-b';
+      const questions = [
+        { id: 'q1', q: '下一批优先先做哪一项？', opts: ['锁屏灵动岛 P3', '先打磨手表 UI'] },
+        { id: 'q2', q: '手表默认走哪种直连策略？', opts: ['前台自动直连', '仅离身时直连'] }
+      ];
+      if (demoState.questionPage >= questions.length) {
+        return `
+          ${statusRowHTML('#26D07C', '直连 · 在线', 0)}
+          <div class="w-card ${isB ? 'flat' : ''}" style="--card-accent:#26D07C;align-items:center;text-align:center;padding:16px 8px;">
+            ${mascotSVG('#26D07C', 28)}
+            <div style="font-size:13px;font-weight:650;">已提交 2 题回答</div>
+            <div style="font-size:10.5px;color:var(--tx-2);">Mac 正在继续执行</div>
+            <button class="w-btn ghost" data-act="reset-q" style="margin-top:4px;padding:6px 14px;">重答一次</button>
+          </div>`;
+      }
+      const cur = questions[demoState.questionPage];
+      const optsHTML = cur.opts.map(opt => {
+        const picked = demoState.questionAnswers[cur.id] === opt;
+        return `
+          <button class="w-opt ${picked ? 'picked' : ''}" data-act="pick-q" data-qid="${cur.id}" data-val="${opt}">
+            <span class="w-opt-ring"></span>
+            <span>${opt}</span>
+          </button>`;
+      }).join('');
+
+      return `
+        ${statusRowHTML('#FFA300', '直连 · 在线', 1, true)}
+        <div class="w-card tone-wait ${isB ? 'flat' : ''}" style="--card-accent:#FFA300;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;">
+            <span style="color:var(--wai-waiting);font-weight:650;">等你回答</span>
+            <span class="mono" style="color:var(--tx-2);">${demoState.questionPage + 1}/${questions.length}</span>
+          </div>
+          <div style="font-size:${isB ? '13px' : '12px'};font-weight:600;line-height:1.35;">${cur.q}</div>
+          <div class="btn-col">${optsHTML}</div>
+          <button class="w-btn soft-run" data-act="voice-q" style="padding:7px 9px;font-size:11px;">🎙 语音自定义回答</button>
+        </div>`;
+    }
+
+    // ---- 4. 本机凭证（安全红线脱敏） ----
+    function renderCredentialBody(cand, btnLayout) {
+      const isB = cand.themeClass === 'theme-b';
+      if (demoState.credStatus !== 'pending') {
+        const deferred = demoState.credStatus === 'deferred';
+        return `
+          ${statusRowHTML('#26D07C', '直连 · 在线', 0)}
+          <div class="w-card ${isB ? 'flat' : ''}" style="--card-accent:#418FDE;align-items:center;text-align:center;padding:16px 8px;">
+            ${mascotSVG(deferred ? '#418FDE' : '#97999B', 28)}
+            <div style="font-size:12.5px;font-weight:650;">${deferred ? '已静默，待回 Mac 输入' : '已拒绝提供该凭证'}</div>
+            <button class="w-btn ghost" data-act="reset-cred" style="margin-top:4px;padding:6px 14px;">恢复卡片</button>
+          </div>`;
+      }
+      const btns = btnLayout === 'split'
+        ? `<div class="btn-row">
+             <button class="w-btn deny" data-act="decide-cred" data-val="decline">拒绝</button>
+             <button class="w-btn run" data-act="decide-cred" data-val="defer">回 Mac</button>
+           </div>`
+        : `<div class="btn-col">
+             <button class="w-btn run" data-act="decide-cred" data-val="defer">回 Mac 处理</button>
+             <button class="w-btn deny" data-act="decide-cred" data-val="decline">拒绝提供</button>
+           </div>`;
+
+      return `
+        ${statusRowHTML('#FFA300', '直连 · 在线', 1, true)}
+        <div class="w-card tone-wait ${isB ? 'flat' : ''}" style="--card-accent:#FFA300;">
+          <div style="font-size:10.5px;font-weight:650;color:var(--wai-waiting);">🔒 本机凭证</div>
+          <div style="font-size:${isB ? '13.5px' : '12.5px'};font-weight:660;">登录 GitHub 个人令牌</div>
+          <div style="font-size:10.5px;color:var(--tx-2);line-height:1.4;">密码与令牌绝不离开 Mac，请在桌面端安全填写。</div>
+          ${btns}
+        </div>`;
+    }
+
+    // ---- 5. 任务运行中 ----
+    function renderRunningBody(cand) {
+      const isB = cand.themeClass === 'theme-b';
+      return `
+        ${statusRowHTML('#418FDE', '直连 · 在线', 0, true)}
+        <div style="display:flex;align-items:center;gap:5px;padding:0 3px;font-size:10.5px;font-weight:650;color:var(--wai-running);">
+          <span>正在进行（2）</span>
+        </div>
+        <div class="w-card" style="--card-accent:#418FDE;">
+          <div style="font-size:${isB ? '13px' : '12px'};font-weight:650;line-height:1.3;">编译并安装 WaiWatch</div>
+          <div style="font-size:10.5px;color:var(--tx-2);">第 3 步 · 正在校验真机签名</div>
+          <div class="btn-row" style="margin-top:2px;">
+            <button class="w-btn soft-run" data-act="open-chat" style="padding:6px 8px;font-size:11px;">追问</button>
+            <button class="w-btn deny" data-act="stop-run" style="padding:6px 8px;font-size:11px;">停止</button>
+          </div>
+        </div>
+        <div class="w-card" style="--card-accent:#418FDE;">
+          <div style="font-size:11.5px;font-weight:620;">每日定时巡检</div>
+          <div style="font-size:10px;color:var(--tx-2);">检查 relay 健康度与日志</div>
+        </div>`;
+    }
+
+    // ---- 6. 待命空闲（去除连接状态小字，由像素精灵色彩传达状态） ----
+    function renderIdleBody(cand) {
+      const mascotTint = demoState.directToggle ? '#21C45E' : '#418FDE';
+      return `
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:9px;padding:6px 4px 2px;">
+          ${mascotSVG(mascotTint, 42)}
+          <div>
+            <div style="font-size:15px;font-weight:680;">一切安好</div>
+            <div style="font-size:11px;color:var(--tx-2);margin-top:3px;">有事我会震动提醒你</div>
+          </div>
+          <button class="w-btn run" data-act="open-chat" style="width:100%;margin-top:8px;">🎙 语音对话</button>
+        </div>`;
+    }
+
+    // ---- 7. 首次骨架屏 ----
+    function renderSkeletonBody(cand) {
+      return `
+        ${statusRowHTML('#418FDE', '直连协商中', 0, true)}
+        <div class="skel-card">
+          <div class="skel-bar" style="width:58%;height:9px;"></div>
+          <div class="skel-bar" style="width:94%;height:14px;"></div>
+          <div class="skel-bar" style="width:76%;height:11px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div class="skel-bar" style="height:28px;border-radius:999px;"></div>
+            <div class="skel-bar" style="height:28px;border-radius:999px;"></div>
+          </div>
+        </div>
+        <div class="skel-card" style="opacity:0.65;">
+          <div class="skel-bar" style="width:45%;height:9px;"></div>
+          <div class="skel-bar" style="width:82%;height:12px;"></div>
+        </div>`;
+    }
+
+    const ICON_KEYBOARD = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M11 13h.01M15 13h.01M8 16h8"/></svg>`;
+    const ICON_MIC = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/><path d="M8 22h8"/></svg>`;
+    const ICON_DOWN = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+
+    // ---- 8. 语音对话（第 4 轮：状态内置到踏步蓝精灵，点击弹出分离的动作胶囊 + 同高停止圆钮） ----
+    function renderChatBody(cand) {
+      const bubbles = demoState.chatMessages.map(m =>
+        `<div class="bubble ${m.role}">${m.text}</div>`
+      ).join('');
+      const scrollPreview = cand.dockModePreview === 'scroll-down';
+      const isBusy = demoState.sessionBusy;
+      const popOpen = isBusy && demoState.statusPopoverOpen && !demoState.isRecording && !scrollPreview;
+      const mascotTint = isBusy ? '#418FDE' : '#21C45E';
+      const mascotState = isBusy ? 'running' : 'idle';
+      const dockStyle = cand.dockStyle || 'float-glass';
+
+      let floatingPopoverHTML = '';
+      let dockContent = '';
+
+      if (demoState.isRecording && !scrollPreview) {
+        dockContent = `
+          <button class="round-btn" title="取消录音" data-act="cancel-rec" style="color:#FF837D;border-color:rgba(255,95,87,0.34);">✕</button>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:2px;">
+            <div style="display:flex;align-items:center;gap:2.5px;height:14px;">
+              <span style="width:3px;height:7px;border-radius:2px;background:#FF5F57;"></span>
+              <span style="width:3px;height:13px;border-radius:2px;background:#FF5F57;"></span>
+              <span style="width:3px;height:10px;border-radius:2px;background:#FF5F57;"></span>
+              <span style="width:3px;height:14px;border-radius:2px;background:#FF5F57;"></span>
+              <span style="width:3px;height:6px;border-radius:2px;background:#FF5F57;"></span>
+            </div>
+            <span class="mono" style="font-size:9.5px;color:var(--tx-2);">0:03</span>
+          </div>
+          <button class="round-btn" title="发送语音" data-act="finish-rec" style="background:#26D07C;color:#101820;border:0;font-weight:750;">↑</button>`;
+      } else if (dockStyle === 'morph-inline') {
+        dockContent = `
+          <div class="dock-morph-wrap ${popOpen ? 'is-open' : ''}">
+            <div class="dock-layer-base">
+              <button class="round-btn" title="拉起键盘输入" data-act="send-keyboard">${ICON_KEYBOARD}</button>
+              <button class="dock-mascot" data-act="tap-mascot" title="${isBusy ? '点击展开/收起当前动作与停止按钮' : '当前待命（点此模拟进入运行态）'}">
+                ${mascotSVG(mascotTint, 22, mascotState)}
+              </button>
+              <button class="round-btn" title="原生麦克风录音" data-act="start-rec">${ICON_MIC}</button>
+            </div>
+            <div class="dock-layer-pop">
+              <button class="action-pill tall" data-act="toggle-status-pop" title="点击切回键盘/语音栏">
+                ${mascotSVG('#418FDE', 16, 'running')}
+                <span class="action-pill-text">${demoState.currentActionText}</span>
+              </button>
+              <button class="stop-circle-btn tall" data-act="stop-chat-turn" title="停止当前任务" aria-label="停止">
+                <span class="stop-square"></span>
+              </button>
+            </div>
+          </div>`;
+      } else {
+        if (dockStyle === 'float-glass') {
+          floatingPopoverHTML = `
+            <div class="status-pop-row ${popOpen ? '' : 'is-collapsed'}">
+              <button class="action-pill" data-act="toggle-status-pop" title="点击收起动作描述">
+                <span class="dot dot-pulse" style="background:var(--wai-running);width:5.5px;height:5.5px;flex:0 0 auto;"></span>
+                <span class="action-pill-text">${demoState.currentActionText}</span>
+              </button>
+              <button class="stop-circle-btn" data-act="stop-chat-turn" title="停止当前任务" aria-label="停止">
+                <span class="stop-square"></span>
+              </button>
+            </div>`;
+        } else if (dockStyle === 'float-solid') {
+          floatingPopoverHTML = `
+            <div class="status-pop-row ${popOpen ? '' : 'is-collapsed'}" style="gap:6px;">
+              <button class="action-pill tone-neutral" data-act="toggle-status-pop" title="点击收起动作描述">
+                <span class="step-chip mono">${demoState.currentStepChip}</span>
+                <span class="action-pill-text">${demoState.currentActionText}</span>
+              </button>
+              <button class="stop-circle-btn solid" data-act="stop-chat-turn" title="停止当前任务" aria-label="停止">
+                <span class="stop-square"></span>
+              </button>
+            </div>`;
+        }
+
+        dockContent = `
+          <button class="round-btn" title="拉起键盘输入" data-act="send-keyboard">${ICON_KEYBOARD}</button>
+          <button class="dock-mascot" data-act="tap-mascot" title="${isBusy ? '点击展开/收起当前动作与停止按钮' : '当前待命（点此模拟进入运行态）'}">
+            ${mascotSVG(mascotTint, 22, mascotState)}
+          </button>
+          <button class="round-btn" title="原生麦克风录音" data-act="start-rec">${ICON_MIC}</button>`;
+      }
+
+      const bottomPad = 60;
+      return {
+        body: `<div style="display:flex;flex-direction:column;gap:7px;padding-top:2px;padding-bottom:${bottomPad}px;">${bubbles}</div>`,
+        dock: `
+          <div class="chat-dock-layer">
+            ${floatingPopoverHTML}
+            <div class="chat-dock ${scrollPreview ? 'is-hidden' : ''}">
+              ${dockContent}
+            </div>
+            <button class="scroll-bottom-btn ${scrollPreview ? 'is-visible' : ''}" data-act="jump-bottom" title="立即触底">${ICON_DOWN}</button>
+          </div>`
+      };
+    }
+
+    // ---- 9. 连接与直连 ----
+    function renderConnectionBody(cand) {
+      const isB = cand.themeClass === 'theme-b';
+      return `
+        <div class="w-card" style="--card-accent:${demoState.directToggle ? '#26D07C' : '#418FDE'};">
+          <div style="font-size:10px;color:var(--tx-2);">当前通道</div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:${isB ? '13px' : '12px'};font-weight:660;">
+            <span class="dot" style="background:var(--wai-done);"></span>
+            <span>${demoState.directToggle ? '直连 · 在线' : '近场 · 在线'}</span>
+          </div>
+          <div class="mono" style="font-size:9.5px;color:var(--tx-3);">指纹：E95E 19E6 3D8F BE81</div>
+        </div>
+        <div class="w-card" style="--card-accent:#418FDE;">
+          <div style="font-size:11.5px;font-weight:650;">手表独立直连</div>
+          <div style="font-size:10px;color:var(--tx-2);line-height:1.38;">抬腕前台经 HTTPS 直连 Mac，无需打开 iPhone 端；退回后台自动断开省电。</div>
+          <div class="w-toggle-row">
+            <span>前台自动直连</span>
+            <button class="w-switch ${demoState.directToggle ? 'on' : ''}" data-act="toggle-direct" aria-label="切换前台自动直连"></button>
+          </div>
+          <button class="w-btn soft-run" data-act="rebootstrap" style="padding:6px;font-size:11px;margin-top:2px;">重新引导直连</button>
+        </div>`;
+    }
+
+    // ---- 10. 表盘复杂功能（WidgetKit） ----
+    function renderComplicationsFace(cand) {
+      const isC = cand.id === 'c';
+      return `
+        <div class="watch-face">
+          <div class="wf-inline">
+            <span class="dot dot-pulse" style="background:var(--wai-waiting);width:5.5px;height:5.5px;"></span>
+            <span>WAI · 2 项待处理</span>
+          </div>
+          <div class="wf-clock rounded">20:51</div>
+          <div class="wf-rect" style="${isC ? 'border-top-color:rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);' : ''}">
+            <div class="wf-rect-bar"></div>
+            <div style="min-width:0;">
+              <div style="font-size:10px;font-weight:700;color:var(--wai-waiting);">WAI <span style="color:var(--tx-1);">· 2 待处理</span></div>
+              <div style="font-size:11px;font-weight:580;color:var(--tx-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">重启日本中转服务审批</div>
+            </div>
+          </div>
+          <div class="wf-bottom">
+            <div class="wf-circ">
+              ${cand.themeClass === 'theme-b' ? mascotSVG('#FFA300', 14) : `<span class="dot" style="background:var(--wai-waiting);width:7px;height:7px;"></span>`}
+              <span class="rounded" style="font-size:13px;font-weight:750;line-height:1;">2</span>
+            </div>
+            <div class="wf-corner">
+              <span class="rounded" style="font-size:15px;font-weight:760;color:var(--wai-waiting);line-height:1;">2</span>
+              <span style="font-size:9px;color:var(--tx-2);">等待审批</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // ================= 渲染主对比区 + 全景精调台 =================
+    function renderCompare() {
+      const grid = document.getElementById('compare-grid');
+      grid.innerHTML = CANDIDATES.map(cand => {
+        const picked = cand.id === pickedCandidateId;
+        const pts = cand.points.map(p =>
+          `<li><span class="mk ${p.ok ? 'mk-plus' : 'mk-warn'}">${p.ok ? '+' : '△'}</span><span>${p.text}</span></li>`
+        ).join('');
+        return `
+          <article class="cand-card ${picked ? 'is-picked' : ''}" data-cand="${cand.id}">
+            <div class="cand-head">
+              <div>
+                <div class="cand-title">
+                  <span>${cand.name}</span>
+                  <span class="tag-pill ${cand.badgeClass}">${cand.badge}</span>
+                </div>
+                <p class="cand-desc">${cand.desc}</p>
+              </div>
+            </div>
+            <div class="stage-wrap">
+              ${renderWatch({ cand, scene: currentScene })}
+            </div>
+            <ul class="pros-list">${pts}</ul>
+            <div class="cand-foot">
+              <span style="font-size:11.5px;color:var(--tx-3);">${picked ? '已在下方精调台展开 4 屏' : '点击可展开 4 屏细调'}</span>
+              <button class="load-btn" data-pick="${cand.id}">${picked ? '当前精调中' : '载入全景精调台'}</button>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function renderStudio() {
+      const cand = CANDIDATES.find(c => c.id === pickedCandidateId) || CANDIDATES[0];
+      document.getElementById('studio-active-badge').textContent = `当前：${cand.name}`;
+      const slots = [
+        { title: '第 1 页 · 首页待决', tag: 'Tab 0', scene: studioCfg.homeMode, pageIdx: 0 },
+        { title: '第 2 页 · 主会话', tag: 'Tab 1', scene: 'chat', pageIdx: 1 },
+        { title: '第 3 页 · 连接与直连', tag: 'Tab 2', scene: 'connection', pageIdx: 2 },
+        { title: '表盘复杂功能', tag: 'WidgetKit', scene: 'complications', pageIdx: 0 }
+      ];
+      document.getElementById('studio-trio').innerHTML = slots.map(s => `
+        <div class="studio-slot">
+          ${renderWatch({
+            cand,
+            scene: s.scene,
+            btnLayout: studioCfg.btnLayout,
+            glowMode: studioCfg.glow,
+            pageIdx: s.pageIdx
+          })}
+          <div class="studio-slot-cap"><span>${s.title}</span><em>${s.tag}</em></div>
+        </div>`).join('');
+    }
+
+    function renderAll() {
+      renderCompare();
+      renderStudio();
+      attachChatScrollHandlers();
+    }
+
+    function attachChatScrollHandlers() {
+      document.querySelectorAll('.w-body[data-chat-scroll]').forEach(scroller => {
+        const screen = scroller.closest('.watch-screen');
+        const dock = screen?.querySelector('.chat-dock');
+        const jumpBtn = screen?.querySelector('.scroll-bottom-btn');
+        if (!dock || !jumpBtn) return;
+
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (scroller.dataset.chatScroll === 'scroll-down') {
+          scroller.scrollTop = Math.max(0, Math.round(maxScroll * 0.45));
+        } else {
+          scroller.scrollTop = maxScroll;
+        }
+        let lastTop = scroller.scrollTop;
+
+        scroller.addEventListener('scroll', () => {
+          const cur = scroller.scrollTop;
+          const distToBottom = Math.max(0, (scroller.scrollHeight - scroller.clientHeight) - cur);
+          const delta = cur - lastTop;
+          lastTop = cur;
+
+          if (distToBottom <= 18) {
+            dock.classList.remove('is-hidden');
+            jumpBtn.classList.remove('is-visible');
+          } else if (delta < -2) {
+            dock.classList.add('is-hidden');
+            jumpBtn.classList.remove('is-visible');
+          } else if (delta > 2) {
+            dock.classList.add('is-hidden');
+            jumpBtn.classList.add('is-visible');
+          }
+        }, { passive: true });
+      });
+    }
+
+    // ================= 事件代理 =================
+    document.getElementById('size-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-size]');
+      if (!btn) return;
+      document.querySelectorAll('#size-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.body.classList.toggle('size-42', btn.dataset.size === '42');
+    });
+
+    function triggerMascotKick(kind) {
+      document.querySelectorAll('.dock-mascot').forEach(btn => {
+        btn.classList.remove('kick-launch', 'kick-catch');
+        void btn.offsetWidth;
+        btn.classList.add(kind === 'launch' ? 'kick-launch' : 'kick-catch');
+      });
+    }
+
+    function syncLivePopoverDOM(withKick = false) {
+      const open = demoState.sessionBusy && demoState.statusPopoverOpen && !demoState.isRecording;
+      if (withKick) {
+        triggerMascotKick(open ? 'launch' : 'catch');
+      }
+      document.querySelectorAll('.status-pop-row').forEach(row => {
+        row.classList.toggle('is-collapsed', !open);
+      });
+      document.querySelectorAll('.dock-morph-wrap').forEach(wrap => {
+        wrap.classList.toggle('is-open', open);
+      });
+      document.querySelectorAll('.action-pill-text').forEach(el => {
+        el.textContent = demoState.currentActionText;
+      });
+      document.querySelectorAll('.dock-mascot svg.wai-sprite').forEach(svg => {
+        svg.dataset.spriteState = demoState.sessionBusy ? 'running' : 'idle';
+        svg.dataset.spriteTint = demoState.sessionBusy ? '#418FDE' : '#21C45E';
+      });
+    }
+
+    document.getElementById('r4-speed-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-speed]');
+      if (!btn) return;
+      document.querySelectorAll('#r4-speed-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.body.classList.toggle('slow-motion', btn.dataset.speed === 'slow');
+    });
+
+    document.getElementById('r4-state-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-r4]');
+      if (!btn) return;
+      document.querySelectorAll('#r4-state-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      const mode = btn.dataset.r4;
+      const prevOpen = demoState.sessionBusy && demoState.statusPopoverOpen;
+      if (mode === 'busy-open') {
+        demoState.sessionBusy = true;
+        demoState.statusPopoverOpen = true;
+      } else if (mode === 'busy-closed') {
+        demoState.sessionBusy = true;
+        demoState.statusPopoverOpen = false;
+      } else {
+        demoState.sessionBusy = false;
+        demoState.statusPopoverOpen = false;
+      }
+      const nextOpen = demoState.sessionBusy && demoState.statusPopoverOpen;
+      syncLivePopoverDOM(prevOpen !== nextOpen);
+    });
+
+    document.getElementById('r4-action-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-r4-act]');
+      if (!btn) return;
+      document.querySelectorAll('#r4-action-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      demoState.currentActionText = btn.dataset.r4Act;
+      demoState.sessionBusy = true;
+      demoState.statusPopoverOpen = true;
+      syncR4PresetButtons();
+      syncLivePopoverDOM();
+    });
+
+    function syncR4PresetButtons() {
+      const mode = !demoState.sessionBusy ? 'idle' : (demoState.statusPopoverOpen ? 'busy-open' : 'busy-closed');
+      document.querySelectorAll('#r4-state-switch .seg-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.r4 === mode);
+      });
+    }
+
+    document.getElementById('scene-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-scene]');
+      if (!btn) return;
+      currentScene = btn.dataset.scene;
+      document.querySelectorAll('#scene-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderCompare();
+      attachChatScrollHandlers();
+    });
+
+    document.addEventListener('click', (e) => {
+      const pickBtn = e.target.closest('[data-pick]');
+      if (pickBtn) {
+        pickedCandidateId = pickBtn.dataset.pick;
+        const cand = CANDIDATES.find(c => c.id === pickedCandidateId);
+        studioCfg.btnLayout = cand.defaultBtnLayout;
+        studioCfg.glow = cand.defaultGlow;
+        syncTuneButtons();
+        renderAll();
+        document.getElementById('studio-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const tuneBtn = e.target.closest('[data-tune]');
+      if (tuneBtn) {
+        studioCfg[tuneBtn.dataset.tune] = tuneBtn.dataset.val;
+        syncTuneButtons();
+        renderStudio();
+        attachChatScrollHandlers();
+        return;
+      }
+
+      const actEl = e.target.closest('[data-act]');
+      if (!actEl) return;
+      const act = actEl.dataset.act;
+
+      if (act === 'decide-approval') {
+        const allow = actEl.dataset.val === 'ok';
+        demoState.approvalStatus = 'resolving';
+        showToast('已发送审批指令并冻结按钮（防抖锁），正在等待 Mac 回执…');
+        renderAll();
+        setTimeout(() => {
+          demoState.approvalStatus = allow ? 'approved' : 'denied';
+          showToast(allow ? 'Mac 已确认允许，并触发 .success 触觉震动。' : '已拒绝该命令，并同步消解 iPhone 与 Mac 卡片。');
+          renderAll();
+        }, 550);
+      } else if (act === 'reset-approval') {
+        demoState.approvalStatus = 'pending';
+        renderAll();
+      } else if (act === 'decide-email') {
+        demoState.emailStatus = actEl.dataset.val === 'ok' ? 'approved' : 'denied';
+        showToast(actEl.dataset.val === 'ok' ? '已允许发送邮件。' : '已拦截该封邮件发送。');
+        renderAll();
+      } else if (act === 'reset-email') {
+        demoState.emailStatus = 'pending';
+        renderAll();
+      } else if (act === 'pick-q') {
+        demoState.questionAnswers[actEl.dataset.qid] = actEl.dataset.val;
+        demoState.questionPage += 1;
+        showToast(`已选「${actEl.dataset.val}」，自动翻到下一题。`);
+        renderAll();
+      } else if (act === 'voice-q') {
+        demoState.questionPage = 2;
+        showToast('模拟 watchOS 听写完成并提交回答。');
+        renderAll();
+      } else if (act === 'reset-q') {
+        demoState.questionPage = 0;
+        demoState.questionAnswers = {};
+        renderAll();
+      } else if (act === 'decide-cred') {
+        demoState.credStatus = actEl.dataset.val === 'defer' ? 'deferred' : 'declined';
+        showToast(actEl.dataset.val === 'defer' ? '仅在表端静默，Mac 保留凭证输入卡。' : '已显式拒绝提供该凭证。');
+        renderAll();
+      } else if (act === 'reset-cred') {
+        demoState.credStatus = 'pending';
+        renderAll();
+      } else if (act === 'toggle-direct') {
+        demoState.directToggle = !demoState.directToggle;
+        showToast(demoState.directToggle ? '已开启前台自动 HTTPS 直连（无需开手机）。' : '已切回仅近场 / 离身时直连。');
+        renderAll();
+      } else if (act === 'pick-sess') {
+        demoState.selectedSession = actEl.dataset.val;
+        renderAll();
+      } else if (act === 'send-keyboard') {
+        const text = '好的，我稍后看一下';
+        demoState.chatMessages.push({ role: 'user', text });
+        if (demoState.chatMessages.length > 8) demoState.chatMessages.shift();
+        showToast(`已通过键盘输入发送：「${text}」`);
+        renderAll();
+      } else if (act === 'start-rec') {
+        demoState.isRecording = true;
+        showToast('正在通过手表麦克风原生录音（点右侧绿色箭头加密发往 Mac 离线转写）。');
+        renderAll();
+      } else if (act === 'cancel-rec') {
+        demoState.isRecording = false;
+        showToast('已取消本次录音。');
+        renderAll();
+      } else if (act === 'finish-rec') {
+        demoState.isRecording = false;
+        const text = '帮我看一下刚才的中转日志';
+        demoState.chatMessages.push({ role: 'user', text });
+        if (demoState.chatMessages.length > 8) demoState.chatMessages.shift();
+        showToast(`录音已加密发送并由 Mac 本地转写：「${text}」`);
+        renderAll();
+      } else if (act === 'tap-mascot') {
+        if (demoState.sessionBusy) {
+          demoState.statusPopoverOpen = !demoState.statusPopoverOpen;
+          showToast(demoState.statusPopoverOpen
+            ? `精灵轻跃推出：「${demoState.currentActionText}」胶囊与停止圆钮由精灵中心由点到面快出缓入展开。`
+            : '动作胶囊与停止圆钮收回精灵中心，精灵轻接回弹。');
+        } else {
+          demoState.sessionBusy = true;
+          demoState.statusPopoverOpen = true;
+          showToast('已模拟进入运行态：精灵切换桌面端蓝色 220ms 踏步动画并由点到面推出双件。');
+        }
+        syncR4PresetButtons();
+        syncLivePopoverDOM(true);
+      } else if (act === 'toggle-status-pop') {
+        demoState.statusPopoverOpen = !demoState.statusPopoverOpen;
+        syncR4PresetButtons();
+        syncLivePopoverDOM(true);
+        showToast(demoState.statusPopoverOpen ? '已从精灵中心展开动作胶囊与停止圆钮。' : '已收回到精灵中心。');
+      } else if (act === 'stop-chat-turn') {
+        demoState.sessionBusy = false;
+        demoState.statusPopoverOpen = false;
+        syncR4PresetButtons();
+        syncLivePopoverDOM(true);
+        showToast('已向 Mac 发送停止当前轮次指令（.directionDown 触觉），双件收回精灵并恢复待命绿。');
+      } else if (act === 'toggle-busy') {
+        demoState.sessionBusy = !demoState.sessionBusy;
+        showToast(demoState.sessionBusy ? '主会话切换为「运行中」态（中间精灵亮蓝呼吸）。' : '主会话切换为「待命」态（中间精灵恢复待命绿）。');
+        renderAll();
+      } else if (act === 'jump-bottom') {
+        const screen = actEl.closest('.watch-screen');
+        const scroller = screen?.querySelector('.w-body[data-chat-scroll]');
+        if (scroller) {
+          scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+        }
+        screen?.querySelector('.chat-dock')?.classList.remove('is-hidden');
+        actEl.classList.remove('is-visible');
+        showToast('已立即滚回最底部并弹回底部输入栏。');
+      } else if (act === 'open-chat') {
+        currentScene = 'chat';
+        document.querySelectorAll('#scene-switch .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.scene === 'chat'));
+        renderCompare();
+        attachChatScrollHandlers();
+        showToast('已跳转至第 2 页「主会话」。');
+      } else if (act === 'stop-run') {
+        showToast('已向 Mac 发送停止当前任务指令（.directionDown 触觉反馈）。');
+      } else if (act === 'rebootstrap') {
+        showToast('已向近场 iPhone 请求新一轮 12 分钟一次性直连引导码。');
+      }
+    });
+
+    document.getElementById('reset-demo-btn').addEventListener('click', () => {
+      demoState.approvalStatus = 'pending';
+      demoState.emailStatus = 'pending';
+      demoState.questionPage = 0;
+      demoState.questionAnswers = {};
+      demoState.credStatus = 'pending';
+      demoState.directToggle = true;
+      demoState.chatMessages = [
+        { role: 'ai', text: '已部署 <code>relay.mjs</code> 到日本中转机，HTTPS 长轮询实测返回 200。' },
+        { role: 'user', text: '把手表端改完装到我表上' },
+        { role: 'ai', text: '已零警告编译并安装到 Apple Watch S12，抬腕可直接直连。' }
+      ];
+      showToast('已恢复全部演示卡片到初始待决态。');
+      renderAll();
+    });
+
+    function syncTuneButtons() {
+      document.querySelectorAll('[data-tune]').forEach(btn => {
+        btn.classList.toggle('active', studioCfg[btn.dataset.tune] === btn.dataset.val);
+      });
+    }
+
+    syncTuneButtons();
+    renderAll();
+  </script>
+</body>
+</html>

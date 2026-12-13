@@ -1,0 +1,24 @@
+{"id":"set-dark","app":"System Settings","cat":"设置","mutate":true,"prompt":"把系统切换到深色模式","verify":"defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark && echo PASS || echo FAIL"}
+{"id":"set-light","app":"System Settings","cat":"设置","mutate":true,"prompt":"切回浅色模式","verify":"defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark && echo FAIL || echo PASS"}
+{"id":"set-bright-50","app":"System Settings","cat":"设置","mutate":true,"prompt":"把屏幕亮度调到一半","verify":""}
+{"id":"set-dnd-on","app":"System Settings","cat":"设置","mutate":true,"prompt":"打开勿扰模式","verify":""}
+{"id":"set-bt-toggle","app":"System Settings","cat":"设置","mutate":true,"prompt":"把蓝牙关掉","verify":"system_profiler SPBluetoothDataType 2>/dev/null | grep -qi 'State: Off' && echo PASS || echo CHECK"}
+{"id":"set-wifi-name","app":"System Settings","cat":"设置","mutate":false,"prompt":"我现在连的是哪个 Wi-Fi？","verify":""}
+{"id":"set-vol-mute","app":"System Settings","cat":"设置","mutate":true,"prompt":"静音","verify":"osascript -e 'output muted of (get volume settings)' 2>/dev/null | grep -qi true && echo PASS || echo FAIL"}
+{"id":"cal-add-tmrw","app":"Calendar","cat":"日历","mutate":true,"prompt":"明天下午3点加个会议，叫「项目同步」","verify":""}
+{"id":"cal-add-lunch","app":"Calendar","cat":"日历","mutate":true,"prompt":"后天中午12点和李雷吃午饭，提前30分钟提醒我","verify":""}
+{"id":"cal-today","app":"Calendar","cat":"日历","mutate":false,"prompt":"我今天有什么安排？","verify":""}
+{"id":"cal-week","app":"Calendar","cat":"日历","mutate":false,"prompt":"这周还剩什么日程？","verify":""}
+{"id":"cal-del-sync","app":"Calendar","cat":"日历","mutate":true,"prompt":"把刚才那个「项目同步」会议删掉","verify":""}
+{"id":"note-new","app":"Notes","cat":"备忘录","mutate":true,"prompt":"新建一条备忘录，记下：周五前买生日礼物","verify":""}
+{"id":"note-new-list","app":"Notes","cat":"备忘录","mutate":true,"prompt":"记个购物清单：牛奶、鸡蛋、咖啡豆、面包","verify":""}
+{"id":"note-search","app":"Notes","cat":"备忘录","mutate":false,"prompt":"找一下我之前记的购物清单","verify":""}
+{"id":"note-append","app":"Notes","cat":"备忘录","mutate":true,"prompt":"在购物清单那条备忘录后面加一行：黄油","verify":""}
+{"id":"rem-buy","app":"Reminders","cat":"提醒","mutate":true,"prompt":"提醒我今晚8点交房租","verify":""}
+{"id":"rem-call","app":"Reminders","cat":"提醒","mutate":true,"prompt":"明天上午提醒我给妈妈打电话","verify":""}
+{"id":"rem-list","app":"Reminders","cat":"提醒","mutate":false,"prompt":"我有哪些还没完成的提醒？","verify":""}
+{"id":"rem-done","app":"Reminders","cat":"提醒","mutate":true,"prompt":"把「交房租」那个提醒标记为完成","verify":""}
+{"id":"music-play-song","app":"Music","cat":"音乐","mutate":true,"prompt":"打开Apple music，播放晴天","verify":"","note":"回归基线：此前实测 63 轮往返、30 次失败"}
+{"id":"music-play-artist","app":"Music","cat":"音乐","mutate":true,"prompt":"放一首王力宏的歌","verify":""}
+{"id":"music-pause","app":"Music","cat":"音乐","mutate":true,"prompt":"暂停","verify":""}
+{"id":"music-now","app":"Music","cat":"音乐","mutate":false,"prompt":"现在放的是哪首歌？","verify":""}

@@ -1,0 +1,68 @@
+//! Helper for preventing idle sleep while a turn is running.
+//!
+//! Uses native macOS IOKit power assertions instead of spawning `caffeinate`.
+
+mod macos;
+
+use macos as imp;
+
+/// Keeps the machine awake while a turn is in progress when enabled.
+#[derive(Debug)]
+pub struct SleepInhibitor {
+    enabled: bool,
+    turn_running: bool,
+    platform: imp::SleepInhibitor,
+}
+
+impl SleepInhibitor {
+    pub fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            turn_running: false,
+            platform: imp::SleepInhibitor::new(),
+        }
+    }
+
+    /// Update the active turn state; turns sleep prevention on/off as needed.
+    pub fn set_turn_running(&mut self, turn_running: bool) {
+        self.turn_running = turn_running;
+        if !self.enabled {
+            self.release();
+            return;
+        }
+
+        if turn_running {
+            self.acquire();
+        } else {
+            self.release();
+        }
+    }
+
+    fn acquire(&mut self) {
+        self.platform.acquire();
+    }
+
+    fn release(&mut self) {
+        self.platform.release();
+    }
+
+    /// Return the latest turn-running state requested by the caller.
+    pub fn is_turn_running(&self) -> bool {
+        self.turn_running
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SleepInhibitor;
+
+    #[test]
+    fn sleep_inhibitor_toggles_without_panicking() {
+        let mut inhibitor = SleepInhibitor::new(/*enabled*/ true);
+        inhibitor.set_turn_running(/*turn_running*/ true);
+        assert!(inhibitor.is_turn_running());
+        inhibitor.set_turn_running(/*turn_running*/ false);
+        assert!(!inhibitor.is_turn_running());
+    }
+
+}

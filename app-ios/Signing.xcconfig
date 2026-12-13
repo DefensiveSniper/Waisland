@@ -1,0 +1,19 @@
+// 默认签名基础配置，本机覆写由 LocalSigning.xcconfig 提供。
+WAI_CODE_SIGN_STYLE = Automatic
+WAI_CODE_SIGN_IDENTITY = Apple Development
+WAI_DEVELOPMENT_TEAM =
+WAI_APP_BUNDLE_ID = com.example.waisland.mobile
+WAI_ACTIVITY_WIDGET_BUNDLE_ID = com.example.waisland.mobile.activitywidget
+WAI_WATCH_APP_BUNDLE_ID = com.example.waisland.mobile.watchkitapp
+WAI_WATCH_WIDGETS_BUNDLE_ID = com.example.waisland.mobile.watchkitapp.widgets
+
+// 钥匙串 service 名，配对密钥存在这里；改了就要重新配对
+WAI_APP_KEYCHAIN_SERVICE = $(WAI_APP_BUNDLE_ID).v2
+WAI_WATCH_KEYCHAIN_SERVICE = $(WAI_WATCH_APP_BUNDLE_ID)
+
+WAI_APP_PROFILE =
+WAI_ACTIVITY_WIDGET_PROFILE =
+WAI_WATCH_APP_PROFILE =
+WAI_WATCH_WIDGETS_PROFILE =
+
+#include? "LocalSigning.xcconfig"

@@ -1,0 +1,168 @@
+{
+  "apps": {
+    "com.alibaba.DingTalkMac": {
+      "framework": "unknown",
+      "name": "钉钉",
+      "note": "AppKit 原生为主,无需唤醒(实测一读即 432 节点)",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z"
+    },
+    "com.anthropic.claudefordesktop": {
+      "framework": "electron",
+      "name": "Claude",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.baidu.BaiduNetdisk-mac": {
+      "framework": "electron",
+      "name": "百度网盘",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.brave.Browser": {
+      "framework": "chromium",
+      "name": "Brave Browser",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "com.electron.lark": {
+      "framework": "chromium",
+      "name": "Lark",
+      "note": "名为 electron 实为 Chromium 外壳:拒 AXManualAccessibility,接受 EUI",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "com.google.Chrome": {
+      "framework": "chromium",
+      "name": "Google Chrome",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "com.hnc.Discord": {
+      "framework": "electron",
+      "name": "Discord",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.microsoft.VSCode": {
+      "framework": "electron",
+      "name": "Visual Studio Code",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.microsoft.edgemac": {
+      "after": 698,
+      "before": 71,
+      "framework": "chromium",
+      "name": "Microsoft Edge",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "ok",
+      "wake": "eui"
+    },
+    "com.netease.163music": {
+      "after": 198,
+      "before": 198,
+      "framework": "cef",
+      "name": "网易云音乐",
+      "note": "运行时 EUI/Manual 皆无效;带 --force-renderer-accessibility 启动后 1660 节点",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "failed",
+      "wake": "eui"
+    },
+    "com.obsproject.obs-studio": {
+      "framework": "cef",
+      "name": "OBS",
+      "note": "Qt 主界面 + CEF 浏览器源",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "com.tencent.qq": {
+      "after": 500,
+      "before": 149,
+      "framework": "electron",
+      "name": "QQ",
+      "note": "Electron 37,框架改名为 QQNT.framework",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "ok",
+      "wake": "manual"
+    },
+    "com.tencent.xinWeChat": {
+      "after": 0,
+      "before": 0,
+      "framework": "unknown",
+      "name": "微信",
+      "note": "Qt + 自研 mmui/Skia 自绘,要不出树,直接走视觉",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "failed",
+      "wake": "none"
+    },
+    "com.termius-dmg.mac": {
+      "framework": "electron",
+      "name": "Termius",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.tinyspeck.slackmacgap": {
+      "framework": "electron",
+      "name": "Slack",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "com.vivaldi.Vivaldi": {
+      "framework": "chromium",
+      "name": "Vivaldi",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "company.thebrowser.Browser": {
+      "framework": "chromium",
+      "name": "Arc",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "eui"
+    },
+    "md.obsidian": {
+      "after": 1031,
+      "before": 212,
+      "framework": "electron",
+      "name": "Obsidian",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "ok",
+      "wake": "manual"
+    },
+    "notion.id": {
+      "framework": "electron",
+      "name": "Notion",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "wake": "manual"
+    },
+    "org.localsend.localsendApp": {
+      "after": 242,
+      "before": 225,
+      "framework": "flutter",
+      "name": "LocalSend",
+      "source": "builtin",
+      "updated_at": "2026-10-19T00:00:00.000Z",
+      "verified": "ok",
+      "wake": "eui"
+    }
+  },
+  "version": 1
+}

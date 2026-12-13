@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>extract probe</title>
+<body style="margin:0;font:16px system-ui">
+<p>MAIN-TEXT 主页面正文</p>
+<iframe src="/extract-frame.html" style="width:400px;height:120px"></iframe>
+<iframe src="http://localhost:18762/extract-frame2.html" style="width:400px;height:120px"></iframe>
+<iframe srcdoc="<p>SRCDOC-TEXT</p>" style="width:300px;height:60px"></iframe>
+<iframe src="/extract-frame.html?ad" style="width:0;height:0;border:0"></iframe>
+<open-box></open-box>
+<closed-box></closed-box>
+<img alt="IMG-ALT 一张图" width="120" height="80" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='%23c66'/%3E%3C/svg%3E">
+<img width="120" height="80" src="/photo-no-alt.png">
+<img width="120" height="80" alt="LAZY-ALT" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" data-src="/lazy-real.jpg">
+<video src="/clip.mp4" poster="/poster.jpg" controls width="200" height="100"></video>
+<audio src="/song.mp3" controls></audio>
+<canvas id="cv" width="300" height="40"></canvas>
+<svg width="200" height="30"><text x="0" y="20">SVG-TEXT</text></svg>
+<details><summary>DETAILS-SUMMARY</summary>DETAILS-HIDDEN</details>
+<div style="display:none">HIDDEN-TEXT</div>
+<input value="INPUT-VALUE" aria-label="输入"><textarea aria-label="多行">TEXTAREA-VALUE</textarea>
+<select aria-label="选择"><option>OPTION-A</option><option selected>OPTION-B</option></select>
+<a href="https://example.com/target-page">LINK-TEXT</a>
+<div style="height:3000px"></div>
+<p>BELOW-FOLD-TEXT</p>
+<script>
+customElements.define('open-box', class extends HTMLElement { constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<p>OPEN-SHADOW-TEXT</p><button>ShadowButton</button>'; } });
+customElements.define('closed-box', class extends HTMLElement { constructor() { super(); this.attachShadow({mode: 'closed'}).innerHTML = '<p>CLOSED-SHADOW-TEXT</p>'; } });
+document.getElementById('cv').getContext('2d').fillText('CANVAS-TEXT', 10, 20);
+</script>
+</body>

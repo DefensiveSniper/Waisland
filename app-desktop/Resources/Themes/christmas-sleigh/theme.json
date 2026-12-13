@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "id": "christmas-sleigh",
+  "name": "圣诞",
+  "subtitle": "圣诞限定 · Pantone 200 C / 3435 C / 1235 C",
+  "order": 10,
+  "swatches": ["#BA0C2F", "#154734", "#FFB81C"],
+
+  "aboutIcon": {
+    "path": "about-icon.png",
+    "pantoneNote": "200 C / 3435 C / 1235 C"
+  },
+
+  "tokens": {
+    "accent": "#FFB81C",
+    "accentSecondary": "#BA0C2F",
+    "hairlineAccent": "#FFB81C99",
+    "composerFill": "#261E1AA3",
+    "composerBorder": "#FFB81C6B",
+    "composerGlow": "#BA0C2F26",
+    "sendFill": "#D1193D",
+    "sendForeground": "#FFF8EA",
+    "userBubbleFill": "#2E201A94",
+    "userBubbleBorder": "#FFB81C5C",
+    "islandRimStart": "#FFB81C",
+    "islandRimEnd": "#BA0C2F",
+    "islandAmbientGlow": "#FFB81C1E",
+    "dockSheen": "#FFB81C",
+    "sidebarBorder": "#FFB81C30",
+    "sidebarSelection": "#BA0C2F38",
+    "homeNowLine": "#FFB81C8A",
+    "rightPanelTabAccent": "#FFB81C"
+  },
+
+  "sprites": {
+    "minDisplaySize": 17,
+    "palette": {
+      "M": "#BA0C2F",
+      "S": "#8E0823",
+      "T": "#F4EBD0",
+      "P": "#FFB81C"
+    },
+    "standOverlay": [
+      "....MM....",
+      "...MMMS...",
+      "..MMMMSSP.",
+      ".TTTTTT.P."
+    ],
+    "stepOverlay": [
+      "...MM.....",
+      "..MMMS....",
+      ".MMMMSSP..",
+      ".TTTTTT.P."
+    ],
+    "offsetRowsAboveBody": 2,
+    "eyeBlinkAccent": "#FFD15C",
+    "eyeSparkleArt": [
+      "#..*..#..*..#",
+      "#.....#.....#",
+      ".**..#.#..**.",
+      ".*...#.#...*.",
+      "..#.#...#.#..",
+      "..#.#...#.#..",
+      "...#.....#...",
+      "...#.....#..."
+    ]
+  },
+
+  "slots": {
+    "brand.spriteAccessory": {
+      "kind": "pixelArt",
+      "opacity": 1.0,
+      "level": "full"
+    },
+    "brand.aboutIcon": {
+      "kind": "image",
+      "asset": "about-icon.png",
+      "anchor": "center",
+      "opacity": 1.0,
+      "level": "full"
+    },
+    "brand.eyeAccent": {
+      "kind": "pixelArt",
+      "colors": ["#FFD15C"],
+      "opacity": 0.96,
+      "level": "full"
+    },
+
+    "chat.headerGarland": {
+      "kind": "image",
+      "asset": "assets/sleigh-banner.png",
+      "anchor": "topStretch",
+      "height": 20,
+      "opacity": 0.96,
+      "level": "full"
+    },
+    "chat.sideMargins": {
+      "kind": "particles",
+      "shape": "snow",
+      "count": 52,
+      "sizeRange": [2.2, 5.5],
+      "speedRange": [28, 56],
+      "colors": ["#F4F8FF", "#FFE6A3", "#FFB81C", "#FF6B85"],
+      "opacity": 0.52,
+      "minGutter": 120,
+      "fadeStartGutter": 64,
+      "level": "full",
+      "accumulation": {
+        "bottomFloor": {
+          "enabled": true,
+          "maxHeight": 22,
+          "backMaxHeight": 28,
+          "crestColor": "#F7FAFFF0",
+          "baseColor": "#C0D2EAD1",
+          "backColor": "#9FB6D475"
+        },
+        "surfaceLedges": ["composer.top", "dock.top", "dispatchBar.top"],
+        "ledgeMaxHeight": 14,
+        "ledgeMaxLip": 5.4
+      }
+    },
+    "chat.emptyHero": {
+      "kind": "borderGlow",
+      "opacity": 0.24,
+      "level": "full"
+    },
+    "composer.shell": {
+      "kind": "borderGlow",
+      "lineWidth": 1.0,
+      "opacity": 0.42,
+      "level": "full"
+    },
+    "composer.cornerCharm": {
+      "kind": "image",
+      "asset": "assets/composer-charm.png",
+      "anchor": "topTrailing",
+      "size": [72, 46],
+      "offset": [10, -18],
+      "opacity": 0.96,
+      "hideWhenDockVisible": false,
+      "level": "full"
+    },
+    "composer.sendFeedback": {
+      "kind": "borderGlow",
+      "opacity": 0.92,
+      "level": "full"
+    },
+    "userBubble.surface": {
+      "kind": "borderGlow",
+      "lineWidth": 1.0,
+      "opacity": 0.36,
+      "level": "full"
+    },
+    "userBubble.cornerAccent": {
+      "kind": "image",
+      "asset": "assets/holly-badge.png",
+      "anchor": "topTrailing",
+      "size": [20, 15],
+      "offset": [0, -5],
+      "opacity": 0.92,
+      "level": "full"
+    },
+    "chat.dockSheen": {
+      "kind": "gradientLine",
+      "colors": ["#FFB81C00", "#FFB81CD6", "#D626468F", "#FFB81C00"],
+      "opacity": 0.90,
+      "level": "full"
+    },
+    "chat.backdropPattern": {
+      "kind": "pattern",
+      "asset": "assets/backdrop-dots.png",
+      "size": [38, 38],
+      "opacity": 0.032,
+      "level": "full"
+    },
+    "chat.timeDivider": {
+      "kind": "gradientLine",
+      "colors": ["#FFB81C00", "#FFB81C66", "#BA0C2F57", "#FFB81C66", "#FFB81C00"],
+      "opacity": 0.85,
+      "level": "full"
+    },
+    "chat.fenceRail": {
+      "kind": "borderGlow",
+      "colors": ["#FFCF66", "#FFB81C"],
+      "opacity": 0.90,
+      "level": "full"
+    },
+    "chat.markdownChrome": {
+      "kind": "gradientLine",
+      "colors": ["#FFB81C61", "#BA0C2F52", "#FFB81C61"],
+      "opacity": 0.88,
+      "level": "full"
+    },
+    "chat.slashAndSkeleton": {
+      "kind": "gradientLine",
+      "colors": ["#FFB81C00", "#FFB81C38", "#FFE6A32E", "#FFB81C00"],
+      "opacity": 0.85,
+      "level": "full"
+    },
+
+    "window.headerHairline": {
+      "kind": "gradientLine",
+      "colors": ["#15473445", "#FFB81CB8", "#BA0C2FB0", "#FFB81CB8", "#15473445"],
+      "opacity": 1.0,
+      "level": "full"
+    },
+    "settings.aboutDroplist": {
+      "kind": "borderGlow",
+      "lineWidth": 1.0,
+      "opacity": 0.14,
+      "level": "full"
+    },
+    "window.ambientOverlay": {
+      "kind": "particles",
+      "shape": "confetti",
+      "count": 48,
+      "sizeRange": [3.0, 6.5],
+      "speedRange": [90, 180],
+      "colors": ["#FFB81C", "#FFE8A3", "#BA0C2F", "#2B7A58", "#F4F8FF"],
+      "opacity": 0.92,
+      "level": "full"
+    },
+    "sidebar.cardChrome": {
+      "kind": "image",
+      "asset": "assets/sidebar-tree.png",
+      "anchor": "center",
+      "size": [28, 16],
+      "opacity": 0.88,
+      "level": "full"
+    },
+    "sidebar.selectionAndFooter": {
+      "kind": "image",
+      "asset": "assets/pine-sprig.png",
+      "anchor": "bottomTrailing",
+      "size": [52, 32],
+      "offset": [-10, -44],
+      "opacity": 0.26,
+      "level": "full"
+    },
+    "home.headerBadge": {
+      "kind": "borderGlow",
+      "colors": ["#FFB81C", "#BA0C2F"],
+      "opacity": 0.90,
+      "level": "full"
+    },
+    "home.marginsAndTimeline": {
+      "kind": "particles",
+      "shape": "snow",
+      "count": 39,
+      "sizeRange": [2.2, 5.2],
+      "speedRange": [28, 54],
+      "colors": ["#F4F8FF", "#FFE6A3", "#FFB81C", "#FF6B85"],
+      "opacity": 0.50,
+      "minGutter": 100,
+      "fadeStartGutter": 56,
+      "level": "full",
+      "accumulation": {
+        "bottomFloor": {
+          "enabled": true,
+          "maxHeight": 20,
+          "backMaxHeight": 26,
+          "crestColor": "#F7FAFFF0",
+          "baseColor": "#C0D2EAD1",
+          "backColor": "#9FB6D475"
+        },
+        "surfaceLedges": ["dispatchBar.top"],
+        "ledgeMaxHeight": 12,
+        "ledgeMaxLip": 4.6
+      }
+    },
+    "home.dispatchAndScanBar": {
+      "kind": "image",
+      "asset": "assets/dispatch-charm.png",
+      "anchor": "topTrailing",
+      "size": [34, 26],
+      "offset": [6, -11],
+      "opacity": 0.94,
+      "level": "full"
+    },
+    "rightPanel.emptyAndTabs": {
+      "kind": "image",
+      "asset": "assets/pine-sprig.png",
+      "anchor": "bottomTrailing",
+      "size": [68, 42],
+      "offset": [-16, -16],
+      "opacity": 0.22,
+      "level": "full"
+    },
+    "wikiAndSpaces.emptyAndCss": {
+      "kind": "image",
+      "asset": "assets/pine-sprig.png",
+      "anchor": "bottomTrailing",
+      "size": [64, 40],
+      "offset": [-18, -18],
+      "opacity": 0.20,
+      "level": "full"
+    },
+
+    "island.innerRim": {
+      "kind": "borderGlow",
+      "lineWidth": 1.5,
+      "idleOpacity": 0.0,
+      "hoverOpacity": 0.45,
+      "expandedOpacity": 0.72,
+      "busyOpacity": 0.88,
+      "level": "full"
+    },
+    "island.notchGarland": {
+      "kind": "image",
+      "asset": "assets/island-sleigh.png",
+      "anchor": "topStretch",
+      "height": 14,
+      "opacity": 0.94,
+      "level": "full"
+    },
+    "island.expandedAmbient": {
+      "kind": "particles",
+      "shape": "sparkle",
+      "count": 14,
+      "sizeRange": [1.8, 3.6],
+      "speedRange": [20, 42],
+      "colors": ["#FFE6A3", "#FFB81C", "#FF6B85", "#F4F8FF"],
+      "opacity": 0.42,
+      "activeOnly": false,
+      "level": "full"
+    },
+    "island.idleGreeting": {
+      "kind": "borderGlow",
+      "opacity": 1.0,
+      "level": "full"
+    },
+    "island.pillWhisper": {
+      "kind": "pixelArt",
+      "pixelArt": [
+        "..#..",
+        "#.#.#",
+        ".###.",
+        "#.#.#",
+        "..#.."
+      ],
+      "pixelPalette": { "#": "#F4F8FF" },
+      "anchor": "bottomLeading",
+      "size": [8, 8],
+      "offset": [6, -4],
+      "opacity": 0.16,
+      "level": "full"
+    },
+    "island.dividerAndStrip": {
+      "kind": "gradientLine",
+      "colors": ["#FFB81C00", "#FFB81C85", "#BA0C2F70", "#FFB81C85", "#FFB81C00"],
+      "opacity": 0.90,
+      "level": "full"
+    },
+    "island.transitionShell": {
+      "kind": "borderGlow",
+      "colors": ["#FFB81C", "#BA0C2F"],
+      "lineWidth": 1.0,
+      "opacity": 0.48,
+      "level": "full"
+    },
+    "viewer.headerAndMargins": {
+      "kind": "image",
+      "asset": "assets/viewer-filigree.png",
+      "anchor": "topLeading",
+      "size": [110, 140],
+      "offset": [10, 14],
+      "opacity": 0.055,
+      "minGutter": 90,
+      "fadeStartGutter": 48,
+      "level": "full"
+    }
+  },
+
+  "copy": {
+    "islandIdleGreeting": "Merry WAI",
+    "composerPlaceholder": "圣诞夜好，有问题尽管问",
+    "emptyHeroGreeting": "圣诞夜好，有问题尽管问",
+    "homeHeaderBadge": "✦ 圣诞",
+    "homeDispatchPlaceholder": "把节前琐事交给 WAI…"
+  }
+}

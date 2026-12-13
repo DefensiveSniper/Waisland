@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>多会话并行 · UI 设计稿（已定稿：A + D，存档）</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.85);
+    --muted: rgba(255,255,255,0.45);
+    --border: rgba(255,255,255,0.08);
+    --run: #4da6ff;      /* 跑动 */
+    --unread: #2ee66b;   /* 完成未读 */
+    --wait: #ffa53d;     /* 等确认/回答 */
+    --err: #ff5d5d;      /* 断线/出错 */
+    --idle: rgba(255,255,255,0.28);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, #1a1a1a 0%, #050505 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 36px 28px 64px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 34px 0 4px; color: rgba(255,255,255,0.8); }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 860px; margin-bottom: 10px; }
+  .sub strong { color: rgba(255,255,255,0.75); font-weight: 600; }
+  .tag {
+    display: inline-block; font-size: 10.5px; padding: 2px 8px; border-radius: 20px;
+    border: 1px solid var(--border); color: var(--muted); margin-left: 8px; vertical-align: 2px;
+  }
+  .tag.rec { color: #7fd0ff; border-color: #7fd0ff44; }
+  .tag.done { color: #2ee66b; border-color: #2ee66b44; }
+
+  /* ── 展开态岛容器（680pt 实宽） ── */
+  .island {
+    width: 680px; background: #0b0b0b;
+    border-radius: 22px; border: 1px solid rgba(255,255,255,0.07);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    overflow: hidden; margin: 14px 0 6px;
+  }
+  .titlebar {
+    height: 40px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px 0 18px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,0.85); }
+  .logo { width: 14px; height: 14px; border-radius: 4px;
+          background: conic-gradient(from 40deg, #6ee7ff, #7c8cff, #6ee7ff); image-rendering: pixelated; }
+  .status { color: rgba(255,255,255,0.6); font-size: 12px; }
+  .icons { color: rgba(255,255,255,0.75); font-size: 12px; letter-spacing: 7px; }
+  .notch { width: 221px; height: 32px; background:#000; border-radius: 0 0 12px 12px;
+           position: absolute; left: 50%; transform: translateX(-50%); top: 0; }
+  .island { position: relative; }
+
+  /* 会话条 */
+  .strip {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 14px 7px; min-height: 28px;
+  }
+  .chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: rgba(255,255,255,0.72);
+    padding: 3.5px 10px; border-radius: 20px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.06);
+    white-space: nowrap; cursor: default;
+  }
+  .chip.active {
+    background: rgba(255,255,255,0.13); color: rgba(255,255,255,0.95);
+    border-color: rgba(255,255,255,0.16);
+  }
+  .chip .x { color: rgba(255,255,255,0.35); font-size: 10px; margin-left: 2px; }
+  .chip.add { padding: 3.5px 9px; color: rgba(255,255,255,0.5); }
+  .d { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .d.run   { background: var(--run); box-shadow: 0 0 6px var(--run); animation: breathe 1.6s ease-in-out infinite; }
+  .d.unread{ background: var(--unread); box-shadow: 0 0 5px #2ee66b66; }
+  .d.wait  { background: var(--wait); box-shadow: 0 0 6px var(--wait); animation: blink 1.2s steps(1) infinite; }
+  .d.err   { background: var(--err); }
+  .d.idle  { background: var(--idle); box-shadow: none; }
+  .d.susp  { background: transparent; border: 1.5px solid var(--idle); width: 5px; height: 5px; }
+  @keyframes breathe { 0%,100%{opacity:.45; transform:scale(.85)} 50%{opacity:1; transform:scale(1)} }
+  @keyframes blink { 0%,60%{opacity:1} 61%,100%{opacity:.25} }
+
+  .chatarea { padding: 10px 16px 4px; display: flex; flex-direction: column; gap: 8px; }
+  .bubble { max-width: 78%; font-size: 11.5px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; }
+  .bubble.user { align-self: flex-end; background: rgba(255,255,255,0.09); }
+  .bubble.ai { align-self: flex-start; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.8); }
+  .composer {
+    margin: 8px 12px 12px; padding: 10px 12px 8px;
+    border: 1px solid rgba(255,255,255,0.09); border-radius: 14px;
+    color: rgba(255,255,255,0.4); font-size: 13px;
+  }
+  .toolbar { display: flex; gap: 10px; margin-top: 10px; font-size: 10.5px; color: rgba(255,255,255,0.4); }
+  .toolbar .pill { border: 1px solid var(--border); padding: 2px 8px; border-radius: 20px; }
+
+  /* ── 折叠态 pill（421×40 实宽：左翼170 + 刘海221 + 右翼30） ── */
+  .cpill {
+    width: 421px; height: 40px; background: #000; border-radius: 0 0 14px 14px;
+    display: grid; grid-template-columns: 170px 221px 30px;
+    align-items: center; margin: 14px 0 6px;
+    border: 1px solid rgba(255,255,255,0.06); border-top: none;
+  }
+  .cpill .wingL { display: flex; align-items: center; gap: 7px; padding-left: 18px; overflow: hidden; }
+  .cpill .wingL .txt { font-size: 11.5px; color: rgba(255,255,255,0.85); white-space: nowrap; }
+  .cpill .dots { display: flex; gap: 4px; margin-left: 6px; flex: none; }
+  .cpill .mid { /* 刘海死区 */ }
+  .cpill .eye { display: flex; justify-content: center; }
+  .eyepx { width: 14px; height: 9px; border-radius: 50% / 60%;
+           border: 2px solid #9be7ff; border-bottom-color: transparent; }
+  .eyepx.closed { height: 2px; border: none; border-top: 2px solid #9be7ff; border-radius: 0; margin-top: 4px; }
+
+  /* 图例与说明 */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px 22px; font-size: 12px; color: var(--muted);
+            margin: 10px 0 4px; align-items: center; }
+  .legend .item { display: flex; align-items: center; gap: 7px; }
+  .cap { font-size: 11.5px; color: var(--muted); margin: 4px 0 0 2px; }
+  .qa {
+    margin-top: 40px; border-top: 1px solid var(--border); padding-top: 18px;
+    max-width: 860px; font-size: 13px; line-height: 1.7; color: rgba(255,255,255,0.7);
+  }
+  .qa b { color: rgba(255,255,255,0.9); }
+  code { background: rgba(255,255,255,0.07); border-radius: 4px; padding: 1px 5px; font-size: 11.5px; }
+</style>
+</head>
+<body>
+
+<h1>多会话并行 · UI 设计稿<span class="tag done">已定稿 · A + D 已落地（2026-07-24）</span></h1>
+<div class="sub" style="margin-bottom:18px"><strong>存档说明：</strong>用户拍板 A（会话条独立行）+ D（pill 点列贴眼——落地为眼正下方纵排，右翼 30pt 放不下水平排）；状态色照下方图例；列表蓝点与绿点保持分工。实现见 <code>Views/SessionStrip.swift</code>，本页仅作设计决策存档。</div>
+<div class="sub">
+  功能层（并行会话/切换不打断/未读蓝点/CU 互斥）<strong>已实现</strong>，当前入口 = 顶栏「新建」+
+  <code>/resume</code> 选择器。本稿只定<strong>可视化呈现</strong>：① 展开态会话条位置（方案 A/B）
+  ② 折叠态 pill 后台点列位置（方案 C/D）③ 状态点色规范。拍板后按选中方案落地。
+</div>
+
+<div class="legend">
+  <span style="color:rgba(255,255,255,0.6)">状态点规范（会话条与 pill 共用）：</span>
+  <span class="item"><span class="d run"></span>跑动中（呼吸）</span>
+  <span class="item"><span class="d unread"></span>完成未读</span>
+  <span class="item"><span class="d wait"></span>等你确认/回答（慢闪）</span>
+  <span class="item"><span class="d err"></span>断线/出错</span>
+  <span class="item"><span class="d idle"></span>空闲</span>
+  <span class="item" style="opacity:.45;text-decoration:line-through"><span class="d susp"></span>挂起（进程已回收）</span>
+</div>
+<div class="cap">※ 2026-07-28 修订：「挂起」态已取消——后台会话空闲到点直接关掉（chip 静默消失，历史可从 /resume 恢复），描边点不再出现。见 docs/multi-session-plan.md §4.1。</div>
+<div class="cap">※ 列表未读蓝点（已实现）沿用系统蓝，与这里的「完成未读」绿点分工：蓝点=历史列表维度，绿点=活动会话维度。是否统一成一种颜色也请一并拍板。</div>
+
+<h2>方案 A · 会话条独立成行（标题栏下）<span class="tag rec">推荐</span></h2>
+<div class="sub">chips 一目了然、可容纳关闭按钮与完整标题；单会话时整行隐藏，与今天完全一致。代价：多占 28pt 高度。</div>
+<div class="island">
+  <div class="notch"></div>
+  <div class="titlebar">
+    <div class="brand"><span class="logo"></span><span class="status">思考中…</span></div>
+    <div class="icons">♪ ✎ ⚙</div>
+  </div>
+  <div class="strip">
+    <span class="chip active"><span class="d run"></span>修权限面板<span class="x">✕</span></span>
+    <span class="chip"><span class="d unread"></span>查竞品定价<span class="x">✕</span></span>
+    <span class="chip"><span class="d wait"></span>重构评审<span class="x">✕</span></span>
+    <span class="chip add">＋</span>
+  </div>
+  <div class="chatarea">
+    <div class="bubble user">权限面板的日历判定改成 writeOnly 兼容</div>
+    <div class="bubble ai">正在改 PermissionsSettingsTab 的判定分支……</div>
+  </div>
+  <div class="composer">有问题，尽管问
+    <div class="toolbar"><span class="pill">＋</span><span class="pill">Auto</span><span class="pill">gpt-5.5</span><span class="pill">medium</span><span class="pill">➤</span></div>
+  </div>
+</div>
+
+<h2>方案 B · 融进标题栏（不加高度）</h2>
+<div class="sub">状态文案右侧直接排 chips（仅点+短名，无关闭钮，右键关闭）。零额外高度，但左翼拥挤、标题被截更短、与状态文案抢视线。</div>
+<div class="island">
+  <div class="notch"></div>
+  <div class="titlebar">
+    <div class="brand">
+      <span class="logo"></span><span class="status">思考中…</span>
+      <span class="chip active" style="margin-left:10px"><span class="d run"></span>修权限</span>
+      <span class="chip"><span class="d unread"></span>查竞品</span>
+      <span class="chip"><span class="d wait"></span>评审</span>
+      <span class="chip add">＋</span>
+    </div>
+    <div class="icons">♪ ✎ ⚙</div>
+  </div>
+  <div class="chatarea" style="padding-top:12px">
+    <div class="bubble user">权限面板的日历判定改成 writeOnly 兼容</div>
+    <div class="bubble ai">正在改 PermissionsSettingsTab 的判定分支……</div>
+  </div>
+  <div class="composer">有问题，尽管问
+    <div class="toolbar"><span class="pill">＋</span><span class="pill">Auto</span><span class="pill">gpt-5.5</span><span class="pill">medium</span><span class="pill">➤</span></div>
+  </div>
+</div>
+
+<h2>方案 C · 折叠态 pill：点列在左翼状态文案尾<span class="tag rec">推荐</span></h2>
+<div class="sub">前台状态文案不变，其后缀 ≤3 个<strong>后台</strong>会话点（前台不占点位）；有待确认的橙点即使收在刘海里也一眼可见。右翼睁眼语义升级为「任一会话在忙」。</div>
+<div class="cpill">
+  <div class="wingL">
+    <span class="logo"></span><span class="txt">思考中…</span>
+    <span class="dots"><span class="d unread"></span><span class="d wait"></span></span>
+  </div>
+  <div class="mid"></div>
+  <div class="eye"><span class="eyepx"></span></div>
+</div>
+<div class="cap">↑ 前台在跑（文案「思考中…」）+ 后台一个完成未读、一个等确认。</div>
+
+<h2>方案 D · 折叠态 pill：点列贴右翼眼旁</h2>
+<div class="sub">左翼保持纯文案；点列与像素眼同侧（右翼 30pt 内塞 2-3 点）。视觉更干净，但右翼空间极小、点更小更难读，且与「眼」动效互相干扰。</div>
+<div class="cpill">
+  <div class="wingL">
+    <span class="logo"></span><span class="txt">Wai for you</span>
+  </div>
+  <div class="mid"></div>
+  <div class="eye" style="gap:4px">
+    <span class="dots" style="margin-right:2px"><span class="d unread"></span><span class="d wait"></span></span>
+    <span class="eyepx closed"></span>
+  </div>
+</div>
+<div class="cap">↑ 前台空闲（闭眼）+ 后台两个待处理。右翼实际只有 30pt，此图已是极限密度。</div>
+
+<h2>已实现 · 列表未读蓝点<span class="tag done">已随功能落地</span></h2>
+<div class="sub"><code>/resume</code> 选择器与 设置 ▸ 会话 的行首蓝点：你没看着的时候有了新活动（后台完成/待确认）→ 亮点；查看/切入/打开放大视图即消。样式如下行所示（占位恒定，不因显隐改布局）。</div>
+<div class="island" style="width:520px">
+  <div style="padding:12px 14px; display:flex; flex-direction:column; gap:2px">
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.06)">
+      <span class="d" style="background:#2f6fff;box-shadow:0 0 5px #2f6fff88"></span>
+      <div><div style="font-size:13px;color:rgba(255,255,255,0.92)">查竞品定价</div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.5)">14:02 · gpt-5.5 · 118 KB</div></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px">
+      <span class="d" style="background:transparent"></span>
+      <div><div style="font-size:13px;color:rgba(255,255,255,0.92)">修权限面板</div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.5)">13:40 · gpt-5.5 · 96 KB</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="qa">
+  <b>要拍板的四件事</b><br/>
+  1. 会话条：<b>A（独立行，推荐）</b> or B（融进标题栏）？<br/>
+  2. pill 后台点列：<b>C（左翼文案尾，推荐）</b> or D（右翼眼旁）？<br/>
+  3. 状态点色规范照上方图例（跑=蓝呼吸 / 完成未读=绿 / 等确认=橙慢闪 / 断线=红 / 挂起=描边）？要改哪个说哪个。<br/>
+  4. 「完成未读」绿点 与 列表蓝点 保持两色分工，还是统一为一种？<br/><br/>
+  <b>定稿即落地</b>：功能与数据源都已就位（chips 读 chatSessions 状态、点列读后台会话集合、未读读 SessionReadMarks），P2 只做呈现层。
+</div>
+
+</body>
+</html>

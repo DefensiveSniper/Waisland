@@ -1,0 +1,20 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-extension-api"
+version.workspace = true
+
+[lib]
+name = "wai_extension_api"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+wai-context-fragments = { workspace = true }
+wai-protocol = { workspace = true }
+wai-tools = { workspace = true }

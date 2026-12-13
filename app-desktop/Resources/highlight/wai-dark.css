@@ -1,0 +1,60 @@
+/* WAI 右侧面板的代码预览:页面版式与 highlight.js 配色,取色同设计稿与应用色板 */
+:root { color-scheme: dark; }
+html, body { margin: 0; background: #191919; }
+body {
+  font: 12px/1.7 "SF Mono", ui-monospace, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.88);
+  -webkit-font-smoothing: antialiased;
+}
+.code {
+  display: flex;
+  gap: 6px;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 0;
+}
+pre { margin: 0; font: inherit; tab-size: 4; }
+.gutter {
+  position: sticky;
+  left: 0;
+  flex: none;
+  min-width: 26px;
+  padding-left: 8px;
+  padding-right: 6px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.32);
+  background: #191919;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.source { flex: 1; }
+.source .line {
+  display: block;
+  line-height: 1.25;
+  padding: 2.7px 0;
+  min-height: 15px;
+}
+::selection { background: rgba(65, 143, 222, 0.35); }
+mark.wai-find-hit {
+  background: rgba(255, 200, 70, 0.28);
+  color: inherit;
+  border-radius: 2px;
+}
+mark.wai-find-hit.wai-find-active {
+  background: rgba(255, 196, 52, 0.85);
+  color: #141414;
+}
+
+.hljs { display: block; padding: 0; background: transparent; color: inherit; }
+.hljs-comment, .hljs-quote { color: rgba(255, 255, 255, 0.5); }
+.hljs-keyword, .hljs-literal, .hljs-variable.language_, .hljs-selector-pseudo { color: #C5B4E3; }
+.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-symbol, .hljs-addition { color: #A2D9AE; }
+.hljs-title, .hljs-title.class_, .hljs-title.function_, .hljs-type, .hljs-built_in,
+.hljs-section, .hljs-name, .hljs-selector-tag, .hljs-selector-class, .hljs-selector-id { color: #5EB3E4; }
+.hljs-number, .hljs-meta, .hljs-attr, .hljs-attribute, .hljs-bullet { color: #FFB990; }
+.hljs-meta .hljs-string { color: #A2D9AE; }
+.hljs-deletion { color: #FF5A5F; }
+.hljs-link { color: #5EB3E4; text-decoration: underline; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }

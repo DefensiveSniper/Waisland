@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>桌面外壳 · 主窗口设计稿</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.86);
+    --muted: rgba(255,255,255,0.48);
+    --faint: rgba(255,255,255,0.28);
+    --border: rgba(255,255,255,0.08);
+    --body: #101820;     /* 窗体 Pantone Black 6 C,与岛体同源 */
+    --run: #418FDE;      /* 进行 Pantone 279 C */
+    --wait: #FFA300;     /* 等待 Pantone 137 C */
+    --done: #26D07C;     /* 完成未读 Pantone 7479 C */
+    --err: #FF585D;      /* 出错 Pantone 178 C */
+    --sel: rgba(65,143,222,0.20);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, #1a1a1a 0%, #050505 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 36px 28px 64px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 40px 0 6px; padding-top: 18px; border-top: 1px solid var(--border); }
+  h3 { font-size: 13px; font-weight: 600; margin: 22px 0 6px; color: rgba(255,255,255,0.78); }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 980px; margin: 0 0 10px; }
+  .sub strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11.5px; color: rgba(255,255,255,0.72); }
+  .tag { display: inline-block; font-size: 10.5px; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--border);
+         color: var(--muted); margin-left: 8px; vertical-align: 2px; }
+  .tag.rec { color: #7fb8ec; border-color: #418FDE55; }
+  .tag.old { color: var(--faint); }
+
+  .compare { display: grid; grid-template-columns: repeat(2, 660px); gap: 28px; align-items: start; overflow-x: auto; padding-bottom: 8px; }
+  .col > .label { font-size: 12.5px; color: rgba(255,255,255,0.82); margin: 10px 0 8px; }
+  .col > .label small { color: var(--muted); margin-left: 6px; }
+  .notes { font-size: 12px; color: var(--muted); line-height: 1.7; margin: 10px 2px 0; padding-left: 16px; }
+
+  /* ── 主窗口 ── */
+  .win { width: 660px; height: 560px; background: var(--body); border-radius: 12px; border: 1px solid rgba(255,255,255,0.09);
+         box-shadow: 0 22px 54px rgba(0,0,0,0.5); overflow: hidden; display: grid; grid-template-columns: 228px 1fr; }
+  .side { background: rgba(255,255,255,0.035); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px 8px 8px; }
+  .lights { display: flex; gap: 7px; padding: 2px 6px 12px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #FF585D; } .lights i:nth-child(2) { background: #FFB81C; } .lights i:nth-child(3) { background: #26D07C; }
+  .sec { font-size: 11px; color: var(--muted); padding: 8px 8px 4px; display: flex; align-items: center; justify-content: space-between; }
+  .sec .filters { display: flex; gap: 4px; }
+  .sec .filters svg { width: 13px; height: 13px; opacity: .9; }
+  .sec .filters .off { opacity: .28; }
+  .row { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: rgba(255,255,255,0.82); white-space: nowrap; }
+  .row.two { height: 38px; align-items: center; }
+  .row .t { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .row .t small { display: block; font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+  .row .time { font-size: 10.5px; color: var(--faint); }
+  .row.sel { background: var(--sel); }
+  .row.indent { padding-left: 22px; }
+  .row.indent2 { padding-left: 34px; }
+  .row.dim { color: var(--muted); }
+  .row.add { color: var(--muted); }
+  .row .chev { width: 10px; color: var(--muted); font-size: 11px; line-height: 1; }
+  .row .cnt { font-size: 10px; color: var(--faint); }
+  .row svg.lg { width: 14px; height: 14px; flex: none; }
+  .row .folder { width: 14px; height: 11px; border: 1.3px solid rgba(255,255,255,0.55); border-radius: 2px; position: relative; flex: none; }
+  .row .folder::before { content: ""; position: absolute; left: -1.3px; top: -4px; width: 6px; height: 3px; border: 1.3px solid rgba(255,255,255,0.55); border-bottom: none; border-radius: 2px 2px 0 0; }
+  .d { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; }
+  .d.run { background: var(--run); animation: breathe 1.6s ease-in-out infinite; }
+  .d.wait { background: var(--wait); }
+  .d.done { background: var(--done); }
+  .d.dormant { background: transparent; border: 1.2px solid var(--faint); }
+  .d.live { background: var(--done); box-shadow: 0 0 0 2px rgba(38,208,124,0.18); }
+  @keyframes breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+  .spacer { flex: 1; }
+  .foot { border-top: 1px solid var(--border); padding-top: 6px; }
+
+  /* ── 右侧内容 ── */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .head { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .head .meta { font-size: 11px; color: var(--muted); margin-left: auto; }
+  .thread { flex: 1; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .msg { font-size: 12.5px; line-height: 1.6; max-width: 88%; }
+  .msg.user { align-self: flex-end; background: rgba(255,255,255,0.08); padding: 7px 11px; border-radius: 12px 12px 4px 12px; }
+  .msg.agent { color: rgba(255,255,255,0.82); }
+  .bgbar { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+  .composer { margin: 0 14px 14px; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--faint);
+              display: flex; justify-content: space-between; align-items: center; }
+  .composer .chips { display: flex; gap: 6px; }
+  .composer .chips span { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 7px; }
+
+  /* 终端 */
+  .term { flex: 1; background: #0a0f14; margin: 0; padding: 14px 16px; font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11.5px; line-height: 1.6; color: rgba(255,255,255,0.8); overflow: hidden; }
+  .term .box { border: 1px solid #D9775766; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; color: rgba(255,255,255,0.75); }
+  .term .acc { color: #D97757; }
+  .term .dim { color: rgba(255,255,255,0.4); }
+  .term .prompt { border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 6px 10px; margin-top: 10px; }
+  .term .cursor { display: inline-block; width: 7px; height: 13px; background: rgba(255,255,255,0.75); vertical-align: -2px; }
+
+  /* 设置页 */
+  .settings { flex: 1; display: grid; grid-template-columns: 150px 1fr; min-height: 0; }
+  .snav { border-right: 1px solid var(--border); padding: 10px 6px; display: flex; flex-direction: column; gap: 1px; }
+  .snav div { font-size: 12px; padding: 4px 8px; border-radius: 5px; color: rgba(255,255,255,0.78); display: flex; gap: 7px; align-items: center; }
+  .snav div i { width: 12px; height: 12px; border-radius: 3px; display: block; flex: none; }
+  .snav div.sel { background: var(--sel); }
+  .snav div.new::after { content: "新"; font-size: 9px; color: var(--run); border: 1px solid #418FDE66; border-radius: 6px; padding: 0 4px; margin-left: auto; }
+  .spane { padding: 14px 18px; font-size: 12px; }
+  .spane h4 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+  .srow { display: grid; grid-template-columns: 18px 86px 1fr 34px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .srow code { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toggle { width: 28px; height: 16px; border-radius: 8px; background: var(--done); position: relative; }
+  .toggle::after { content: ""; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .toggle.off { background: rgba(255,255,255,0.18); }
+  .toggle.off::after { left: 2px; right: auto; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+
+  .states { display: grid; grid-template-columns: repeat(2, 660px); gap: 28px; overflow-x: auto; }
+
+  /* 往轮存档 */
+  .archive { display: flex; gap: 24px; flex-wrap: wrap; }
+  .thumb { width: 330px; }
+  .thumb .frame { height: 200px; border: 1px solid var(--border); border-radius: 10px; position: relative; overflow: hidden; background: #0b0b0b; }
+  .thumb .pill { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 200px; height: 22px; background: #000; border-radius: 0 0 10px 10px; display: flex; align-items: center; gap: 5px; padding-left: 10px; font-size: 9.5px; color: rgba(255,255,255,0.7); }
+  .thumb .setwin { position: absolute; left: 40px; top: 46px; width: 250px; height: 136px; background: var(--body); border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; display: grid; grid-template-columns: 76px 1fr; }
+  .thumb .setwin .l { border-right: 1px solid var(--border); padding: 8px 6px; display: flex; flex-direction: column; gap: 4px; }
+  .thumb .setwin .l span { height: 7px; border-radius: 3px; background: rgba(255,255,255,0.12); }
+  .thumb .cap { font-size: 11.5px; color: var(--muted); line-height: 1.6; margin-top: 8px; }
+
+  table.legend { border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  table.legend td, table.legend th { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  table.legend th { color: var(--muted); font-weight: 500; }
+  table.legend svg { width: 14px; height: 14px; vertical-align: -3px; }
+</style>
+</head>
+<body>
+
+<!-- 智能体标识:占位图形,实装换各家官方图标 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="lg-wai" viewBox="0 0 14 14">
+      <rect x="0" y="0" width="14" height="14" rx="3" fill="#E8E8E8"/>
+      <rect x="3" y="4" width="3" height="4" fill="#101820"/><rect x="8" y="4" width="3" height="4" fill="#101820"/>
+      <rect x="4" y="10" width="6" height="1.5" fill="#101820"/>
+    </symbol>
+    <symbol id="lg-claude" viewBox="0 0 14 14">
+      <g stroke="#D97757" stroke-width="1.6" stroke-linecap="round">
+        <line x1="7" y1="1.2" x2="7" y2="12.8"/><line x1="1.2" y1="7" x2="12.8" y2="7"/>
+        <line x1="2.9" y1="2.9" x2="11.1" y2="11.1"/><line x1="11.1" y1="2.9" x2="2.9" y2="11.1"/>
+        <line x1="4.8" y1="1.6" x2="9.2" y2="12.4"/><line x1="9.2" y1="1.6" x2="4.8" y2="12.4"/>
+      </g>
+    </symbol>
+    <symbol id="lg-codex" viewBox="0 0 14 14">
+      <rect x="0" y="0" width="14" height="14" rx="3.5" fill="#F2F2F2"/>
+      <path d="M3.6 4.6 L6.2 7 L3.6 9.4" fill="none" stroke="#101820" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="7.4" y1="9.6" x2="10.6" y2="9.6" stroke="#101820" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="lg-deepseek" viewBox="0 0 14 14">
+      <path d="M1.2 7.6 C1.2 4.4 4 2.6 7 2.6 C10 2.6 12.2 4.6 12.2 7.2 C12.2 10 9.8 11.8 7 11.8 C5.6 11.8 4.6 11.4 3.8 10.8 L1.4 12.2 L2.2 9.8 C1.6 9.2 1.2 8.4 1.2 7.6 Z" fill="#4D6BFE"/>
+      <circle cx="9.2" cy="6.4" r="0.9" fill="#fff"/>
+      <path d="M11.4 4.2 C12.4 3.2 13.2 3 13.6 3.2 C13.2 3.8 12.8 4.6 12.4 5.2 Z" fill="#4D6BFE"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h1>桌面外壳 · 主窗口设计稿 <span class="tag">2026-11-04 · 第 1 轮</span></h1>
+<p class="sub">
+  对应提案 <code>.agents/notes/proposed/architecture/2026-11-04-desktop-shell.md</code>。主窗口与灵动岛同一个 app、同一个进程:
+  岛保留为 <code>⌥Space</code> 快速入口,主窗口是常驻的家。侧边栏只有两块:<strong>WAI</strong>(主会话、侧聊,ww 挂在主会话下)和
+  <strong>项目</strong>(文件夹,汇总 WAI、Claude Code、Codex、DeepSeek 在该目录下的会话,行首 logo 区分来源)。设置在侧边栏底部,开在主窗口里。
+  配色沿用岛的 Pantone 基准:窗体 Black 6 C <code>#101820</code> · 进行 279 C · 等待 137 C · 完成 7479 C · 出错 178 C;中性色为白色透明度叠加。
+  四个智能体图标是占位图形,实装用各家官方图标。
+</p>
+
+<!-- ───────────────────────── 设计对比 ───────────────────────── -->
+<h2>设计对比</h2>
+<p class="sub">两案的 WAI 块与右侧会话区相同,只在「项目里的会话行怎么排」上不同。左:方案 A「单行混排」,一行 = logo + 标题 + 时间,各家按最近活动混在一起。
+右:方案 B「双行 + 筛选」,第二行写子目录与时间,项目标题行右侧四个 logo 可点选,只看某几家。</p>
+
+<div class="compare">
+  <!-- ========== 方案 A ========== -->
+  <div class="col">
+    <div class="label">方案 A · 单行混排 <span class="tag rec">已选定</span><small>行高与 WAI 块一致,一屏放得下更多会话</small></div>
+    <div class="win">
+      <div class="side">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <div class="sec">WAI</div>
+        <div class="row sel"><span class="d run"></span><span class="t">主会话</span><span class="time">现在</span></div>
+        <div class="row indent dim"><span class="chev">▾</span><span class="t">后台工作 2</span></div>
+        <div class="row indent2 dim"><span class="d run"></span><span class="t">整理冒烟脚本</span></div>
+        <div class="row indent2 dim"><span class="d done"></span><span class="t">科研通签到</span></div>
+        <div class="row"><span class="d done"></span><span class="t">周报</span><span class="time">12 分钟</span></div>
+        <div class="row dim"><span class="d dormant"></span><span class="t">查机票</span><span class="time">昨天</span></div>
+        <div class="row add"><span style="width:6px"></span><span class="t">+ 新侧聊</span></div>
+
+        <div class="sec">项目</div>
+        <div class="row"><span class="chev">▾</span><span class="folder"></span><span class="t">mac-helper</span></div>
+        <div class="row indent"><svg class="lg"><use href="#lg-wai"/></svg><span class="t">整理 ww 的冒烟脚本</span><span class="time">3 分钟</span></div>
+        <div class="row indent"><svg class="lg"><use href="#lg-claude"/></svg><span class="t">Router-workers</span><span class="d live"></span><span class="time">1 小时</span></div>
+        <div class="row indent"><svg class="lg"><use href="#lg-codex"/></svg><span class="t">审查岛内工具迁移</span><span class="time">昨天</span></div>
+        <div class="row indent"><svg class="lg"><use href="#lg-deepseek"/></svg><span class="t">DeepSeek 会话</span><span class="time">10/30</span></div>
+        <div class="row"><span class="chev">▸</span><span class="folder"></span><span class="t">dsh-synapse</span><span class="cnt">12</span></div>
+        <div class="row"><span class="chev">▸</span><span class="folder"></span><span class="t">NoSpeek</span><span class="cnt">5</span></div>
+        <div class="row add"><span style="width:10px"></span><span class="t">+ 添加项目</span></div>
+        <div class="spacer"></div>
+        <div class="foot"><div class="row dim"><span class="t">⚙  设置</span></div></div>
+      </div>
+      <div class="main">
+        <div class="head"><span class="d run"></span>主会话<span class="meta">claude-opus-5-5 · 自动</span></div>
+        <div class="thread">
+          <div class="msg user">把 ww 的冒烟脚本整理一下,顺便看看科研通今天签到了没</div>
+          <div class="msg agent">两件事分别交给了后台:「整理冒烟脚本」还在跑,「科研通签到」已完成,今天的积分已到账。</div>
+          <div class="bgbar"><span class="d run"></span>后台有 2 项工作 · 整理冒烟脚本 第 6 步 · 运行 pytest…</div>
+        </div>
+        <div class="composer"><span>给 WAI 发消息,或 / 调命令</span><span class="chips"><span>自动</span><span>⌘↩</span></span></div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li>项目行按最近活动排序,四家混排;外部会话有活着的终端时,时间前多一个绿点。</li>
+      <li>折起的项目只显示会话数;展开状态按项目记住。</li>
+    </ul>
+  </div>
+
+  <!-- ========== 方案 B ========== -->
+  <div class="col">
+    <div class="label">方案 B · 双行 + 筛选<small>子目录一眼可见,会话多时可按智能体收窄</small></div>
+    <div class="win">
+      <div class="side">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <div class="sec">WAI</div>
+        <div class="row sel"><span class="d run"></span><span class="t">主会话</span><span class="time">现在</span></div>
+        <div class="row indent dim"><span class="chev">▸</span><span class="t">后台工作 2</span></div>
+        <div class="row"><span class="d done"></span><span class="t">周报</span><span class="time">12 分钟</span></div>
+        <div class="row dim"><span class="d dormant"></span><span class="t">查机票</span><span class="time">昨天</span></div>
+
+        <div class="sec">项目</div>
+        <div class="row"><span class="chev">▾</span><span class="folder"></span><span class="t">mac-helper</span>
+          <span class="sec" style="padding:0"><span class="filters">
+            <svg><use href="#lg-wai"/></svg><svg><use href="#lg-claude"/></svg><svg><use href="#lg-codex"/></svg><svg class="off"><use href="#lg-deepseek"/></svg>
+          </span></span>
+        </div>
+        <div class="row indent two"><svg class="lg"><use href="#lg-wai"/></svg><span class="t">整理 ww 的冒烟脚本<small>tools/ · 3 分钟</small></span></div>
+        <div class="row indent two"><svg class="lg"><use href="#lg-claude"/></svg><span class="t">Router-workers<small>项目根 · 1 小时</small></span><span class="d live"></span></div>
+        <div class="row indent two"><svg class="lg"><use href="#lg-codex"/></svg><span class="t">审查岛内工具迁移<small>wai/core/ · 昨天</small></span></div>
+        <div class="row"><span class="chev">▸</span><span class="folder"></span><span class="t">dsh-synapse</span><span class="cnt">12</span></div>
+        <div class="row add"><span style="width:10px"></span><span class="t">+ 添加项目</span></div>
+        <div class="spacer"></div>
+        <div class="foot"><div class="row dim"><span class="t">⚙  设置</span></div></div>
+      </div>
+      <div class="main">
+        <div class="head"><span class="d run"></span>主会话<span class="meta">claude-opus-5-5 · 自动</span></div>
+        <div class="thread">
+          <div class="msg user">把 ww 的冒烟脚本整理一下,顺便看看科研通今天签到了没</div>
+          <div class="msg agent">两件事分别交给了后台:「整理冒烟脚本」还在跑,「科研通签到」已完成,今天的积分已到账。</div>
+          <div class="bgbar"><span class="d run"></span>后台有 2 项工作 · 整理冒烟脚本 第 6 步 · 运行 pytest…</div>
+        </div>
+        <div class="composer"><span>给 WAI 发消息,或 / 调命令</span><span class="chips"><span>自动</span><span>⌘↩</span></span></div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li>图中 DeepSeek 被筛掉(灰 logo),所以 10/30 那条不显示。</li>
+      <li>代价:行高翻倍,同样高度只放得下一半会话;筛选状态要按项目存。</li>
+    </ul>
+  </div>
+</div>
+
+<h3>图例</h3>
+<table class="legend">
+  <tr><th>标识</th><th>来源</th><th>点开后</th></tr>
+  <tr><td><svg><use href="#lg-wai"/></svg></td><td>WAI(侧聊、ww,cwd 在项目里)</td><td>原生会话区,与岛同一套视图</td></tr>
+  <tr><td><svg><use href="#lg-claude"/></svg></td><td>Claude Code</td><td>内置终端 <code>claude --resume &lt;id&gt;</code></td></tr>
+  <tr><td><svg><use href="#lg-codex"/></svg></td><td>Codex</td><td>内置终端 <code>codex resume &lt;id&gt;</code></td></tr>
+  <tr><td><svg><use href="#lg-deepseek"/></svg></td><td>DeepSeek Harness</td><td>没有 TUI,用 DeepSeek Harness.app 打开(待定)</td></tr>
+  <tr><td><span class="d run" style="display:inline-block"></span> <span class="d done" style="display:inline-block"></span> <span class="d dormant" style="display:inline-block"></span></td><td>WAI 会话状态</td><td>进行 · 完成未读 · 侧聊休眠</td></tr>
+  <tr><td><span class="d live" style="display:inline-block"></span></td><td>外部会话</td><td>内置终端里的进程还活着</td></tr>
+</table>
+
+<!-- ───────────────────────── 其余状态 ───────────────────────── -->
+<h2>其余状态(按方案 A)</h2>
+<p class="sub">左:点开 Claude Code 会话,右侧是内置终端里的 TUI,工作目录取会话记录的 cwd。右:设置开在主窗口里,13 个分区原样搬;「显示」改名「灵动岛」,新增「项目」「智能体」两个分区。</p>
+
+<div class="states">
+  <div class="win">
+    <div class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="sec">WAI</div>
+      <div class="row"><span class="d run"></span><span class="t">主会话</span><span class="time">现在</span></div>
+      <div class="row"><span class="d done"></span><span class="t">周报</span><span class="time">12 分钟</span></div>
+      <div class="sec">项目</div>
+      <div class="row"><span class="chev">▾</span><span class="folder"></span><span class="t">mac-helper</span></div>
+      <div class="row indent"><svg class="lg"><use href="#lg-wai"/></svg><span class="t">整理 ww 的冒烟脚本</span><span class="time">3 分钟</span></div>
+      <div class="row indent sel"><svg class="lg"><use href="#lg-claude"/></svg><span class="t">Router-workers</span><span class="d live"></span><span class="time">现在</span></div>
+      <div class="row indent"><svg class="lg"><use href="#lg-codex"/></svg><span class="t">审查岛内工具迁移</span><span class="time">昨天</span></div>
+      <div class="spacer"></div>
+      <div class="foot"><div class="row dim"><span class="t">⚙  设置</span></div></div>
+    </div>
+    <div class="main">
+      <div class="head"><svg class="lg" style="width:14px;height:14px"><use href="#lg-claude"/></svg>Router-workers<span class="meta">~/Project/mac-helper · claude --resume 0d64ac1c…</span></div>
+      <div class="term">
+        <div class="box"><span class="acc">✻</span> Welcome back · <span class="dim">resumed 0d64ac1c</span><br><span class="dim">cwd: /Users/you/Project/mac-helper</span></div>
+        <div class="dim">&gt; 主会话只做派发,执行交给 wai-worker</div>
+        <div>⏺ 已把岛内工具的 25 个迁进内核,ww_* 七个已登记。下一步跑 tools/ww-smoke.py。</div>
+        <div class="prompt">&gt; <span class="cursor"></span></div>
+        <div class="dim" style="margin-top:6px">? for shortcuts</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="win">
+    <div class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="sec">WAI</div>
+      <div class="row"><span class="d run"></span><span class="t">主会话</span><span class="time">现在</span></div>
+      <div class="sec">项目</div>
+      <div class="row"><span class="chev">▸</span><span class="folder"></span><span class="t">mac-helper</span><span class="cnt">4</span></div>
+      <div class="row"><span class="chev">▸</span><span class="folder"></span><span class="t">dsh-synapse</span><span class="cnt">12</span></div>
+      <div class="spacer"></div>
+      <div class="foot"><div class="row sel"><span class="t">⚙  设置</span></div></div>
+    </div>
+    <div class="main">
+      <div class="settings">
+        <div class="snav">
+          <div><i style="background:#8A8D8F"></i>通用</div>
+          <div><i style="background:#26D07C"></i>权限</div>
+          <div><i style="background:#418FDE"></i>模型</div>
+          <div><i style="background:#7474C1"></i>灵动岛</div>
+          <div><i style="background:#2CCCD3"></i>会话与任务</div>
+          <div class="new"><i style="background:#FFA300"></i>项目</div>
+          <div class="sel new"><i style="background:#D97757"></i>智能体</div>
+          <div><i style="background:#5C88DA"></i>扩展</div>
+          <div><i style="background:#FF585D"></i>通知</div>
+          <div style="color:var(--faint)">… 其余 6 项</div>
+        </div>
+        <div class="spane">
+          <h4>智能体</h4>
+          <div class="srow"><svg style="width:14px;height:14px"><use href="#lg-claude"/></svg><span>Claude Code</span><code>~/.local/bin/claude</code><span class="toggle"></span></div>
+          <div class="srow"><svg style="width:14px;height:14px"><use href="#lg-codex"/></svg><span>Codex</span><code>~/.nvm/versions/node/v24.14.0/bin/codex</code><span class="toggle"></span></div>
+          <div class="srow"><svg style="width:14px;height:14px"><use href="#lg-deepseek"/></svg><span>DeepSeek</span><code>/Applications/DeepSeek Harness.app</code><span class="toggle"></span></div>
+          <div class="hint">命令路径由登录 shell 探测一次后存下,可手改。会话目录固定读 <code>~/.claude/projects</code>、<code>~/.codex/sessions</code>、<code>~/.dsh/sessions</code>。关掉开关,该智能体的会话不再出现在项目区。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── 往轮存档 ───────────────────────── -->
+<h2>往轮存档</h2>
+<p class="sub">本页是桌面外壳的第 1 轮,没有往轮候选。基线是当前形态:只有刘海里的岛,设置是单独一个窗口,外部智能体的会话不在 WAI 里出现。</p>
+<div class="archive">
+  <div class="thumb">
+    <div class="frame">
+      <div class="pill"><span class="d run"></span>WAI · 思考中</div>
+      <div class="setwin"><div class="l"><span></span><span></span><span></span><span></span><span></span><span></span></div><div></div></div>
+    </div>
+    <div class="cap"><span class="tag old">基线 · 当前形态</span><br>岛 + 独立设置窗。设置窗打开时 app 临时切成普通应用显示 Dock 图标,关掉后回到纯后台。</div>
+  </div>
+</div>
+
+</body>
+</html>

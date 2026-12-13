@@ -1,0 +1,30 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-model-provider"
+version.workspace = true
+
+[lib]
+doctest = false
+name = "wai_model_provider"
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+wai-api = { workspace = true }
+wai-agent-identity = { workspace = true }
+wai-login = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-models-manager = { workspace = true }
+wai-protocol = { workspace = true }
+http = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+wiremock = { workspace = true }

@@ -1,0 +1,11 @@
+# Use the system git CLI for git deps (cargo's gix hangs behind the proxy).
+[net]
+git-fetch-with-cli = true
+
+# Domestic crates.io mirror (rsproxy.cn, ~190 KB/s direct vs ~1.6 KB/s via the
+# international proxy). Crate downloads go here; access it DIRECTLY (no_proxy).
+[source.crates-io]
+replace-with = "rsproxy-sparse"
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"

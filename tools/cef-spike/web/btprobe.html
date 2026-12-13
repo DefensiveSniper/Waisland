@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bt probe</title>
+<body>
+<script>
+  // 二次验证页常做的几种探测,按 # 后面的名字只跑一种
+  const which = location.hash.slice(1);
+  const done = (name, v) => document.title = name + ' ' + v;
+  const probes = {
+    bluetooth: () => navigator.bluetooth ? navigator.bluetooth.getAvailability().then(v => done('bluetooth', v), e => done('bluetooth-err', e.name)) : done('bluetooth', 'absent'),
+    uvpa: () => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => done('uvpa', v), e => done('uvpa-err', e.name)),
+    caps: () => PublicKeyCredential.getClientCapabilities ? PublicKeyCredential.getClientCapabilities().then(v => done('caps', JSON.stringify(v)), e => done('caps-err', e.name)) : done('caps', 'absent'),
+    conditional: () => PublicKeyCredential.isConditionalMediationAvailable().then(v => done('conditional', v), e => done('conditional-err', e.name)),
+  };
+  (probes[which] || (() => done('unknown', which)))();
+</script>
+</body>

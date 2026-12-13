@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>spike frame</title>
+<body style="margin:0;font:16px system-ui;background:#f4f4f4">
+<button id="fbtn" style="position:absolute;left:20px;top:20px;width:160px;height:40px">Frame Button</button>
+<input id="fuser" aria-label="跨域框里的输入框" style="position:absolute;left:20px;top:80px;width:200px;height:30px">
+<script>
+  function rec(e) {
+    const r = {frame: 'iframe', type: e.type, trusted: e.isTrusted, id: e.target.id || e.target.nodeName, key: e.key};
+    console.log('EVT ' + JSON.stringify(r));
+  }
+  for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'input', 'focus']) document.addEventListener(t, rec, true);
+  // 按钮被点后把结果写进按钮文字:快照里直接看得到点没点到、是不是可信输入(跨域框里也一样)
+  document.getElementById('fbtn').addEventListener('click', (e) => {
+    const b = e.currentTarget; b.dataset.n = (+b.dataset.n || 0) + 1;
+    b.textContent = b.textContent.split(' ·')[0] + ' · clicked ' + b.dataset.n + ' trusted=' + e.isTrusted;
+  });
+</script>
+</body>

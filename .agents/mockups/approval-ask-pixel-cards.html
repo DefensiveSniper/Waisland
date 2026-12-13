@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>审批卡 × 询问卡 · 像素窗语系 · 设计对比</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #e9e9ec; --dim: #9a9aa2; --line: #2a2a30;
+    --amber: #FFA300;   /* WaiInk.waiting  Pantone 137 C */
+    --green: #21C45E;   /* WaiInk.standby  精灵常驻色 */
+    --blue:  #418FDE;   /* WaiInk.running  Pantone 279 C */
+    --gray:  #97999B;   /* WaiInk.mute     Cool Gray 7 C */
+    --pline: #2E2E32;   /* 像素窗灰边（与表格同） */
+    --pbg:   #101013;   /* 卡底（黑上再深一档） */
+    /* 阶梯像素角：两阶 × 4px，与 PixelWindowShape 完全一致 */
+    --clip2: polygon(0 8px,4px 8px,4px 4px,8px 4px,8px 0,
+                     calc(100% - 8px) 0,calc(100% - 8px) 4px,calc(100% - 4px) 4px,calc(100% - 4px) 8px,100% 8px,
+                     100% calc(100% - 8px),calc(100% - 4px) calc(100% - 8px),calc(100% - 4px) calc(100% - 4px),
+                     calc(100% - 8px) calc(100% - 4px),calc(100% - 8px) 100%,
+                     8px 100%,8px calc(100% - 4px),4px calc(100% - 4px),4px calc(100% - 8px),0 calc(100% - 8px));
+    /* 单阶 3px：按钮、小盒 */
+    --clip1: polygon(0 3px,3px 3px,3px 0,calc(100% - 3px) 0,calc(100% - 3px) 3px,100% 3px,
+                     100% calc(100% - 3px),calc(100% - 3px) calc(100% - 3px),calc(100% - 3px) 100%,
+                     3px 100%,3px calc(100% - 3px),0 calc(100% - 3px));
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0c0c0e; color:var(--ink);
+         font:14px/1.75 -apple-system,"PingFang SC",system-ui,sans-serif; }
+  .wrap { max-width:2260px; margin:0 auto; padding:40px 28px 90px; }
+  h1 { font-size:22px; margin:0 0 6px; display:flex; align-items:center; gap:12px; }
+  .sub { color:var(--dim); margin:0 0 18px; font-size:13px; max-width:980px; }
+  h2 { font-size:16px; margin:46px 0 10px; }
+  .note { color:var(--dim); font-size:13px; margin:0 0 16px; max-width:980px; }
+  .chips { display:flex; gap:18px; flex-wrap:wrap; margin:0 0 8px; }
+  .shotimg { width:100%; border:1px solid var(--line); border-radius:10px; display:block; }
+  .cap { font-size:12px; color:var(--dim); margin:7px 2px 0; line-height:1.6; }
+  .cap code { font:11px ui-monospace,Menlo,monospace; color:#c9cad1; background:rgba(255,255,255,.07); padding:1px 5px; }
+  .chip { display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--dim); }
+  .chip .sq { width:10px; height:10px; clip-path:var(--clip1); }
+
+  /* —— 三案并排 —— */
+  .compare { display:grid; grid-template-columns:repeat(3, 712px); gap:24px; align-items:start; }
+  .case h3 { font-size:14px; margin:0 0 2px; }
+  .case .pos { font-size:12px; color:var(--dim); margin:0 0 10px; }
+  .stage { background:#000; border:1px solid #1b1b20; border-radius:14px;
+           padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .why { font-size:12.5px; color:var(--dim); line-height:1.75; margin:10px 2px 0; padding-left:18px; }
+  .why li { margin:2px 0; }
+  .why b { color:var(--ink); font-weight:600; }
+
+  /* —— 像素窗基元 —— */
+  .pxwin { position:relative; }
+  .pxwin::before { content:""; position:absolute; inset:0; background:var(--pwb,var(--pline)); clip-path:var(--clip2); }
+  .pw-in { position:relative; margin:1.5px; clip-path:var(--clip2); padding:10px 12px 12px; background:var(--pbg); }
+  .pw-in.np { padding:0; }
+  .pxbox { position:relative; }
+  .pxbox::before { content:""; position:absolute; inset:0; background:var(--b,transparent); clip-path:var(--clip1); }
+  .pxbox>.in { position:relative; margin:1px; clip-path:var(--clip1); }
+  .pdash { height:2px; background:repeating-linear-gradient(90deg, rgba(151,153,155,.5) 0 4px, transparent 4px 7px); }
+  .pdash.thin { height:1px; background:repeating-linear-gradient(90deg, rgba(255,255,255,.07) 0 3px, transparent 3px 6px); }
+  .vrail { width:3px; align-self:stretch; flex:none;
+           background:repeating-linear-gradient(180deg, var(--rc,rgba(255,163,0,.55)) 0 4px, transparent 4px 6px); }
+  .sp { display:inline-block; line-height:0; flex:none; }
+
+  /* —— 卡内通用 —— */
+  .chd { display:flex; align-items:center; gap:7px; }
+  .chd b { font-size:12px; font-weight:600; color:rgba(255,255,255,.9); }
+  .fx { flex:1; }
+  .qlabel { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:600; color:#98989D; margin:2px 0 3px; }
+  .qlabel .dot { width:4px; height:4px; flex:none; }
+  .qtext { font-size:12px; color:rgba(255,255,255,.85); margin-bottom:8px; }
+  .opts { display:flex; flex-direction:column; gap:5px; }
+  .opt .in { display:flex; gap:8px; align-items:flex-start; padding:7px 9px; background:rgba(255,255,255,.04); }
+  .opt .in .sp { margin-top:2px; }
+  .ol b { display:block; font-size:12px; font-weight:500; color:rgba(255,255,255,.9); line-height:1.45; }
+  .ol small { display:block; font-size:10px; color:rgba(255,255,255,.5); line-height:1.5; }
+  .cmd .in { display:flex; gap:10px; padding:9px 11px; background:#000; }
+  .cmd pre { margin:0; font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; color:#E4E4E7; white-space:pre-wrap; }
+  .reason { font-size:11px; color:rgba(255,255,255,.55); margin-top:8px; }
+  .cft { display:flex; gap:8px; justify-content:flex-end; align-items:center; margin-top:10px; }
+  .pbtn { border:none; font:600 12px/1 -apple-system,"PingFang SC",sans-serif; padding:7px 16px;
+          clip-path:var(--clip1); color:rgba(255,255,255,.85); background:rgba(255,255,255,.08); }
+  .pbtn.solid.a { background:var(--amber); color:rgba(0,0,0,.88); }
+  .pbtn.solid.g { background:var(--green); color:rgba(0,0,0,.88); }
+  .pbtn.dim { background:rgba(255,255,255,.12); color:rgba(255,255,255,.5); }
+  .pbtn.sm { font-size:11px; padding:5px 11px; }
+  .field .in { display:flex; align-items:center; padding:8px 10px; background:#0b0b0e; }
+  .field .ph { font-size:12px; color:rgba(255,255,255,.35); }
+
+  /* —— 收起条 —— */
+  .mbar .in { display:flex; align-items:center; gap:7px; padding:6px 10px; background:#000; }
+  .mbar b { font-size:11.5px; font-weight:600; color:rgba(255,255,255,.9); white-space:nowrap; }
+  .msum { flex:1; font-size:11px; color:rgba(255,255,255,.45); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* —— B 案：精灵报讯 —— */
+  .plate { display:flex; align-items:center; gap:8px; padding:0 2px; }
+  .plate b { font-size:12px; font-weight:600; color:rgba(255,255,255,.9); }
+  .bwrap { position:relative; margin-top:10px; }
+  .tail { position:absolute; top:-13px; left:24px; z-index:3; }
+
+  /* —— C 案：8-bit 标题栏 —— */
+  .tbar { display:flex; align-items:center; gap:8px; padding:8px 12px; position:relative; }
+  .tbar b { font-size:11.5px; font-weight:600; color:rgba(255,255,255,.92); }
+  .dither { position:absolute; top:0; bottom:0; right:44px; width:130px; pointer-events:none;
+            background-image:conic-gradient(var(--dc) 25%, transparent 0 50%, var(--dc) 0 75%, transparent 0);
+            background-size:4px 4px;
+            -webkit-mask-image:linear-gradient(90deg, transparent, #000); mask-image:linear-gradient(90deg, transparent, #000); }
+  .cbody { padding:10px 12px 6px; }
+  .tab { display:inline-block; font-size:10.5px; font-weight:600; color:#98989D;
+         background:rgba(255,255,255,.06); padding:3px 9px; clip-path:var(--clip1); margin-bottom:7px; }
+  .crow { display:flex; gap:8px; align-items:flex-start; padding:8px 14px; }
+  .crow .sp { margin-top:2px; }
+  .ftr { display:flex; align-items:center; gap:8px; padding:9px 12px; }
+  .kbd { font:10px ui-monospace,Menlo,monospace; color:rgba(151,153,155,.85); }
+  .kbd code { background:rgba(255,255,255,.07); padding:1px 5px; clip-path:var(--clip1); }
+
+  /* —— 附录 —— */
+  .annex { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  .annex .stage { width:712px; }
+  .altrow { display:flex; gap:14px; }
+  .alt { width:220px; }
+  .alt .cap { font-size:11px; color:var(--dim); margin-top:6px; line-height:1.6; }
+
+  /* —— 往轮存档 —— */
+  .archive { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  .archive .stage { width:600px; }
+  .oldbadge { display:inline-block; font-size:11px; color:#0c0c0e; background:var(--gray);
+              padding:1px 8px; border-radius:4px; margin-bottom:8px; font-weight:600; }
+  .oldcard { border-radius:10px; padding:10px; }
+  .oldcard.orange { background-color:#000; background-image:linear-gradient(rgba(255,159,10,.10),rgba(255,159,10,.10));
+                    border:1px solid rgba(255,159,10,.3); }
+  .oldcard.purple { background-image:linear-gradient(rgba(191,90,242,.08),rgba(191,90,242,.08));
+                    border:1px solid rgba(191,90,242,.25); }
+  .ohd { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .ohd b { font-size:12px; font-weight:600; color:rgba(255,255,255,.9); }
+  .ocmd { font:11.5px/1.7 ui-monospace,Menlo,monospace; color:rgba(255,255,255,.85);
+          background:rgba(0,0,0,.25); border-radius:8px; padding:8px; }
+  .olabel { font-size:11px; font-weight:600; color:rgba(191,90,242,.9); margin:2px 0 4px; }
+  .oopt { display:flex; gap:6px; align-items:flex-start; padding:5px 8px; border-radius:7px;
+          background:rgba(255,255,255,.05); margin-bottom:4px; }
+  .oopt.on { background:rgba(191,90,242,.18); }
+  .circ { width:11px; height:11px; border:1.5px solid rgba(255,255,255,.4); border-radius:50%; flex:none; margin-top:3px; position:relative; }
+  .circ.on { border-color:#BF5AF2; }
+  .circ.on::after { content:""; position:absolute; inset:1.5px; border-radius:50%; background:#BF5AF2; }
+  .ocap { border-radius:999px; padding:5px 16px; font-size:12px; font-weight:600; display:inline-block; }
+  .meta { margin-top:40px; font-size:12px; color:var(--dim); border-top:1px solid var(--line); padding-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1><span class="sp" data-art="weye" data-cell="2.4" data-tint="#21C45E"></span>审批卡 × 询问卡 · 像素窗语系改版</h1>
+  <p class="sub">动机：询问卡的紫色出局（不在 WaiInk 四色表内）；两张「等你拍板」的卡并入岛中岛像素语系——与 Markdown 表格 B 案同源：<b>阶梯像素角（4px 两阶）+ 像素虚线 + 常驻精灵</b>。灰阶打底，彩色只落语义点。</p>
+  <div class="chips">
+    <span class="chip"><span class="sq" style="background:var(--amber)"></span>137 C 琥珀 = 审批卡（waiting，等你放行）</span>
+    <span class="chip"><span class="sq" style="background:var(--green)"></span>standby 绿 = 询问卡（精灵本体色，WAI 开口要信息）</span>
+    <span class="chip"><span class="sq" style="background:var(--blue)"></span>279 C 蓝 = 只留给 running 高亮，不进卡</span>
+    <span class="chip"><span class="sq" style="background:var(--gray)"></span>Cool Gray 7 = 窗体灰阶</span>
+  </div>
+
+  <h2>设计对比 · 第 2 轮（2026-08-14）· 定稿 B + C 页脚快捷键</h2>
+  <p class="note">拍板：<b style="color:var(--ink)">B「精灵报讯」体裁 + C 案的页脚快捷键</b>，已实装进 DecisionCards.swift。下图为真机离屏快照（SnapshotRenderer，非 HTML 仿制）。</p>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(560px,690px));gap:18px;align-items:start">
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-ask.png" alt="询问卡"><p class="cap">询问卡 · standby 绿（去紫）：精灵说话人 + 像素尾巴 + 灰阶窗；像素单选；页脚 <code>⌘⏎ 提交</code>。</p></div>
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-approval.png" alt="审批卡"><p class="cap">审批卡 · 137C 琥珀：命令块黑底 + 琥珀像素轨；页脚 <code>⌘⏎ 允许 · ⌘. 拒绝</code>（真绑定，窗控 monitor 接管）。</p></div>
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-filechange.png" alt="文件改动审批"><p class="cap">文件改动类：多行清单 + 理由行，同一体裁换标题。</p></div>
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-mcp.png" alt="MCP 审批"><p class="cap">MCP 工具类：「WAI 想调用 X」。</p></div>
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-approval-min.png" alt="审批收起条"><p class="cap">审批收起条：灰阶像素条 + 琥珀精灵 + 裁决钮。</p></div>
+    <div><img class="shotimg" src="../UI/macOS/approval-ask-pixel-final-ask-min.png" alt="询问收起条"><p class="cap">询问收起条：绿精灵 + 一行摘要。</p></div>
+  </div>
+  <ul class="why" style="max-width:1100px">
+    <li><b>快捷键改绑 ⌘⏎ / ⌘.</b>：第 1 轮 mockup 画的 esc/⏎ 不可用——Esc 已是「收起岛」且拒绝=中止整轮，裸回车=发送；审批卡走岛窗 key 态下的 local monitor，问答卡走提交按钮 keyboardShortcut。</li>
+    <li><b>像素基元上收 PixelArt.swift</b>：PixelWindowShape（stairs 参数化，单阶给按钮/选项行）/ PixelDashLine / PixelDashRail / PixelRadio / PixelChevron / PixelSpeechTail；Markdown 表格零回归（md-tables 快照比对一致）。</li>
+    <li><b>坑</b>：Canvas 纵向贪婪——琥珀轨直排 HStack 会把命令块撑满可用高，必须挂 overlay 随内容取高。</li>
+  </ul>
+
+  <h2>往轮存档</h2>
+  <p class="note">第 1 轮（2026-08-14）· 候选 A / B / C——<b style="color:var(--ink)">B 中选</b>（并入 C 的页脚快捷键）；A（像素窗直系）、C（8-bit 窗体）整案落选留档。每案三件：询问卡 · 审批卡 · 收起条，舞台宽 680 = 岛展开宽。</p>
+
+  <div class="compare" style="zoom:.7">
+
+    <!-- ======================= A 案 ======================= -->
+    <section class="case">
+      <h3>A 案 · 像素窗直系</h3>
+      <p class="pos">卡就是表格同款「窗」：有色像素边框 + 底色微染，右上角常驻精灵。岛内凡是卡皆同种。</p>
+      <div class="stage">
+
+        <!-- A 询问卡 -->
+        <div class="pxwin" style="--pwb:rgba(33,196,94,.45)">
+          <div class="pw-in" style="background-image:linear-gradient(rgba(33,196,94,.05),rgba(33,196,94,.05))">
+            <div class="chd">
+              <span class="sp" data-art="q" data-cell="2" data-tint="#21C45E" data-ba=".9"></span>
+              <b>WAI 想了解一些信息</b>
+              <span class="fx"></span>
+              <span class="sp" data-art="chevD" data-cell="2" data-tint="#97999B" data-ba=".8"></span>
+              <span class="sp" data-art="stand" data-cell="2" data-tint="#21C45E" style="margin-left:8px"></span>
+            </div>
+            <div class="pdash" style="margin:6px 46px 10px 2px"></div>
+            <div class="qlabel"><span class="dot" style="background:var(--green)"></span>归档位置</div>
+            <div class="qtext">论文要保存到哪个飞书知识空间？若都不是，请在“其他”中粘贴目标知识库链接。</div>
+            <div class="opts">
+              <div class="pxbox opt" style="--b:rgba(33,196,94,.4)">
+                <div class="in" style="background-color:#101013;background-image:linear-gradient(rgba(33,196,94,.10),rgba(33,196,94,.10))">
+                  <span class="sp" data-art="radio1" data-cell="2" data-tint="#21C45E" data-ba=".85"></span>
+                  <span class="ol"><b>示例知识库</b><small>保存到“示例知识库 / Wiki samples”。</small></span>
+                </div>
+              </div>
+              <div class="pxbox opt">
+                <div class="in">
+                  <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                  <span class="ol"><b>规章制度</b><small>保存到“规章制度”知识库。</small></span>
+                </div>
+              </div>
+              <div class="pxbox opt">
+                <div class="in">
+                  <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                  <span class="ol"><b>其他（自定义回答）</b><small>预设都不合适时，自己写一句</small></span>
+                </div>
+              </div>
+            </div>
+            <div class="cft"><button class="pbtn solid g">提交</button></div>
+          </div>
+        </div>
+
+        <!-- A 审批卡 -->
+        <div class="pxwin" style="--pwb:rgba(255,163,0,.45)">
+          <div class="pw-in" style="background-image:linear-gradient(rgba(255,163,0,.05),rgba(255,163,0,.05))">
+            <div class="chd">
+              <span class="sp" data-art="bang" data-cell="2" data-tint="#FFA300" data-ba=".9"></span>
+              <b>WAI 想执行</b>
+              <span class="fx"></span>
+              <span class="sp" data-art="chevD" data-cell="2" data-tint="#97999B" data-ba=".8"></span>
+              <span class="sp" data-art="stand" data-cell="2" data-tint="#FFA300" style="margin-left:8px"></span>
+            </div>
+            <div class="pdash" style="margin:6px 46px 10px 2px"></div>
+            <div class="pxbox cmd" style="--b:#2E2E32">
+              <div class="in">
+                <span class="vrail"></span>
+                <pre>cargo build --release -p wai-app-server
+./tools/build-app.sh release</pre>
+              </div>
+            </div>
+            <div class="reason">构建 release 产物并重新打包，用于验证卡片改版。</div>
+            <div class="cft">
+              <button class="pbtn">拒绝</button>
+              <button class="pbtn solid a">允许</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- A 收起条 -->
+        <div class="pxbox mbar" style="--b:rgba(255,163,0,.35)">
+          <div class="in" style="background-image:linear-gradient(rgba(255,163,0,.10),rgba(255,163,0,.10))">
+            <span class="sp" data-art="stand" data-cell="1.5" data-tint="#FFA300"></span>
+            <b>WAI 想执行</b>
+            <span class="msum">cargo build --release -p wai-app-server &amp;&amp; ./tools/build-app.sh release</span>
+            <button class="pbtn sm">拒绝</button>
+            <button class="pbtn solid a sm">允许</button>
+            <span class="sp" data-art="chevU" data-cell="2" data-tint="#97999B" data-ba=".8" style="margin-left:2px"></span>
+          </div>
+        </div>
+
+      </div>
+      <ul class="why">
+        <li><b>最统一</b>：与表格同一窗种（同阶梯角/虚线/精灵车道），「岛中岛」语系一步到位。</li>
+        <li>有色边框 + 5% 底染，醒目度最高，拦路感明确。</li>
+        <li>代价：彩度三案里最高；问答与审批同屏时颜色略闹。</li>
+      </ul>
+    </section>
+
+    <!-- ======================= B 案 ======================= -->
+    <section class="case">
+      <h3>B 案 · 精灵报讯</h3>
+      <p class="pos">精灵走到窗外当「说话人」，窗体纯灰阶 speech 气泡（带像素尾巴）；彩色只落在精灵、选中态、主按钮。</p>
+      <div class="stage">
+
+        <!-- B 询问卡 -->
+        <div>
+          <div class="plate">
+            <span class="sp" data-art="stand" data-cell="2.5" data-tint="#21C45E"></span>
+            <b>WAI 想了解一些信息</b>
+            <span class="fx"></span>
+            <span class="sp" data-art="chevD" data-cell="2" data-tint="#97999B" data-ba=".8"></span>
+          </div>
+          <div class="bwrap">
+            <span class="sp tail" data-art="tail" data-cell="3" data-body="#2E2E32" data-glow="#141416"></span>
+            <div class="pxwin" style="--pwb:#2E2E32">
+              <div class="pw-in" style="background:#141416">
+                <div class="qlabel"><span class="dot" style="background:var(--green)"></span>归档位置</div>
+                <div class="qtext">论文要保存到哪个飞书知识空间？若都不是，请在“其他”中粘贴目标知识库链接。</div>
+                <div class="opts">
+                  <div class="pxbox opt" style="--b:rgba(33,196,94,.4)">
+                    <div class="in" style="background-color:#141416;background-image:linear-gradient(rgba(33,196,94,.08),rgba(33,196,94,.08))">
+                      <span class="sp" data-art="radio1" data-cell="2" data-tint="#21C45E" data-ba=".85"></span>
+                      <span class="ol"><b>示例知识库</b><small>保存到“示例知识库 / Wiki samples”。</small></span>
+                    </div>
+                  </div>
+                  <div class="pxbox opt">
+                    <div class="in">
+                      <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                      <span class="ol"><b>规章制度</b><small>保存到“规章制度”知识库。</small></span>
+                    </div>
+                  </div>
+                  <div class="pxbox opt">
+                    <div class="in">
+                      <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                      <span class="ol"><b>其他（自定义回答）</b><small>预设都不合适时，自己写一句</small></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="cft"><button class="pbtn solid g">提交</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- B 审批卡 -->
+        <div>
+          <div class="plate">
+            <span class="sp" data-art="stand" data-cell="2.5" data-tint="#FFA300"></span>
+            <b>WAI 想执行</b>
+            <span class="fx"></span>
+            <span class="sp" data-art="chevD" data-cell="2" data-tint="#97999B" data-ba=".8"></span>
+          </div>
+          <div class="bwrap">
+            <span class="sp tail" data-art="tail" data-cell="3" data-body="#2E2E32" data-glow="#141416"></span>
+            <div class="pxwin" style="--pwb:#2E2E32">
+              <div class="pw-in" style="background:#141416">
+                <div class="pxbox cmd" style="--b:#26262B">
+                  <div class="in">
+                    <span class="vrail"></span>
+                    <pre>cargo build --release -p wai-app-server
+./tools/build-app.sh release</pre>
+                  </div>
+                </div>
+                <div class="reason">构建 release 产物并重新打包，用于验证卡片改版。</div>
+                <div class="cft">
+                  <button class="pbtn">拒绝</button>
+                  <button class="pbtn solid a">允许</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- B 收起条 -->
+        <div class="pxbox mbar" style="--b:#2E2E32">
+          <div class="in" style="background:#141416">
+            <span class="sp" data-art="stand" data-cell="1.5" data-tint="#FFA300"></span>
+            <b>WAI 想执行</b>
+            <span class="msum">cargo build --release -p wai-app-server &amp;&amp; ./tools/build-app.sh release</span>
+            <button class="pbtn sm">拒绝</button>
+            <button class="pbtn solid a sm">允许</button>
+            <span class="sp" data-art="chevU" data-cell="2" data-tint="#97999B" data-ba=".8" style="margin-left:2px"></span>
+          </div>
+        </div>
+
+      </div>
+      <ul class="why">
+        <li><b>最克制</b>：窗体零彩色，暗色上没有大色块（灰阶收敛），和正文气泡最融。</li>
+        <li>「精灵在说话」的叙事最强——询问/审批都是 WAI 本体开口，标题挂在精灵旁。</li>
+        <li>代价：拦路感最弱，审批警示只靠琥珀精灵 + 允许键撑；尾巴多占一行高度。</li>
+      </ul>
+    </section>
+
+    <!-- ======================= C 案 ======================= -->
+    <section class="case">
+      <h3>C 案 · 8-bit 窗体</h3>
+      <p class="pos">复古系统对话框：着色标题栏（右侧棋盘抖动渐隐）+ 选项表格化（全宽行 + 像素虚线分隔）+ 页脚快捷键。</p>
+      <div class="stage">
+
+        <!-- C 询问卡 -->
+        <div class="pxwin" style="--pwb:rgba(33,196,94,.4)">
+          <div class="pw-in np">
+            <div class="tbar" style="background:rgba(33,196,94,.12)">
+              <span class="sp" data-art="stand" data-cell="1.75" data-tint="#21C45E"></span>
+              <b>WAI 想了解一些信息</b>
+              <div class="dither" style="--dc:rgba(33,196,94,.16)"></div>
+              <span class="fx"></span>
+              <span class="sp" data-art="mini" data-cell="2" data-tint="#97999B" data-ba=".85" style="position:relative"></span>
+            </div>
+            <div class="pdash" style="background:repeating-linear-gradient(90deg,rgba(33,196,94,.5) 0 4px,transparent 4px 7px)"></div>
+            <div class="cbody">
+              <span class="tab">归档位置</span>
+              <div class="qtext" style="margin-bottom:2px">论文要保存到哪个飞书知识空间？若都不是，请在“其他”中粘贴目标知识库链接。</div>
+            </div>
+            <div class="crow" style="background:rgba(33,196,94,.08);box-shadow:inset 3px 0 0 rgba(33,196,94,.7)">
+              <span class="sp" data-art="radio1" data-cell="2" data-tint="#21C45E" data-ba=".85"></span>
+              <span class="ol"><b>示例知识库</b><small>保存到“示例知识库 / Wiki samples”。</small></span>
+            </div>
+            <div class="pdash thin" style="margin:0 12px"></div>
+            <div class="crow">
+              <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+              <span class="ol"><b>规章制度</b><small>保存到“规章制度”知识库。</small></span>
+            </div>
+            <div class="pdash thin" style="margin:0 12px"></div>
+            <div class="crow">
+              <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+              <span class="ol"><b>其他（自定义回答）</b><small>预设都不合适时，自己写一句</small></span>
+            </div>
+            <div class="pdash thin" style="margin:0 12px"></div>
+            <div class="ftr">
+              <span class="kbd"><code>⏎</code> 提交</span>
+              <span class="fx"></span>
+              <button class="pbtn solid g">提交</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- C 审批卡 -->
+        <div class="pxwin" style="--pwb:rgba(255,163,0,.4)">
+          <div class="pw-in np">
+            <div class="tbar" style="background:rgba(255,163,0,.12)">
+              <span class="sp" data-art="stand" data-cell="1.75" data-tint="#FFA300"></span>
+              <b>WAI 想执行</b>
+              <div class="dither" style="--dc:rgba(255,163,0,.16)"></div>
+              <span class="fx"></span>
+              <span class="sp" data-art="mini" data-cell="2" data-tint="#97999B" data-ba=".85"></span>
+            </div>
+            <div class="pdash" style="background:repeating-linear-gradient(90deg,rgba(255,163,0,.5) 0 4px,transparent 4px 7px)"></div>
+            <div style="display:flex;gap:10px;background:#000;padding:10px 14px;margin:8px 0">
+              <span class="vrail"></span>
+              <pre style="margin:0;font:11.5px/1.7 ui-monospace,Menlo,monospace;color:#E4E4E7;white-space:pre-wrap">cargo build --release -p wai-app-server
+./tools/build-app.sh release</pre>
+            </div>
+            <div class="reason" style="padding:0 14px">构建 release 产物并重新打包，用于验证卡片改版。</div>
+            <div class="pdash thin" style="margin:9px 12px 0"></div>
+            <div class="ftr">
+              <span class="kbd"><code>esc</code> 拒绝 · <code>⏎</code> 允许</span>
+              <span class="fx"></span>
+              <button class="pbtn">拒绝</button>
+              <button class="pbtn solid a">允许</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- C 收起条 -->
+        <div class="pxbox mbar" style="--b:rgba(255,163,0,.35)">
+          <div class="in" style="background-image:linear-gradient(rgba(255,163,0,.12),rgba(255,163,0,.12))">
+            <span class="sp" data-art="stand" data-cell="1.5" data-tint="#FFA300"></span>
+            <b>WAI 想执行</b>
+            <span class="msum">cargo build --release -p wai-app-server &amp;&amp; ./tools/build-app.sh release</span>
+            <button class="pbtn sm">拒绝</button>
+            <button class="pbtn solid a sm">允许</button>
+            <span class="sp" data-art="chevU" data-cell="2" data-tint="#97999B" data-ba=".8" style="margin-left:2px"></span>
+          </div>
+        </div>
+
+      </div>
+      <ul class="why">
+        <li><b>仪式感最足</b>：着色标题栏 = 系统级对话框，审批的「闸门」隐喻最直白。</li>
+        <li>选项行表格化（全宽 + 像素虚线），与表格 B 案的行分隔完全同源；快捷键提示顺手带上。</li>
+        <li>代价：元素最多、卡最高；标题栏色带是三案里最大的色面（虽已压到 12%）。</li>
+      </ul>
+    </section>
+
+  </div>
+
+  <h3 style="font-size:14px;margin:26px 0 8px">第 1 轮状态附录（A 案体裁示范，规则已随 B 案落地）</h3>
+  <div class="annex" style="zoom:.7">
+    <div>
+      <div class="stage">
+        <!-- 自定义回答展开 + 提交置灰 -->
+        <div class="pxwin" style="--pwb:rgba(33,196,94,.45)">
+          <div class="pw-in" style="background-image:linear-gradient(rgba(33,196,94,.05),rgba(33,196,94,.05))">
+            <div class="chd">
+              <span class="sp" data-art="q" data-cell="2" data-tint="#21C45E" data-ba=".9"></span>
+              <b>WAI 想了解一些信息</b>
+              <span class="fx"></span>
+              <span class="sp" data-art="chevD" data-cell="2" data-tint="#97999B" data-ba=".8"></span>
+              <span class="sp" data-art="stand" data-cell="2" data-tint="#21C45E" style="margin-left:8px"></span>
+            </div>
+            <div class="pdash" style="margin:6px 46px 10px 2px"></div>
+            <div class="qlabel"><span class="dot" style="background:var(--green)"></span>归档位置</div>
+            <div class="qtext">论文要保存到哪个飞书知识空间？若都不是，请在“其他”中粘贴目标知识库链接。</div>
+            <div class="opts">
+              <div class="pxbox opt">
+                <div class="in">
+                  <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                  <span class="ol"><b>示例知识库</b><small>保存到“示例知识库 / Wiki samples”。</small></span>
+                </div>
+              </div>
+              <div class="pxbox opt">
+                <div class="in">
+                  <span class="sp" data-art="radio0" data-cell="2" data-tint="#97999B" data-ba=".6"></span>
+                  <span class="ol"><b>规章制度</b><small>保存到“规章制度”知识库。</small></span>
+                </div>
+              </div>
+              <div class="pxbox opt" style="--b:rgba(33,196,94,.4)">
+                <div class="in" style="background-color:#101013;background-image:linear-gradient(rgba(33,196,94,.10),rgba(33,196,94,.10))">
+                  <span class="sp" data-art="radio1" data-cell="2" data-tint="#21C45E" data-ba=".85"></span>
+                  <span class="ol"><b>其他（自定义回答）</b><small>预设都不合适时，自己写一句</small></span>
+                </div>
+              </div>
+              <div class="pxbox field" style="--b:#2E2E32">
+                <div class="in"><span class="ph">写下你的回答…（填入后提交才点亮）</span></div>
+              </div>
+            </div>
+            <div class="cft"><button class="pbtn dim">提交</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:8px">「其他」选中就地展开像素输入框；未填字时提交置灰（白 12%），填入后亮 standby 绿。</p>
+    </div>
+
+    <div>
+      <div class="altrow">
+        <div class="alt">
+          <div class="pxwin" style="--pwb:rgba(33,196,94,.45)">
+            <div class="pw-in" style="padding:8px 10px">
+              <div class="chd"><span class="sp" data-art="q" data-cell="2" data-tint="#21C45E" data-ba=".9"></span><b>WAI 想了解一些信息</b><span class="fx"></span><span class="sp" data-art="stand" data-cell="2" data-tint="#21C45E"></span></div>
+            </div>
+          </div>
+          <div class="cap"><b style="color:var(--ink)">默认 · standby 绿</b><br>精灵本体色：WAI 开口 = 绿，与审批琥珀一眼分层。</div>
+        </div>
+        <div class="alt">
+          <div class="pxwin" style="--pwb:rgba(65,143,222,.45)">
+            <div class="pw-in" style="padding:8px 10px">
+              <div class="chd"><span class="sp" data-art="q" data-cell="2" data-tint="#418FDE" data-ba=".9"></span><b>WAI 想了解一些信息</b><span class="fx"></span><span class="sp" data-art="stand" data-cell="2" data-tint="#418FDE"></span></div>
+            </div>
+          </div>
+          <div class="cap">备选 · 279 C 蓝<br>好看但撞语义：蓝 = running，卡弹出时恰恰没在跑。</div>
+        </div>
+        <div class="alt">
+          <div class="pxwin" style="--pwb:rgba(255,163,0,.45)">
+            <div class="pw-in" style="padding:8px 10px">
+              <div class="chd"><span class="sp" data-art="q" data-cell="2" data-tint="#FFA300" data-ba=".9"></span><b>WAI 想了解一些信息</b><span class="fx"></span><span class="sp" data-art="stand" data-cell="2" data-tint="#FFA300"></span></div>
+            </div>
+          </div>
+          <div class="cap">备选 · 137 C 琥珀<br>与 waiting 完全对齐，但和审批卡同色，两卡失去分辨度。</div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:10px;max-width:700px">询问卡色相三选。推荐 standby 绿：审批 = 琥珀「闸门」，询问 = 绿「对话」，蓝继续只做 running 高亮（表格刻度条榜首、处理行），四色语义互不侵占。</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:14px;margin:26px 0 8px">第 0 轮 · 线上旧版（已替换）</h3>
+  <p class="note">判词：询问卡通体系统紫——不在 WaiInk 色表、用户明确不喜欢；两卡均为圆角胶囊体裁，与岛内已定稿的像素窗（表格 B 案、处理步骤精灵行）不同种。</p>
+  <div class="archive" style="zoom:.7">
+    <div>
+      <span class="oldbadge">现状 · 审批卡（系统橙）</span>
+      <div class="stage">
+        <div class="oldcard orange">
+          <div class="ohd">
+            <svg width="12" height="12" viewBox="0 0 12 12"><g fill="#FF9F0A"><rect x="2" y="1" width="1.8" height="5" rx="0.9"/><rect x="4.4" y="0.4" width="1.8" height="5.6" rx="0.9"/><rect x="6.8" y="1" width="1.8" height="5" rx="0.9"/><rect x="2" y="4" width="8" height="6.6" rx="2.4"/><rect x="9.2" y="4.6" width="2.4" height="3" rx="1.2"/></g></svg>
+            <b>WAI 想执行</b>
+          </div>
+          <div class="ocmd">cargo build --release -p wai-app-server<br>./tools/build-app.sh release</div>
+          <div class="reason">构建 release 产物并重新打包，用于验证卡片改版。</div>
+          <div class="cft">
+            <span class="ocap" style="background:rgba(255,255,255,.08);color:rgba(255,255,255,.85)">拒绝</span>
+            <span class="ocap" style="background:#FF9F0A;color:rgba(0,0,0,.85)">允许</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="oldbadge">现状 · 询问卡（系统紫 · 已裁）</span>
+      <div class="stage">
+        <div class="oldcard purple">
+          <div class="ohd">
+            <svg width="13" height="13" viewBox="0 0 13 13"><path fill="#BF5AF2" d="M2.5 1h8A2.5 2.5 0 0 1 13 3.5v4A2.5 2.5 0 0 1 10.5 10H6.8L3.6 12.6V10h-1A2.5 2.5 0 0 1 .1 7.5v-4A2.5 2.5 0 0 1 2.5 1z"/><text x="6.5" y="8.2" font-size="7.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="-apple-system">?</text></svg>
+            <b>WAI 想了解一些信息</b>
+          </div>
+          <div class="olabel">归档位置</div>
+          <div class="qtext">论文要保存到哪个飞书知识空间？若都不是，请在“其他”中粘贴目标知识库链接。</div>
+          <div class="oopt"><span class="circ"></span><span class="ol"><b>示例知识库</b><small>保存到“示例知识库 / Wiki samples”。</small></span></div>
+          <div class="oopt"><span class="circ"></span><span class="ol"><b>规章制度</b><small>保存到“规章制度”知识库。</small></span></div>
+          <div class="oopt on"><span class="circ on"></span><span class="ol"><b>其他（自定义回答）</b><small>预设都不合适时，自己写一句</small></span></div>
+          <div class="cft"><span class="ocap" style="background:rgba(255,255,255,.12);color:rgba(255,255,255,.5)">提交</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="meta">迭代记录 —— 2026-08-14 · 第 1 轮：产出 A（像素窗直系）/ B（精灵报讯）/ C（8-bit 窗体）三案效果图 + 状态附录（自定义回答展开、提交置灰、询问卡色相三选）+ 第 0 轮现状存档；像素基元（阶梯角 4px 两阶 / 虚线 4·3 / 精灵 8×8 / WaiInk 四色）均取自线上 PixelArt.swift 与 MarkdownTable.swift 实值；验证：浏览器渲染走查。待拍板后进入实现。<br>2026-08-14 · 第 2 轮：拍板 B + C 页脚快捷键并实装（新建 DecisionCards.swift；像素基元上收 PixelArt.swift；快捷键实绑 ⌘⏎/⌘.，Esc 语义不动）；验证：swift build 通过 + SnapshotRenderer 全场景快照（本页第 2 轮即真机图，md-tables 表格零回归）；A/C 落选缩略归档。</p>
+
+</div>
+
+<script>
+// 像素画生成器：与 PixelArt.swift 同源的点阵（# 机体 / @ 高亮 / . 空）
+const ARTS = {
+  stand: [".@....@.","...##...",".######.","#.@##@.#","########",".######.",".##..##.","..#..#.."],
+  weye:  ["#.....#.....#","#.....#.....#",".@@..#.#..@@.",".@@..#.#..@@.","..#.#...#.#..","..#.#...#.#..","...#.....#...","...#.....#..."],
+  radio0:[".#####.","#.....#","#.....#","#.....#","#.....#","#.....#",".#####."],
+  radio1:[".#####.","#.....#","#.@@@.#","#.@@@.#","#.@@@.#","#.....#",".#####."],
+  chevD: ["#.....#",".#...#.","..#.#..","...#..."],
+  chevU: ["...#...","..#.#..",".#...#.","#.....#"],
+  q:     [".###.","#...#","....#","..##.","..#..",".....","..#.."],
+  bang:  ["##","##","##","##","##","..","##"],
+  mini:  ["########"],
+  tail:  ["...##...","..#@@#..",".#@@@@#.","#@@@@@@#","@@@@@@@@"],
+};
+function hexRGB(h){ h=h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+document.querySelectorAll('.sp').forEach(el=>{
+  const art = ARTS[el.dataset.art]; if(!art) return;
+  const cell = parseFloat(el.dataset.cell||'2');
+  let body, glow;
+  if (el.dataset.body) { body = el.dataset.body; glow = el.dataset.glow || body; }
+  else {
+    const [r,g,b] = hexRGB(el.dataset.tint||'#97999B');
+    const ba = el.dataset.ba !== undefined ? parseFloat(el.dataset.ba) : 0.5;   // 机体 0.5 档，同 Swift
+    const ga = el.dataset.ga !== undefined ? parseFloat(el.dataset.ga) : 1;
+    body = `rgba(${r},${g},${b},${ba})`; glow = `rgba(${r},${g},${b},${ga})`;
+  }
+  const cols = Math.max(...art.map(s=>s.length)), rows = art.length;
+  let rects = '';
+  art.forEach((row,ri)=>{ [...row].forEach((ch,ci)=>{
+    if (ch === '.') return;
+    rects += `<rect x="${ci*cell}" y="${ri*cell}" width="${cell}" height="${cell}" fill="${ch==='#'?body:glow}"/>`;
+  }); });
+  el.innerHTML = `<svg width="${cols*cell}" height="${rows*cell}" viewBox="0 0 ${cols*cell} ${rows*cell}" shape-rendering="crispEdges" style="display:block">${rects}</svg>`;
+});
+</script>
+</body></html>

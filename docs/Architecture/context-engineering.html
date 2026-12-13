@@ -1,0 +1,991 @@
+<title>上下文工程</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 内核怎么喂模型</div>
+    <h1>上下文工程</h1>
+    <p>一次请求送到模型手里的东西分五段:系统提示、工具规格、注入、历史和本轮输入。前两段是请求里的独立字段,后三段是 <code>input</code> 里的条目。只有落进 <code>input</code> 的部分参与预算、会被压缩、恢复时要从 rollout 重建,所以这一页的大半篇幅都在讲后三段。</p>
+    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,会话与轮次的生命周期在<a href="kernel-session.html">内核会话</a>,工具面的装配在<a href="tool-surface.html">工具面</a>。</div>
+    <div class="facts">
+      <div class="fact"><b>5 段</b><span>一次请求的组成</span></div>
+      <div class="fact"><b>2%</b><span>技能清单占上下文窗的预算</span></div>
+      <div class="fact"><b>× 1.2</b><span>工具输出截断预算的序列化余量</span></div>
+      <div class="fact"><b>20,000</b><span>压缩摘要里用户消息的 token 上限</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-anatomy">一次请求怎么装出来</a>
+      <a href="#s-system">系统提示</a>
+      <a href="#s-tools">工具规格</a>
+      <a href="#s-inject">注入</a>
+      <a href="#s-skills">技能的渐进披露</a>
+      <a href="#s-history">历史</a>
+      <a href="#s-input">本轮输入</a>
+      <a href="#s-budget">预算与压缩</a>
+      <a href="#s-rebuild">持久化与重建</a>
+    </nav>
+  </header>
+
+  <section id="s-anatomy" aria-labelledby="h-anatomy">
+    <h2 id="h-anatomy">一次请求怎么装出来</h2>
+    <p>每一次采样请求都按同一条路线组装。系统提示和工具规格每次现取,注入层只在需要时往历史里追加条目,本轮输入和命中的技能全文也记进历史。采样返回之后核对 token 账,到预算而且还要继续时就地压缩,用摘要替换历史再接着采样。</p>
+    <figure data-graph="request"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>段</th><th>wai 里是什么</th><th>位置</th><th>随会话增长</th></tr></thead>
+        <tbody>
+          <tr><td>系统提示</td><td><code>base_instructions</code>,请求的独立字段</td><td>请求字段</td><td>不增长,每次重发同一份</td></tr>
+          <tr><td>工具规格</td><td><code>tools</code>,由 <code>spec_plan</code> 依 <code>TurnContext</code> 每轮现算</td><td>请求字段</td><td>不增长,但随权限档、MCP、技能命中变化</td></tr>
+          <tr><td>注入</td><td>developer 消息与 contextual user 消息</td><td><code>input</code> 条目</td><td>增长,稳态只追差异</td></tr>
+          <tr><td>历史</td><td><code>ContextManager</code> 维护的 <code>ResponseItem</code> 序列</td><td><code>input</code> 条目</td><td>增长,是主要来源</td></tr>
+          <tr><td>本轮输入</td><td><code>UserInput</code> 转成的 message 条目</td><td><code>input</code> 条目</td><td>增长</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-system" aria-labelledby="h-system">
+    <h2 id="h-system">系统提示</h2>
+    <p>身份与基础指令只有一份:<code>wai/models-manager/prompt.md</code>。内核把它 <code>include_str!</code> 编进二进制当默认值,所有模型经 <code>with_config_overrides</code> 指向同一份,不存在按模型分身份。岛把 App 包里的同一份文件用 <code>-c model_instructions_file</code> 传给内核。学到的内容不进系统提示,由记忆扩展放进开发者消息。</p>
+    <figure data-graph="system"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>记忆不进系统提示</h3><p>evolve 把画像、最近在做和知识库概览渲染成 memory_summary.md,内核的 ContextContributor 把它放进开发者消息。系统提示只有基础指令,不再生成派生文件。</p><div class="refs">memory_summary.py:126 extension.rs:44</div></div>
+      <div class="bound"><h3>降级必须优雅</h3><p>岛找不到 prompt.md 时不传覆盖,内核用编进去的同一份。摘要文件缺失或为空就不注入。记忆永远不能让内核起不来。</p><div class="refs">AppPaths.swift:152</div></div>
+      <div class="bound"><h3>摘要什么时候换</h3><p>新线程和压缩后读当时最新的文件;稳态轮只在历史里没有摘要标记时补一次。这之间的画像变化走 memory_update。</p><div class="refs">session/mod.rs:2885 session/mod.rs:3013</div></div>
+      <div class="bound"><h3>改基底要重编</h3><p>内核侧的默认值是编译期常量,改 prompt.md 后要重新构建内核,否则不经岛起的内核仍是旧文本。Computer Playbook 不走这条旁路,它是标准 SKILL.md,由技能系统加载。</p><div class="refs">model_info.rs:19</div></div>
+    </div>
+  </section>
+
+  <section id="s-tools" aria-labelledby="h-tools">
+    <h2 id="h-tools">工具规格</h2>
+    <p>工具规格走请求的独立字段,不进历史,但照样占上下文窗。它每轮由 <code>build_tool_router</code> 依 <code>TurnContext</code> 现算,所以同一会话不同轮的工具面可以不同。对上下文而言要记住两件事:工具面每轮重算;打开 code mode 后,纳入嵌套面的工具描述会被 <code>augment_tool_spec_for_code_mode</code> 改写成带 TypeScript 签名的调用样例,这是一笔按工具数放大的固定开销。工具怎么选、怎么分发、怎么鉴权,见<a href="tool-surface.html">工具面</a>。</p>
+    <div class="refs">spec_plan.rs:152 spec_plan.rs:228 spec_plan.rs:241</div>
+  </section>
+
+  <section id="s-inject" aria-labelledby="h-inject">
+    <h2 id="h-inject">注入:全量一次,之后只追差异</h2>
+    <p>注入层的节奏是一次全量加后续增量,不是每轮重放。稳态轮只在配置真的变了时追加说明,没变就一个字都不说。每轮无条件重复既费窗口,也会让模型以为发生了变化。基线就是上一次注入时的 <code>reference_context_item</code>,压缩和回滚会清掉它,于是下一轮自动走回全量分支。</p>
+    <figure data-graph="inject"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>稳态差异项</th><th>什么时候追加</th><th>落在哪条消息</th></tr></thead>
+        <tbody>
+          <tr><td>模型切换说明</td><td>本轮模型与上轮不同,且新模型的 model instructions 非空。永远排第一</td><td>developer</td></tr>
+          <tr><td>权限说明</td><td>权限档、审批策略、exec policy 或 cwd 变了</td><td>developer</td></tr>
+          <tr><td>协作模式说明</td><td>协作模式变了</td><td>developer</td></tr>
+          <tr><td>personality</td><td>personality 变了且 feature 开着</td><td>developer</td></tr>
+          <tr><td>环境</td><td>cwd、shell 等环境信息变了</td><td>contextual user</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">updates.rs:169 session/mod.rs:2952</div>
+
+    <h3>全量注入的五条消息</h3>
+    <p>全量注入时,各来源先按槽位分流,再按固定次序出参:聚合的 developer 消息、各条独立 developer 消息、multi-agent 用法提示、contextual user 消息,最后是 guardian 策略。聚合还是独立不是风格选择:guardian 审查子智能体的策略提示刻意单独成条,让它拿到一段边界清晰、可单独审计的指令。</p>
+    <figure data-graph="slots"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>#</th><th>聚合 developer 消息里的段落</th><th>触发条件</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>模型切换说明</td><td>与上轮模型不同,且新模型的 model instructions 非空</td></tr>
+          <tr><td class="num">2</td><td>权限说明</td><td><code>include_permissions_instructions</code>;内容含权限档、审批策略、exec policy、cwd 和两个 feature 位</td></tr>
+          <tr><td class="num">3</td><td>developer_instructions</td><td>非 guardian 来源且非空</td></tr>
+          <tr><td class="num">4</td><td>协作模式说明</td><td><code>include_collaboration_mode_instructions</code></td></tr>
+          <tr><td class="num">5</td><td>personality 规格</td><td>feature 开着,且模型没把这个 personality 烘焙进基底</td></tr>
+          <tr><td class="num">6</td><td>apps 与连接器</td><td><code>include_apps_instructions</code>,且有可用连接器</td></tr>
+          <tr><td class="num">7</td><td>可用技能清单</td><td><code>include_skill_instructions</code>;元数据预算按上下文窗缩放</td></tr>
+          <tr><td class="num">8</td><td>扩展贡献片段</td><td>槽位为 DeveloperPolicy 或 DeveloperCapabilities 的片段</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>contextual user 消息依次是扩展贡献片段、<code>UserInstructions</code>(AGENTS.md 加目录)、<code>EnvironmentContext</code>(cwd、shell、子智能体)。技能清单是唯一随上下文窗缩放的段,其余段不随模型变化,所以小窗模型上这一层的占比明显更高。</p>
+    <div class="refs">session/mod.rs:2650 session/mod.rs:2776 session/mod.rs:2825</div>
+
+    <h3>只在本轮出现的注入</h3>
+    <p>上面这些会进基线;下面三类只在本轮出现,不构成基线,下一轮不会因为它们追加差异。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>注入</th><th>触发</th></tr></thead>
+        <tbody>
+          <tr><td>技能全文</td><td>用户输入或技能之间互相 mention 命中</td></tr>
+          <tr><td>扩展 turn input</td><td>各扩展的 turn input contributor,按环境分发</td></tr>
+          <tr><td>hook 追加上下文</td><td>pre-tool-use、session-start 等钩子回吐的 additional context</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-skills" aria-labelledby="h-skills">
+    <h2 id="h-skills">技能的渐进披露</h2>
+    <p>技能只有名字和描述常驻,全文在命中时才注入,否则几十个技能的正文会吃光窗口。元数据预算是上下文窗的 2%(按 token 计);拿不到窗口大小时退回 8,000 字符。归因是确定性的:注入过全文或被 shell 命令隐式调用的技能 slug 逐条落盘,不靠模型自述用了哪个。</p>
+    <figure data-graph="skills"></figure>
+  </section>
+
+  <section id="s-history" aria-labelledby="h-history">
+    <h2 id="h-history">历史</h2>
+    <p>历史只收 API 消息,只截工具输出,出参前再归一一遍。截断保头保尾砍中段,因为工具输出的关键信息在两端:命令回显在头,错误在尾。</p>
+    <figure data-graph="history"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>机制</th><th>语义</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>只截工具输出</td><td>只有 <code>FunctionCallOutput</code> 与 <code>CustomToolCallOutput</code> 走截断,预算乘 1.2 给序列化留余量;其余条目原样入历史</td><td class="num">context_manager/history.rs:367</td></tr>
+          <tr><td>调用与输出配对</td><td>出参前自愈:补齐缺输出的调用,删掉孤儿输出。不配对会让 API 拒绝整个请求</td><td class="num">context_manager/history.rs:356</td></tr>
+          <tr><td>按模态剥图</td><td>模型输入模态不含图片时,消息和工具输出里的图都剥掉</td><td class="num">context_manager/normalize.rs:293</td></tr>
+          <tr><td>图片按 patch 估算</td><td>原图按 32 像素的 patch 估,上限 10,000 个;缩放过的图一律按 7,373 字节估</td><td class="num">context_manager/history.rs:517</td></tr>
+          <tr><td>图片可置换</td><td><code>replace_last_turn_images</code> 把上一轮的图换成占位符,是压缩之前的廉价腾挪</td><td class="num">context_manager/history.rs:184</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-input" aria-labelledby="h-input">
+    <h2 id="h-input">本轮输入</h2>
+    <p>本轮用户输入不只是一段文本,它还是驱动注入层的信号源。文本经 mention 解析命中技能和连接器,触发上一节的本轮注入;图片在序列化时转成 data URL。<code>text_elements</code> 是界面定义的字节区间(比如图片占位符),跨历史与恢复都不改写字面文本,渲染层和模型看到的文本因此不会分叉。真实用户消息还是用户轮的边界锚:<code>is_user_turn_boundary</code> 把它和子智能体之间的指令消息认作轮边界,截断和回滚都按它切,保证剩下的仍是完整的对话轮。</p>
+    <div class="refs">user_input.rs:23 context_manager/history.rs:730 session/turn.rs:495</div>
+  </section>
+
+  <section id="s-budget" aria-labelledby="h-budget">
+    <h2 id="h-budget">预算与压缩</h2>
+    <p>压缩有两个入口:采样之前和采样之后。采样之后到预算而且还要继续请求,就在轮内压缩;下一轮开始前到预算,或者换到上下文窗更小的模型,就在轮前压缩。网关回上下文超限不是压缩的入口:内核把用量记成满、让本轮失败,压缩发生在下一轮的轮前核对里。</p>
+    <figure data-graph="compact"></figure>
+    <h3>两种预算口径</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>口径</th><th>计什么</th><th>阈值</th></tr></thead>
+        <tbody>
+          <tr><td><code>Total</code>(默认)</td><td>整个活动上下文的 token</td><td>模型的 auto compact 上限</td></tr>
+          <tr><td><code>BodyAfterPrefix</code></td><td>减去携带前缀(<code>prefill_input_tokens</code>)之后的增长部分;同时整窗用满也算到</td><td>配置的 <code>model_auto_compact_token_limit</code>,没有就用模型的</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>token 账由三部分组成。最后一项只能估算,工具调用越多误差越大;窗口上限以实测为准回填 models.json,网关的真实上限可能远低于模型标称值,填错的表现是断流而不是报错。</p>
+<pre>上一次 API 响应的 total_tokens
++ 非末尾的 reasoning 条目(服务端不计 reasoning 时)
++ 上一次成功响应之后新增条目的估算值</pre>
+    <h3>压缩后初始上下文注不注入</h3>
+    <p>两个取值的正确行为相反,选错不报错,只表现为模型行为劣化。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>场景</th><th>取值</th><th>为什么</th></tr></thead>
+        <tbody>
+          <tr><td>轮内压缩</td><td><code>BeforeLastUserMessage</code></td><td>模型被训练成「摘要是历史的最后一项」。初始上下文插到最后一条真实用户消息之上,基线保留为本轮设置,下一轮继续走差异</td></tr>
+          <tr><td>轮前压缩与手动压缩</td><td><code>DoNotInject</code></td><td>历史直接换成摘要,基线清空;下一轮走全量分支重注</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>摘要以 <code>SUMMARY_PREFIX</code> 开头,其中用户消息部分限 20,000 token。本地压缩过程自己再超窗时,从头部丢掉最老的一条再试,从头裁是为了保住前缀缓存。</p>
+    <div class="refs">core/src/compact.rs:49 core/src/compact.rs:53 core/src/compact.rs:251 core/src/compact.rs:292 core/src/compact.rs:305</div>
+  </section>
+
+  <section id="s-rebuild" aria-labelledby="h-rebuild">
+    <h2 id="h-rebuild">持久化与重建</h2>
+    <p>rollout 是唯一真源,内存里的历史不落盘就没了。恢复一个未加载的线程时,从 rollout 重建出历史、上轮设置和基线三样;基线一并恢复,下一轮才能接回差异注入,否则整段重注一遍。</p>
+    <figure data-graph="rebuild"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>恢复比冷启便宜</h3><p>恢复复用已经在跑的内核进程;冷启一个内核子进程加握手实测 0.5 到 2 秒。</p></div>
+      <div class="bound"><h3>已加载的线程不吃覆盖</h3><p>线程仍在内存里时,<code>thread/resume</code> 带的配置覆盖会被忽略。所以岛切权限档不重置线程,新姿态由下一轮 <code>turn/start</code> 的审批策略和权限带进去。</p><div class="refs">thread_processor.rs:2779 AppServerBridge.swift:527</div></div>
+      <div class="bound"><h3>按用户轮切</h3><p>截断和回滚的锚点是用户轮边界,剩下的仍是完整对话轮,不留半截工具调用。切掉的若是混合的全量注入包,基线跟着作废,下一轮全量重注。</p><div class="refs">context_manager/history.rs:420</div></div>
+    </div>
+  </section>
+
+  <footer>本页由 Markdown 版改写为 HTML,事实按代码重新核对。图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  request: {
+    title: "一次采样请求的装配与回路",
+    start: "inj",
+    nodes: [
+      { id: "input", c: 0, r: 0, kind: "user", label: "本轮输入", sub: "UserInput",
+        what: ["文本、图片与本地图片。文本带 `text_elements` 富文本锚。", "真实用户消息是用户轮的边界锚。"], refs: ["user_input.rs:23", "context_manager/history.rs:730"] },
+      { id: "mention", c: 1, r: 0, kind: "det", label: "mention 解析", sub: "build_skill_injections",
+        what: ["从输入里解析出点名的技能与连接器。", "命中的技能全文作为本轮注入,不进基线。"], refs: ["injection.rs:50", "session/turn.rs:495"] },
+      { id: "skill", c: 2, r: 0, kind: "det", label: "技能全文", sub: "本轮注入",
+        what: ["命中技能的 SKILL.md 全文,与用户消息一起记进历史。", "注入的 slug 同时写进 runs.jsonl 做归因。"], refs: ["session/turn.rs:503"] },
+      { id: "base", c: 0, r: 1, kind: "kernel", label: "系统提示", sub: "base_instructions",
+        what: ["请求的独立字段,每次重发同一份。", "来源与拼接见下一节。"], refs: ["model_info.rs:19"] },
+      { id: "spec", c: 1, r: 1, kind: "kernel", label: "工具规格", sub: "spec_plan 每轮现算",
+        what: ["依 `TurnContext` 现算出模型可见规格与执行器表。", "请求的独立字段,不进历史,但占窗口。"], refs: ["spec_plan.rs:152"] },
+      { id: "inj", c: 2, r: 1, kind: "kernel", label: "注入层", sub: "全量或差异",
+        what: ["没有基线时全量注入,有基线时只追差异。", "产出 developer 与 contextual user 消息,写进历史后更新基线。"], refs: ["session/mod.rs:2952"] },
+      { id: "hist", c: 3, r: 1, kind: "store", label: "历史", sub: "ContextManager",
+        what: ["只收 API 消息,只截工具输出。", "出参前 `for_prompt` 归一:补齐调用输出、删孤儿输出、按模态剥图。"], refs: ["context_manager/history.rs:99", "context_manager/history.rs:119"] },
+      { id: "req", c: 1.5, r: 2, kind: "model", label: "采样请求", sub: "Prompt",
+        what: ["系统提示、工具规格与归一后的历史装成一次请求发给模型。"], refs: ["session/turn.rs:993"] },
+      { id: "tok", c: 1.5, r: 3, kind: "decide", label: "到预算了?", sub: "token 核对",
+        what: ["按预算口径算当前用量,与阈值比。", "到预算而且模型还要继续或有待处理输入时才压缩。"], refs: ["session/turn.rs:242", "session/turn.rs:682"] },
+      { id: "compact", c: 3, r: 3, kind: "kernel", label: "轮内压缩", sub: "run_auto_compact",
+        what: ["用 `BeforeLastUserMessage` 压缩,摘要替换历史,然后接着采样。"], refs: ["session/turn.rs:268", "session/turn.rs:812"] },
+      { id: "next", c: 0, r: 3, kind: "det", label: "继续或收尾", sub: "下一次采样或结束",
+        what: ["模型还要继续就再发一次请求,否则跑 stop hook 后收尾。"], refs: ["session/turn.rs:287"] }
+    ],
+    edges: [
+      { from: "input", to: "mention" },
+      { from: "mention", to: "skill", label: "命中" },
+      { from: "skill", to: "hist", route: "h", label: "与用户消息一起记入" },
+      { from: "inj", to: "hist", label: "写入" },
+      { from: "base", to: "req", out: "b", in: "l" },
+      { from: "spec", to: "req", ix: -30 },
+      { from: "hist", to: "req", out: "b", in: "r", label: "for_prompt" },
+      { from: "req", to: "tok", label: "采样返回" },
+      { from: "tok", to: "compact", label: "是,且还要继续" },
+      { from: "tok", to: "next", label: "否" },
+      { from: "compact", to: "hist", ox: 40, ix: 40, style: "dashed", label: "摘要替换历史" }
+    ],
+    steps: [
+      { text: "本轮输入进来,mention 解析命中技能。", nodes: ["input", "mention", "skill"] },
+      { text: "系统提示每次重发同一份,作为请求的独立字段。", nodes: ["base", "req"], key: "base" },
+      { text: "工具规格按本轮的 `TurnContext` 现算。", nodes: ["spec", "req"], key: "spec" },
+      { text: "注入层:首轮全量,稳态只追差异,写进历史。", nodes: ["inj", "hist"], key: "inj" },
+      { text: "用户消息与技能全文记进历史;`for_prompt` 归一后出参。", nodes: ["skill", "hist", "req"], key: "hist" },
+      { text: "采样返回后核对 token 账。", nodes: ["req", "tok"], key: "tok" },
+      { text: "到预算且还要继续:轮内压缩,摘要替换历史,再接着采样。", nodes: ["tok", "compact", "hist"], key: "compact" },
+      { text: "没到预算:继续下一次采样或收尾。", nodes: ["tok", "next"], key: "next" }
+    ]
+  },
+
+  system: {
+    title: "系统提示的来源与回退",
+    start: "isl",
+    nodes: [
+      { id: "isl", c: 0, r: 0, kind: "island", label: "岛起内核", sub: "AppServerBridge",
+        what: ["每次拉起 wai-app-server 都带上基础指令文件的路径。"], refs: ["AppServerBridge.swift:921"] },
+      { id: "base", c: 1, r: 0, kind: "store", label: "基底 prompt.md", sub: "bundle 优先",
+        what: ["先找 app bundle 的 Resources/prompt.md,开发时回退 wai/models-manager/prompt.md。", "两处都找不到就不传覆盖。"], refs: ["AppPaths.swift:152"] },
+      { id: "flag", c: 2, r: 0, kind: "island", label: "启动参数", sub: "-c 指令文件路径",
+        what: ["以 `-c model_instructions_file=…` 传给内核。"], refs: ["AppServerBridge.swift:921"] },
+      { id: "kern", c: 2, r: 1, kind: "kernel", label: "base_instructions", sub: "全模型同一份",
+        what: ["内核默认值是 `include_str!` 编进去的 prompt.md。", "`with_config_overrides` 让所有模型都指向同一份,不按模型分身份。"], refs: ["model_info.rs:19", "model_info.rs:21"] }
+    ],
+    edges: [
+      { from: "isl", to: "base" },
+      { from: "base", to: "flag", label: "找到" },
+      { from: "flag", to: "kern" },
+      { from: "base", to: "kern", out: "b", in: "l", style: "dashed", label: "找不到:用编进去的同一份" }
+    ],
+    steps: [
+      { text: "岛每次起内核,先找基底 prompt.md。", nodes: ["isl", "base"], key: "base" },
+      { text: "作为启动参数传给内核,成为全模型共用的 base_instructions。", nodes: ["base", "flag", "kern"], key: "kern" },
+      { text: "岛找不到基底就不传覆盖,内核用编进二进制的同一份。", nodes: ["base", "kern"], key: "kern" }
+    ]
+  },
+
+  inject: {
+    title: "每轮开始时的注入分支",
+    start: "dec",
+    nodes: [
+      { id: "start", c: 0, r: 0, kind: "det", label: "一轮开始", sub: "每轮采样前",
+        what: ["`record_context_updates_and_set_reference_context_item` 在每轮采样前调用。"], refs: ["session/mod.rs:2952"] },
+      { id: "dec", c: 1, r: 0, kind: "decide", label: "有基线?", sub: "reference_context_item",
+        what: ["基线是上一次注入时的 `TurnContextItem`。", "首轮、压缩后、回滚切掉混合注入包后都为空。"], refs: ["session/mod.rs:2956"] },
+      { id: "full", c: 0, r: 1, kind: "kernel", label: "全量注入", sub: "build_initial_context",
+        what: ["聚合 developer、独立 developer、multi-agent 提示、contextual user、guardian 策略五类消息。"], refs: ["session/mod.rs:2650"] },
+      { id: "diff", c: 2, r: 1, kind: "kernel", label: "只追差异", sub: "build_settings_update…",
+        what: ["只比对模型切换、权限、协作模式、personality、环境五项。", "没变化就什么都不追加。"], refs: ["updates.rs:169"] },
+      { id: "hist", c: 1, r: 2, kind: "store", label: "写进历史", sub: "ContextManager",
+        what: ["注入条目与普通条目一样进历史,参与预算与压缩。"], refs: ["context_manager/history.rs:99"] },
+      { id: "set", c: 1, r: 3, kind: "det", label: "更新基线", sub: "本轮 TurnContextItem",
+        what: ["把本轮设置存为新基线,下一轮拿它比差异。"], refs: ["context_manager/history.rs:81"] },
+      { id: "clear", c: 3, r: 1, kind: "ext", label: "压缩或回滚", sub: "清空基线",
+        what: ["轮前压缩与手动压缩清空基线。", "回滚切掉混合的全量注入包时也清空。"], refs: ["core/src/compact.rs:305", "context_manager/history.rs:437"] }
+    ],
+    edges: [
+      { from: "start", to: "dec" },
+      { from: "dec", to: "full", label: "没有" },
+      { from: "dec", to: "diff", label: "有:稳态" },
+      { from: "full", to: "hist" },
+      { from: "diff", to: "hist" },
+      { from: "hist", to: "set" },
+      { from: "clear", to: "dec", out: "t", in: "r", style: "dashed", label: "下一轮回到全量" }
+    ],
+    steps: [
+      { text: "每轮采样前先看有没有基线。", nodes: ["start", "dec"], key: "dec" },
+      { text: "没有基线(首轮或压缩后):全量注入。", nodes: ["dec", "full", "hist"], key: "full" },
+      { text: "有基线:只追加真正变了的设置,没变就不说话。", nodes: ["dec", "diff", "hist"], key: "diff" },
+      { text: "写进历史后,本轮设置成为新基线。", nodes: ["hist", "set"], key: "set" },
+      { text: "压缩或回滚清掉基线,下一轮自动回到全量分支。", nodes: ["clear", "dec"], key: "clear" }
+    ]
+  },
+
+  slots: {
+    title: "全量注入:来源、槽位与出参次序",
+    start: "devsrc",
+    nodes: [
+      { id: "devsrc", c: 0, r: 0, kind: "det", label: "developer 段落", sub: "七类说明按序", what: ["模型切换、权限、developer_instructions、协作模式、personality、apps、技能清单,按表中次序 push。"], refs: ["session/mod.rs:2673", "session/mod.rs:2681"] },
+      { id: "ext", c: 0, r: 1, kind: "ext", label: "扩展贡献片段", sub: "context_contributors", what: ["每个片段自带槽位,按槽位分流到三处之一。"], refs: ["session/mod.rs:2776"] },
+      { id: "ctxsrc", c: 0, r: 3, kind: "det", label: "AGENTS.md 与环境", sub: "UserInstructions…", what: ["`UserInstructions`(AGENTS.md 加目录)与 `EnvironmentContext`(cwd、shell、子智能体)。"], refs: ["session/mod.rs:2798", "session/mod.rs:2808"] },
+      { id: "guard", c: 0, r: 4, kind: "det", label: "guardian 策略", sub: "审查子智能体来源", what: ["会话来源是 guardian 审查者时,developer_instructions 不进聚合包,单独成最后一条。"], refs: ["session/mod.rs:2700", "session/mod.rs:2851"] },
+      { id: "sDev", c: 1, r: 0, kind: "kernel", label: "聚合槽", sub: "DeveloperPolicy…", what: ["DeveloperPolicy 与 DeveloperCapabilities 两个槽位合进同一组段落。"], refs: ["session/mod.rs:2786"] },
+      { id: "sSep", c: 1, r: 1, kind: "kernel", label: "独立槽", sub: "SeparateDeveloper", what: ["每个片段各自成一条 developer 消息。"], refs: ["session/mod.rs:2792"] },
+      { id: "sCtx", c: 1, r: 3, kind: "kernel", label: "用户上下文槽", sub: "ContextualUser", what: ["扩展片段排在 AGENTS.md 与环境之前。"], refs: ["session/mod.rs:2789"] },
+      { id: "o1", c: 2, r: 0, kind: "store", label: "① 聚合 developer", sub: "一条消息", what: ["所有聚合段落合成一条 developer 消息,排在最前。"], refs: ["session/mod.rs:2826"] },
+      { id: "o2", c: 2, r: 1, kind: "store", label: "② 独立 developer", sub: "每段一条", what: ["SeparateDeveloper 片段各一条。"], refs: ["session/mod.rs:2831"] },
+      { id: "o3", c: 2, r: 2, kind: "store", label: "③ multi-agent 提示", sub: "usage_hint_text", what: ["multi-agent v2 的用法提示,按会话来源决定有没有。"], refs: ["session/mod.rs:2823", "session/mod.rs:2838"] },
+      { id: "o4", c: 2, r: 3, kind: "store", label: "④ contextual user", sub: "一条消息", what: ["用户上下文槽的段落合成一条 user 角色的上下文消息。"], refs: ["session/mod.rs:2846"] },
+      { id: "o5", c: 2, r: 4, kind: "store", label: "⑤ guardian 策略", sub: "单独一条", what: ["只在 guardian 审查子智能体里出现,便于单独审计。"], refs: ["session/mod.rs:2851"] }
+    ],
+    edges: [
+      { from: "devsrc", to: "sDev" },
+      { from: "ext", to: "sDev", ix: 30 },
+      { from: "ext", to: "sSep" },
+      { from: "ext", to: "sCtx", ix: -30 },
+      { from: "ctxsrc", to: "sCtx" },
+      { from: "guard", to: "o5" },
+      { from: "sDev", to: "o1" },
+      { from: "sSep", to: "o2" },
+      { from: "sCtx", to: "o4" }
+    ]
+  },
+
+  skills: {
+    title: "技能从常驻元数据到全文注入与归因",
+    start: "dec",
+    nodes: [
+      { id: "dir", c: 0, r: 0, kind: "store", label: "技能目录", sub: "~/.wai/evolve/skills", what: ["每个技能一个目录,内含 SKILL.md。草稿与已采纳都在根目录,停用区 .drafts 不扫。"], refs: ["AppServerBridge.swift:980", "SkillStore.swift:13"] },
+      { id: "meta", c: 1, r: 0, kind: "det", label: "元数据清单", sub: "名字与 description", what: ["`build_available_skills` 渲染成可用技能清单。"], refs: ["session/mod.rs:2749"] },
+      { id: "res", c: 2, r: 0, kind: "kernel", label: "常驻 developer 段", sub: "预算 2% 窗口", what: ["预算是上下文窗的 2%(token);拿不到窗口时 8,000 字符。", "超预算时发一条警告事件。"], refs: ["render.rs:13", "render.rs:140"] },
+      { id: "dec", c: 1, r: 1, kind: "decide", label: "本轮命中?", sub: "mention 解析", what: ["用户输入或技能之间的 mention 点名了这个技能。"], refs: ["injection.rs:50"] },
+      { id: "full", c: 2, r: 1, kind: "kernel", label: "注入全文", sub: "只在本轮", what: ["SKILL.md 全文作为本轮注入记进历史,不进基线。"], refs: ["session/turn.rs:495"] },
+      { id: "imp", c: 2, r: 2, kind: "det", label: "隐式调用", sub: "shell 命令命中脚本", what: ["shell 命令跑到某个技能的脚本,也算用了这个技能。"], refs: ["core/src/skills.rs:82"] },
+      { id: "runs", c: 3, r: 1, kind: "store", label: "runs.jsonl", sub: "thread、turn、slug", what: ["每条记一次注入(injected)或隐式调用(implicit)。确定性落盘,不靠模型自述。"], refs: ["core/src/skills.rs:108", "session/turn.rs:503"] },
+      { id: "score", c: 3, r: 2, kind: "det", label: "skill_score.py", sub: "按时间窗归因", what: ["读 runs.jsonl,把之后的动作按时间窗对到技能上。"], refs: ["skill_score.py"] }
+    ],
+    edges: [
+      { from: "dir", to: "meta" },
+      { from: "meta", to: "res", label: "常驻" },
+      { from: "dir", to: "dec", out: "b", in: "l" },
+      { from: "dec", to: "full", label: "命中" },
+      { from: "full", to: "runs", label: "injected" },
+      { from: "imp", to: "runs", out: "r", in: "l", label: "implicit", lx: 642, ly: 210, anchor: "end" },
+      { from: "runs", to: "score" }
+    ],
+    steps: [
+      { text: "所有技能的名字与描述随可用技能清单常驻。", nodes: ["dir", "meta", "res"], key: "res" },
+      { text: "本轮 mention 命中某个技能,才注入它的全文。", nodes: ["dir", "dec", "full"], key: "full" },
+      { text: "注入和隐式调用都逐条写进 runs.jsonl。", nodes: ["full", "imp", "runs"], key: "runs" },
+      { text: "skill_score 按时间窗把后续动作归因到技能。", nodes: ["runs", "score"], key: "score" }
+    ]
+  },
+
+  history: {
+    title: "一个条目进历史到出参",
+    start: "dec2",
+    nodes: [
+      { id: "item", c: 0, r: 0, kind: "det", label: "新条目", sub: "record_items", what: ["条目从旧到新逐条处理。"], refs: ["context_manager/history.rs:99"] },
+      { id: "dec1", c: 1, r: 0, kind: "decide", label: "API 消息?", sub: "is_api_message", what: ["不是发给模型的消息类型就跳过。"], refs: ["context_manager/history.rs:105"] },
+      { id: "skip", c: 1, r: 1, kind: "det", label: "跳过", sub: "不进历史", what: ["比如界面专用的条目。"], refs: ["context_manager/history.rs:106"] },
+      { id: "dec2", c: 2, r: 0, kind: "decide", label: "工具输出?", sub: "两种 Output", what: ["只有 `FunctionCallOutput` 与 `CustomToolCallOutput` 会截断。"], refs: ["context_manager/history.rs:369"] },
+      { id: "trunc", c: 3, r: 0, kind: "det", label: "中间截断", sub: "预算 × 1.2", what: ["按字节或 token 的 TruncationPolicy,保头保尾砍中段。", "乘 1.2 给序列化留余量。"], refs: ["context_manager/history.rs:368", "context_manager/history.rs:453"] },
+      { id: "items", c: 2, r: 1, kind: "store", label: "历史条目", sub: "items", what: ["从旧到新排列。图片按 patch 估 token。"], refs: ["context_manager/history.rs:517"] },
+      { id: "norm", c: 2, r: 2, kind: "det", label: "出参前归一", sub: "normalize_history", what: ["补齐缺输出的调用。", "删掉孤儿输出。", "模型不收图就剥图。"], refs: ["context_manager/history.rs:356", "context_manager/normalize.rs:15", "context_manager/normalize.rs:120"] },
+      { id: "out", c: 1, r: 2, kind: "model", label: "出参", sub: "Prompt.input", what: ["`for_prompt` 消费快照,返回归一后的条目。"], refs: ["context_manager/history.rs:119"] }
+    ],
+    edges: [
+      { from: "item", to: "dec1" },
+      { from: "dec1", to: "skip", label: "否" },
+      { from: "dec1", to: "dec2", label: "是" },
+      { from: "dec2", to: "items", label: "否,原样" },
+      { from: "dec2", to: "trunc", label: "是" },
+      { from: "trunc", to: "items", out: "b", in: "r" },
+      { from: "items", to: "norm", label: "for_prompt" },
+      { from: "norm", to: "out" }
+    ],
+    steps: [
+      { text: "新条目先过类型闸,不是 API 消息就跳过。", nodes: ["item", "dec1", "skip"], key: "dec1" },
+      { text: "工具输出走中间截断,其余原样入历史。", nodes: ["dec1", "dec2", "trunc", "items"], key: "trunc" },
+      { text: "出参前归一:配对调用与输出,按模态剥图。", nodes: ["items", "norm", "out"], key: "norm" }
+    ]
+  },
+
+  compact: {
+    title: "压缩的触发与选路",
+    start: "rem",
+    nodes: [
+      { id: "samp", c: 0, r: 0, kind: "model", label: "采样返回", sub: "一次请求结束", what: ["每次采样返回都核对一次 token 账。"], refs: ["session/turn.rs:240"] },
+      { id: "chk", c: 1, r: 0, kind: "det", label: "核对 token 账", sub: "auto_compact_token…", what: ["按 Total 或 BodyAfterPrefix 口径算用量与阈值。"], refs: ["session/turn.rs:682"] },
+      { id: "lim", c: 2, r: 0, kind: "decide", label: "到预算?", sub: "token_limit_reached", what: ["用量到阈值,或整窗已满。"], refs: ["session/turn.rs:719"] },
+      { id: "cont", c: 3, r: 0, kind: "det", label: "继续或收尾", sub: "不压缩", what: ["没到预算,或到了但不用再发请求。"], refs: ["session/turn.rs:287"] },
+      { id: "fu", c: 2, r: 1, kind: "decide", label: "还要继续?", sub: "needs_follow_up", what: ["模型要继续,或有待处理的输入。"], refs: ["session/turn.rs:240", "session/turn.rs:267"] },
+      { id: "pre", c: 1, r: 1, kind: "det", label: "轮前核对", sub: "run_pre_sampling…", what: ["每轮第一次采样前也核对一次,到预算就用 `DoNotInject` 压缩。", "换到上下文窗更小的模型时,先用上一个模型压缩(ModelDownshift)。"], refs: ["session/turn.rs:734", "session/turn.rs:760"] },
+      { id: "ovf", c: 1, r: 2, kind: "ext", label: "网关回超限", sub: "ContextWindowExceeded", what: ["内核把用量标记为满,本轮以失败告终。", "不在这里压缩;下一轮的轮前核对必然触发。"], refs: ["session/turn.rs:993"] },
+      { id: "rem", c: 2, r: 2, kind: "decide", label: "支持远端压缩?", sub: "provider 能力位", what: ["`supports_remote_compaction` 决定走远端还是本地。"], refs: ["core/src/compact.rs:66"] },
+      { id: "inline", c: 1, r: 3, kind: "kernel", label: "本地压缩", sub: "SUMMARIZATION_PROMPT", what: ["本地发一轮摘要请求。", "压缩自己超窗时从头部丢最老一条再试,保住前缀缓存。"], refs: ["core/src/compact.rs:70", "core/src/compact.rs:251"] },
+      { id: "remote", c: 3, r: 3, kind: "kernel", label: "远端压缩", sub: "v1 或 v2", what: ["RemoteCompactionV2 feature 开着走 v2,否则 v1。"], refs: ["session/turn.rs:820"] },
+      { id: "repl", c: 2, r: 4, kind: "store", label: "摘要替换历史", sub: "SUMMARY_PREFIX", what: ["轮内用 `BeforeLastUserMessage`,轮前与手动用 `DoNotInject`。", "用户消息部分限 20,000 token。"], refs: ["core/src/compact.rs:292", "core/src/compact.rs:49"] }
+    ],
+    edges: [
+      { from: "samp", to: "chk" },
+      { from: "chk", to: "lim" },
+      { from: "lim", to: "cont", label: "否" },
+      { from: "lim", to: "fu", label: "是" },
+      { from: "fu", to: "cont", route: "h", label: "否" },
+      { from: "fu", to: "rem", label: "是:轮内" },
+      { from: "pre", to: "rem", ix: -30, label: "到预算:轮前" },
+      { from: "ovf", to: "pre", ox: -44, ix: -44, style: "dotted", label: "下一轮必触发", lx: 268, ly: 210, anchor: "end" },
+      { from: "rem", to: "inline", label: "否" },
+      { from: "rem", to: "remote", label: "是" },
+      { from: "inline", to: "repl" },
+      { from: "remote", to: "repl" },
+      { from: "repl", to: "samp", out: "l", in: "b", style: "dashed", label: "接着采样" }
+    ],
+    steps: [
+      { text: "每次采样返回都核对 token 账。", nodes: ["samp", "chk", "lim"], key: "chk" },
+      { text: "没到预算,或到了但不用再请求:不压缩。", nodes: ["lim", "fu", "cont"], key: "cont" },
+      { text: "到预算且还要继续:轮内压缩。", nodes: ["lim", "fu", "rem"], key: "fu" },
+      { text: "下一轮开始前也会核对;网关超限的那轮失败后,这里必然触发。", nodes: ["ovf", "pre", "rem"], key: "pre" },
+      { text: "按 provider 能力选本地或远端压缩。", nodes: ["rem", "inline", "remote"], key: "rem" },
+      { text: "摘要替换历史,然后接着采样。", nodes: ["inline", "remote", "repl", "samp"], key: "repl" }
+    ]
+  },
+
+  rebuild: {
+    title: "从 rollout 重建与接回差异注入",
+    start: "re",
+    nodes: [
+      { id: "rollout", c: 0, r: 0, kind: "store", label: "rollout", sub: "唯一真源", what: ["每个条目与事件都落盘;内存历史不落盘就没了。"], refs: ["session/mod.rs:2866"] },
+      { id: "resume", c: 0, r: 1, kind: "island", label: "恢复会话", sub: "thread/resume", what: ["线程不在内存里时才重建。", "已加载线程忽略 resume 带的配置覆盖。"], refs: ["thread_processor.rs:2779"] },
+      { id: "re", c: 1, r: 0, kind: "kernel", label: "重建", sub: "reconstruct_history…", what: ["逐段重放 rollout,遇到压缩记录就从摘要处续上。"], refs: ["rollout_reconstruction.rs:87"] },
+      { id: "h", c: 2, r: 0, kind: "store", label: "历史", sub: "history", what: ["按用户轮完整的条目序列。"], refs: ["rollout_reconstruction.rs:207"] },
+      { id: "p", c: 2, r: 1, kind: "store", label: "上轮设置", sub: "previous_turn_settings", what: ["模型等上一轮的设置,用来判断要不要发模型切换说明。"], refs: ["rollout_reconstruction.rs:87"] },
+      { id: "b", c: 2, r: 2, kind: "store", label: "基线", sub: "reference_context_item", what: ["最后一段有效的注入基线。被压缩清掉的段恢复成空。"], refs: ["rollout_reconstruction.rs:121", "rollout_reconstruction.rs:282"] },
+      { id: "dec", c: 3, r: 1, kind: "decide", label: "基线恢复了?", sub: "下一轮开始时", what: ["与每轮开始时的注入分支同一个判断。"], refs: ["session/mod.rs:2952"] },
+      { id: "diff", c: 3, r: 0, kind: "kernel", label: "只追差异", sub: "接回稳态", what: ["和恢复前一样只说变了的设置。"], refs: ["updates.rs:169"] },
+      { id: "full", c: 3, r: 2, kind: "kernel", label: "整段重注", sub: "build_initial_context", what: ["没有基线,当作首轮全量注入。"], refs: ["session/mod.rs:2650"] }
+    ],
+    edges: [
+      { from: "resume", to: "re", route: "h", ix: -40, label: "未加载" },
+      { from: "rollout", to: "re" },
+      { from: "re", to: "h" },
+      { from: "re", to: "p", out: "b", in: "l", ox: 30 },
+      { from: "re", to: "b", out: "b", in: "l" },
+      { from: "p", to: "dec" },
+      { from: "b", to: "dec", out: "r", in: "l" },
+      { from: "dec", to: "diff", label: "有" },
+      { from: "dec", to: "full", out: "r", in: "r", label: "没有", lx: 852, ly: 220, anchor: "start" }
+    ],
+    steps: [
+      { text: "恢复一个不在内存里的线程,从 rollout 重放。", nodes: ["resume", "rollout", "re"], key: "re" },
+      { text: "重建出历史、上轮设置和基线三样。", nodes: ["re", "h", "p", "b"], key: "b" },
+      { text: "下一轮开始:有基线就只追差异。", nodes: ["p", "b", "dec", "diff"], key: "diff" },
+      { text: "没有基线就整段重注。", nodes: ["dec", "full"], key: "full" }
+    ]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>

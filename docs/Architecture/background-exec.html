@@ -1,0 +1,864 @@
+<title>后台执行</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 命令怎么在后台跑完再叫醒会话</div>
+    <h1>后台执行</h1>
+    <p>WAI 跑一条 shell 命令时,默认在前台等它结束,最多等 5 分钟。等不完、或模型主动选择放后台的命令,进程留在内核里继续跑,输出边收边写进日志文件。命令结束时,如果模型还不知道结果,内核把一条 <code>&lt;exec_report&gt;</code> 报告交给模型:会话空闲就由内核自己起一轮,会话正忙就注入正在跑的这一轮。岛负责把这些看不见的进程画出来,并接住内核自己起的那一轮。</p>
+    <div class="stamp">按代码核对,基准提交 <code>eb68a585</code>,2026 年 12 月 12 日更新岛一侧。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,回合与输入队列在<a href="kernel-session.html">内核会话</a>,<code>exec_command</code> 所在的工具装配在<a href="tool-surface.html">工具面</a>。子智能体与定时任务的会话本身不在本页,本页只讲后台命令这一条管线,以及它怎样影响会话的生命周期。</div>
+    <div class="facts">
+      <div class="fact"><b>5 分钟</b><span>前台等待的默认值与上限</span></div>
+      <div class="fact"><b>30 行</b><span>报告里附带的输出末尾</span></div>
+      <div class="fact"><b>7 天</b><span>后台日志保留时长</span></div>
+      <div class="fact"><b>64</b><span>一个会话同时登记的进程上限</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-life">一条后台命令的一生</a>
+      <a href="#s-foreground">前台等待与转后台</a>
+      <a href="#s-guard">拦下前台等待与 wait_for</a>
+      <a href="#s-log">日志与模型的知情</a>
+      <a href="#s-report">结束报告</a>
+      <a href="#s-island">岛这一侧</a>
+      <a href="#s-stop">停止与会话生命周期</a>
+    </nav>
+  </header>
+
+  <section id="s-life" aria-labelledby="h-life">
+    <h2 id="h-life">一条后台命令的一生</h2>
+    <p>整条管线分三段。第一段在工具调用里:先拦下纯等待的命令,再起进程、登记、在前台等。第二段在进程退出时:退出监视先判断这次结束该不该报告,该报告就生成 <code>&lt;exec_report&gt;</code>。第三段是交付:内核按会话当时的状态决定起一轮、注入当前轮,还是只记进历史,岛再把这一轮接住画出来。</p>
+    <figure data-graph="life"></figure>
+    <ol class="walk">
+      <li><b>发起。</b>模型调 <code>exec_command</code>,或调 <code>wait_for</code>(它被改写成一条后台命令再交给 <code>exec_command</code>)。</li>
+      <li><b>拦截。</b>没带 <code>background: true</code> 的命令先过 tree-sitter-bash 解析,纯等待的直接拒绝。</li>
+      <li><b>起进程并登记。</b>进程活着就放进 <code>ProcessStore</code>,登记项标成「有调用在等它」。</li>
+      <li><b>前台等待。</b>最多等到截止时间。期间进程结束,调用直接拿到退出码和输出;到点或用户插话还没结束,调用返回进程编号,进程转到后台,日志开始落盘。</li>
+      <li><b>退出监视。</b>进程退出且输出读完后,监视任务持锁查登记项,决定报不报告。</li>
+      <li><b>交付。</b>会话空闲时内核起一轮;起不了时注入正在跑的那一轮,或记进历史等下一轮。</li>
+    </ol>
+  </section>
+
+  <section id="s-foreground" aria-labelledby="h-foreground">
+    <h2 id="h-foreground">前台等待与转后台</h2>
+    <p><code>exec_command</code> 的 <code>yield_time_ms</code> 默认就是上限 300,000 毫秒,所以命令默认在前台跑完。模型给的值夹在 250 毫秒到 5 分钟之间。带 <code>background: true</code> 时只等 250 毫秒,用来接住起不来的错误,然后立刻返回。代码模式里 <code>exec</code> 与 <code>wait</code> 的默认让出时间同样是 5 分钟。</p>
+    <p>前台等待有三种结束方式:进程结束、到截止时间、用户插话。用户在这一轮里发了消息时,输入队列发出插话通知,<code>exec_command</code> 与 <code>write_stdin</code> 的等待都会立刻结束,模型在下一步就能看到这句话,命令继续在后台跑。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>参数或常量</th><th>值</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>yield_time_ms</code></td><td>默认 300,000,夹在 250 到 300,000</td><td>前台最多等多久<div class="refs">unified_exec/mod.rs:67 handlers/unified_exec.rs:69 unified_exec/mod.rs:190</div></td></tr>
+          <tr><td><code>background</code></td><td>true 时只等 250 毫秒</td><td>模型主动放后台,立刻拿到进程编号<div class="refs">process_manager.rs:368</div></td></tr>
+          <tr><td><code>description</code></td><td>一句人话,可省</td><td>进开始与结束事件、报告和岛上的显示;没有时显示命令原文</td></tr>
+          <tr><td>代码模式让出</td><td><code>exec</code> 与 <code>wait</code> 默认都是 300,000</td><td>脚本里调 <code>tools.exec_command</code> 不会每 10 秒就把控制权交回模型<div class="refs">runtime/mod.rs:27 runtime/mod.rs:28</div></td></tr>
+          <tr><td>插话通知</td><td><code>subscribe_steer</code></td><td>用户插话时结束前台等待<div class="refs">input_queue.rs:47 session/mod.rs:3297 process_manager.rs:396</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="bounds">
+      <div class="bound"><h3>先登记再等</h3><p>进程起来还活着,就在开始等待之前放进 <code>ProcessStore</code>。这样即使回合在等待中被中断,登记项仍握着进程,进程不会因为最后一个引用被丢掉而被杀。</p><div class="refs">process_manager.rs:346</div></div>
+      <div class="bound"><h3>转后台的那一刻落盘</h3><p>等待结束时进程还活着,就把已收到的输出写进日志,之后的输出边收边追加。前台跑完的命令不写日志。</p><div class="refs">process_manager.rs:458 process_log.rs:40</div></div>
+      <div class="bound"><h3>等待只靠登记项上的一个标记</h3><p>开始等待时标记「有调用在等它」,等待结束时清掉。之后的退出交给退出监视报告;等待期间的退出由这次调用自己拿走结果。</p><div class="refs">process_manager.rs:732 process_manager.rs:700</div></div>
+    </div>
+  </section>
+
+  <section id="s-guard" aria-labelledby="h-guard">
+    <h2 id="h-guard">拦下前台等待与 wait_for</h2>
+    <p>模型容易写 <code>sleep 60</code> 去等另一条命令。这类等待在工具层就被拒绝,不靠提示词约束。<code>exec_command</code> 执行前用 tree-sitter-bash 解析命令,遍历所有 <code>sleep</code>:单条 <code>sleep</code> 秒数不小于 5(认 <code>s</code>、<code>m</code>、<code>h</code>、<code>d</code> 单位),或 <code>sleep</code> 出现在循环里,且没带 <code>background: true</code>,就返回一段英文说明,指向 <code>wait_for</code>、<code>background: true</code> 或直接结束这一轮。解析失败时放行。</p>
+    <div class="refs">exec_command.rs:136 bash.rs:605 exec_command.rs:358</div>
+    <p><code>wait_for</code> 用来等一个条件成立。内核把它拼成一段带超时的 shell 循环,以 <code>background: true</code> 交给 <code>exec_command</code>,所以之后的显示、停止和报告与普通后台命令完全相同。退出监视认出这段脚本后,退出码 0 报 <code>matched</code>,124 报 <code>timeout</code>。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>check</code></td><td>必填</td><td>检查命令,退出码 0 算成立,例如 <code>test -f x</code><div class="refs">wait_for.rs:82</div></td></tr>
+          <tr><td><code>interval_seconds</code></td><td>5,最小 1</td><td>两次检查的间隔<div class="refs">wait_for.rs:24</div></td></tr>
+          <tr><td><code>timeout_seconds</code></td><td>600,最大 3600</td><td>超过就以 124 退出<div class="refs">wait_for.rs:25 wait_for.rs:26</div></td></tr>
+          <tr><td><code>description</code></td><td>「等待:」加检查命令</td><td>显示在岛上和报告里<div class="refs">wait_for.rs:92</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>拼出的脚本是 <code>end=$((SECONDS+超时)); until { 检查 } &gt;/dev/null 2&gt;&amp;1; do [ $SECONDS -ge $end ] &amp;&amp; exit 124; sleep 间隔; done; echo matched</code>。它带着 <code>background: true</code> 进来,所以不会被上面的拦截挡住。</p>
+    <div class="refs">wait_for.rs:56 async_watcher.rs:214</div>
+  </section>
+
+  <section id="s-log" aria-labelledby="h-log">
+    <h2 id="h-log">日志与模型的知情</h2>
+    <p>后台命令的完整输出在 <code>$TMPDIR/wai-exec/&lt;线程 id&gt;/&lt;进程编号&gt;.log</code>。模型想看进度时直接读这个文件,不必用 <code>write_stdin</code> 轮询。岛与内核继承同一个 <code>TMPDIR</code>,按同一规则算出路径。内核第一次建进程管理器时删掉 7 天没动过的线程目录。</p>
+    <div class="refs">process_log.rs:65 process_log.rs:14 unified_exec/mod.rs:145 BackgroundCommandDock.swift:118</div>
+    <p>模型通过三处知道后台还有什么:</p>
+    <ul class="plain">
+      <li><b>每轮开头的开发者消息。</b>还有后台命令在跑时,这一轮的输入里加一段 <code>&lt;background_commands&gt;</code>,逐条列出编号、说明或命令、已跑多久和日志路径,并提醒不要用 sleep 等、要停用 <code>exec_stop</code>。没有就不加。<div class="refs">session/handlers.rs:232 session/handlers.rs:849 process_manager.rs:1192</div></li>
+      <li><b>工具说明。</b><code>exec_command</code> 的说明写明默认等到结束、转后台后有日志、结束时会收到 <code>&lt;exec_report&gt;</code>、前台等待会被拒绝。<div class="refs">shell_spec.rs:96</div></li>
+      <li><b>内核进程没了的补充说明。</b>岛发现还挂着的后台命令等不到结束(重配置、休眠、内核退出),把它们记下,下一轮 <code>turn/start</code> 的 <code>additionalContext</code> 里以 <code>background_interrupted</code> 告诉模型一次,送到即清。<div class="refs">AppServerBridge.swift:1351 AppServerBridge.swift:2609</div></li>
+    </ul>
+  </section>
+
+  <section id="s-report" aria-labelledby="h-report">
+    <h2 id="h-report">结束报告</h2>
+    <p>每条存进 <code>ProcessStore</code> 的进程都有一个退出监视任务。进程退出、输出读完后,它先持 <code>process_store</code> 锁认领报告,再发结束事件,最后交付报告。认领的规则保证同一次结束只让模型知道一次。</p>
+    <figure data-graph="report"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>登记项的状态</th><th>结果</th><th>原因</th></tr></thead>
+        <tbody>
+          <tr><td>已被拿走</td><td>不报告</td><td>工具调用已经拿到退出码,或模型用 <code>exec_stop</code> 停掉了它</td></tr>
+          <tr><td>有调用正在等它</td><td>不报告</td><td>这次调用自己会返回结果</td></tr>
+          <tr><td>已经报告过</td><td>不报告</td><td>防止重复</td></tr>
+          <tr><td>以上都不是</td><td>报告,记下已报告</td><td>登记项留着,模型之后再 <code>write_stdin</code> 照样能拿到退出码</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">process_manager.rs:1140 async_watcher.rs:114</div>
+    <p>报告是一条以 <code>&lt;exec_report call=… status=… exit_code=… duration=…&gt;</code> 开头的用户消息。正文按状态写一句指引,再列说明、命令、目录、失败原因、日志路径和输出最后 30 行,每行最多 400 字符。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>status</th><th>什么时候</th></tr></thead>
+        <tbody>
+          <tr><td><code>completed</code></td><td>退出码 0</td></tr>
+          <tr><td><code>failed</code></td><td>退出码非 0,或进程没能正常跑起来</td></tr>
+          <tr><td><code>stopped</code></td><td>用户在界面上停了这条命令</td></tr>
+          <tr><td><code>matched</code></td><td><code>wait_for</code> 的条件成立</td></tr>
+          <tr><td><code>timeout</code></td><td><code>wait_for</code> 到时间仍未成立(退出码 124)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">async_watcher.rs:149 async_watcher.rs:223 async_watcher.rs:242</div>
+    <p>交付先试 <code>try_start_turn_if_idle</code>,让内核自己起一轮。下面任一情况会被拒绝:有触发回合的邮箱消息在排队、会话处于计划模式、已有回合在跑。被拒后走 <code>inject_no_new_turn</code>:有回合在跑就注入这一轮的待处理输入,模型在下一步看到;没有就只记进历史,等下一轮一起带上。命令所属的那一轮被用户按停止停下时,认领结果不允许起轮,直接走后一条路。</p>
+    <div class="refs">async_watcher.rs:292 inject.rs:45 inject.rs:143 inject.rs:19</div>
+  </section>
+
+  <section id="s-island" aria-labelledby="h-island">
+    <h2 id="h-island">岛这一侧</h2>
+    <p>内核起的回合、迟到的结束事件和报告都不是岛发起的,桥接层要在旧回合过滤之前把它们分出来。app-server 默认只把原始 item 发给开了原始事件的客户端,但对 <code>&lt;exec_report</code> 开头的用户消息单独转发,岛因此能知道报告交到了哪一轮。</p>
+    <div class="refs">bespoke_event_handling.rs:1289 request_processors/thread_lifecycle.rs:337</div>
+    <figure data-graph="island"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>收尾时留成后台运行中</h3><p>回合收尾时,还在跑、带进程编号的命令步骤不收成完成,而是收成后台运行中,id 记进会话的 <code>backgroundCommands</code>。结束事件到了再按 id 回填原来那一步。</p><div class="refs">AgentBridge.swift:235 SessionCenter+Turn.swift:648 SessionCenter+BackgroundExec.swift:54</div></div>
+      <div class="bound"><h3>内核轮照常上屏</h3><p>岛没有在起、也没有在跑的回合时收到 <code>turn/started</code>,就建一条回复流记成活动轮。会话以不出用户气泡的方式跑这一轮,正文、响铃、报错卡照常,停止按钮照常中断它。</p><div class="refs">AppServerBridge.swift:1386 SessionCenter+BackgroundExec.swift:11</div></div>
+      <div class="bound"><h3>起因行</h3><p>报告在岛看着的回合里到达,就在回复里交到的位置留一张回执,画成一行灰字;不在回合里到达的先存进 <code>pendingExecReports</code>,挂到下一条回复的开头。</p><div class="refs">SessionCenter+Turn.swift:284 SessionCenter+Background.swift:99 SessionCenter+Turn.swift:76 CardReceiptView.swift:387</div></div>
+      <div class="bound"><h3>后台命令卡</h3><p>输入框上方的折叠卡,每条后台命令一行:说明或命令、已跑时长、日志最后一行非空内容、停止按钮。日志只读文件尾部 4KB。主窗口会话页有同样外观的 AppKit 版本,点某一条就在右侧「后台任务」里展开它。</p><div class="refs">BackgroundCommandDock.swift:7 BackgroundCommandDock.swift:118 BackgroundCommandDock.swift:128</div></div>
+      <div class="bound"><h3>右侧「后台任务」</h3><p>所有会话的后台命令合在一张登记表里,最多 30 条:在跑的按开始时间排在前面,结束的按结束时间接在后面。日志只有输出,名称、命令、起止、退出码和日志末尾由岛存进 <code>~/.wai/background-tasks/records.json</code>;无痕会话的只留在内存。App 重启后,上次还在跑的记为中断。</p><div class="refs">BackgroundTaskStore.swift:32 BackgroundTasksNSView.swift:6 RightPanelModel.swift:18</div></div>
+    </div>
+    <p>会话从 rollout 重建时,<code>&lt;exec_report&gt;</code> 同样生成起因行并回填对应那一步;没等到结束的后台命令记为已中断。</p>
+    <div class="refs">SessionStore.swift:500 SessionStore.swift:630</div>
+  </section>
+
+  <section id="s-stop" aria-labelledby="h-stop">
+    <h2 id="h-stop">停止与会话生命周期</h2>
+    <p>停止一条后台命令有四种来路,区别在于模型之后收不收得到报告。停止按钮的语义是让用户补充信息,所以它只中断回合,不杀前台在等的命令。</p>
+    <figure data-graph="stop"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>来路</th><th>做什么</th><th>模型收到什么</th></tr></thead>
+        <tbody>
+          <tr><td>模型调 <code>exec_stop</code></td><td>先拿走登记项,再终止进程</td><td>工具结果;之后没有报告<div class="refs">wait_for.rs:188 process_manager.rs:1171</div></td></tr>
+          <tr><td>用户在面板上停一条</td><td>岛发 <code>thread/backgroundTerminals/stop</code>,登记项记下是用户停的,再终止进程</td><td><code>status="stopped"</code> 的报告<div class="refs">SessionCenter+BackgroundExec.swift:35 thread_processor.rs:572 session/handlers.rs:687</div></td></tr>
+          <tr><td>用户按停止中断回合</td><td>那一轮的登记项记下「所属回合被中断」,进程不杀</td><td>之后退出的报告只记进历史,不替用户起一轮<div class="refs">tasks/mod.rs:439 process_manager.rs:1160</div></td></tr>
+          <tr><td>内核进程没了</td><td>岛把后台运行中的步骤改成已中断</td><td>下一轮的 <code>background_interrupted</code> 说明<div class="refs">SessionCenter+BackgroundExec.swift:78</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>还在跑的后台命令算进会话的「有后台工作」,这一个判断让几处生命周期都等着它:</p>
+    <ul class="plain">
+      <li><b>不休眠。</b>侧聊、工单 bot 有后台命令时不进休眠,不会连进程一起关掉。<div class="refs">ChatSession.swift:228 ChatSession.swift:237</div></li>
+      <li><b>主会话不换线程。</b>静置换线程前先看有没有后台工作,报告不会交到被换下的旧线程。<div class="refs">SessionCenter+MainRotation.swift:26</div></li>
+      <li><b>状态点仍是在跑。</b>会话列表的状态点在有后台命令时显示在跑。<div class="refs">ChatSession.swift:251</div></li>
+      <li><b>定时任务推迟收尾。</b>一次运行的回合结束时还有后台命令,先不记结果;报告叫醒的那一轮结束、且后台命令都结束了再收。从首次推迟起最多等 30 分钟,到点停掉剩下的命令并以失败收尾。<div class="refs">SessionCenter+Jobs.swift:60 SessionCenter+Jobs.swift:63 SessionCenter+BackgroundExec.swift:26</div></li>
+      <li><b>先问一句。</b>关侧聊、叫停工单、退出 App 时还有后台命令,先弹确认,列出会停掉哪些。<div class="refs">SessionCenter+BackgroundExec.swift:99 AppDelegate.swift:220</div></li>
+    </ul>
+  </section>
+
+  <footer>图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检,改引用后跑 <code>python3 _src/flowkit/refs.py background-exec.html</code> 逐行核对。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  life: {
+    title: "一条后台命令从发起到叫醒会话",
+    start: "call",
+    nodes: [
+      { id: "call", c: 0, r: 0, kind: "model", label: "模型发起", sub: "exec_command",
+        what: ["模型调 `exec_command`,可带 `background` 与 `description`。", "`wait_for` 被改写成一条后台命令后也走这里。"], refs: ["exec_command.rs:92", "wait_for.rs:72"] },
+      { id: "guard", c: 1, r: 0, kind: "decide", label: "只是在等?", sub: "waits_in_foreground",
+        what: ["没带 `background` 时用 tree-sitter-bash 解析。", "单条 sleep 不小于 5 秒,或循环里有 sleep,就拒绝。"], refs: ["exec_command.rs:136", "bash.rs:605"] },
+      { id: "spawn", c: 2, r: 0, kind: "kernel", label: "起进程并登记", sub: "store_process",
+        what: ["进程活着就先放进 `ProcessStore`,再开始等。", "登记项标成有调用在等它。"], refs: ["process_manager.rs:300", "process_manager.rs:346"] },
+      { id: "wait", c: 3, r: 0, kind: "decide", label: "等到结束?", sub: "最多 5 分钟",
+        what: ["等到进程结束、截止时间或用户插话。", "`background: true` 只等 250 毫秒。"], refs: ["process_manager.rs:368", "process_manager.rs:384"] },
+      { id: "fg", c: 2, r: 1, kind: "det", label: "前台拿到结果", sub: "退出码与输出",
+        what: ["进程在等待内结束:调用直接返回退出码和输出,登记项拿走。", "之后不会有报告。"], refs: ["process_manager.rs:700"] },
+      { id: "log", c: 3, r: 1, kind: "store", label: "转到后台", sub: "wai-exec 日志",
+        what: ["调用返回进程编号,进程继续跑。", "已有输出写进日志,之后边收边追加。"], refs: ["process_manager.rs:458", "process_log.rs:40"] },
+      { id: "watch", c: 3, r: 2, kind: "kernel", label: "退出监视", sub: "spawn_exit_watcher",
+        what: ["等进程退出且输出读完。", "认领报告、发结束事件、交付报告。"], refs: ["async_watcher.rs:114"] },
+      { id: "claim", c: 2, r: 2, kind: "decide", label: "该报告吗?", sub: "claim_exit_report",
+        what: ["登记项被拿走、有调用在等、已报告过,都不报告。", "要报告时登记项留着,只记已报告。"], refs: ["process_manager.rs:1140"] },
+      { id: "quiet", c: 1, r: 2, kind: "det", label: "不报告", sub: "模型已知道",
+        what: ["结果已经由工具调用交给模型,或模型自己停了它。"], refs: ["process_manager.rs:1147"] },
+      { id: "deliver", c: 2, r: 3, kind: "decide", label: "能起一轮?", sub: "try_start_turn_if_idle",
+        what: ["会话空闲、不在计划模式、没有排队的触发回合时起一轮。", "所属回合被用户停下时不试。"], refs: ["async_watcher.rs:292", "inject.rs:45"] },
+      { id: "turn", c: 1, r: 3, kind: "kernel", label: "内核起一轮", sub: "报告作输入",
+        what: ["报告作为这一轮的待处理输入,`RegularTask` 开跑。"], refs: ["inject.rs:127"] },
+      { id: "inject", c: 3, r: 3, kind: "kernel", label: "注入或记历史", sub: "inject_no_new_turn",
+        what: ["有回合在跑就注入它,模型下一步看到。", "没有就记进历史,等下一轮。"], refs: ["inject.rs:143"] },
+      { id: "island", c: 1, r: 4, kind: "island", label: "岛接住", sub: "adoptKernelTurn",
+        what: ["岛把内核起的回合建成回复流,不出用户气泡,正文照常上屏。"], refs: ["AppServerBridge.swift:1386", "SessionCenter+BackgroundExec.swift:11"] }
+    ],
+    edges: [
+      { from: "call", to: "guard" },
+      { from: "guard", to: "spawn", label: "否" },
+      { from: "guard", to: "call", out: "b", in: "b", style: "dashed", label: "是:拒绝" },
+      { from: "spawn", to: "wait" },
+      { from: "wait", to: "fg", out: "b", in: "t", label: "是" },
+      { from: "wait", to: "log", label: "否" },
+      { from: "log", to: "watch", style: "dashed", label: "进程退出" },
+      { from: "watch", to: "claim" },
+      { from: "claim", to: "quiet", label: "否" },
+      { from: "claim", to: "deliver", label: "是" },
+      { from: "deliver", to: "turn", label: "能" },
+      { from: "deliver", to: "inject", label: "不能" },
+      { from: "turn", to: "island" }
+    ],
+    steps: [
+      { text: "模型调 `exec_command`;纯等待的命令在这里被拒绝。", nodes: ["call", "guard"], key: "guard" },
+      { text: "起进程,先登记再在前台等,最多 5 分钟。", nodes: ["spawn", "wait"], key: "spawn" },
+      { text: "等待内结束:调用直接拿到结果,不会有报告。", nodes: ["wait", "fg"], key: "fg" },
+      { text: "到点、插话或 `background`:进程转到后台,日志落盘。", nodes: ["wait", "log"], key: "log" },
+      { text: "进程退出,退出监视认领报告;模型已知道的不报。", nodes: ["log", "watch", "claim", "quiet"], key: "claim" },
+      { text: "会话空闲就由内核起一轮,岛接住画出来。", nodes: ["claim", "deliver", "turn", "island"], key: "turn" },
+      { text: "起不了一轮:注入正在跑的回合,或记进历史等下一轮。", nodes: ["deliver", "inject"], key: "inject" }
+    ]
+  },
+  report: {
+    title: "退出监视:认领、结束事件、交付",
+    start: "exit",
+    nodes: [
+      { id: "exit", c: 0, r: 0, kind: "kernel", label: "进程退出", sub: "输出读完",
+        what: ["先等退出令牌,再等输出读完,保证报告里的输出完整。"], refs: ["async_watcher.rs:130"] },
+      { id: "claim", c: 1, r: 0, kind: "decide", label: "认领报告", sub: "持 process_store 锁",
+        what: ["判重只在这一处,持锁完成。", "带回能否起轮、是否用户停的、说明和日志路径。"], refs: ["process_manager.rs:1140"] },
+      { id: "status", c: 2, r: 0, kind: "det", label: "定状态", sub: "五种 status",
+        what: ["用户停的报 stopped;`wait_for` 报 matched 或 timeout;否则按退出码报 completed 或 failed。"], refs: ["async_watcher.rs:149"] },
+      { id: "text", c: 3, r: 0, kind: "det", label: "写报告", sub: "exec_report_text",
+        what: ["指引一句、说明、命令、目录、日志路径、输出最后 30 行。"], refs: ["async_watcher.rs:242"] },
+      { id: "end", c: 1, r: 1, kind: "kernel", label: "结束事件", sub: "ExecCommandEnd",
+        what: ["不论报不报告都发,岛靠它回填后台运行中的那一步。"], refs: ["async_watcher.rs:358"] },
+      { id: "send", c: 3, r: 1, kind: "kernel", label: "交付", sub: "deliver_exec_reports",
+        what: ["报告装成一条用户消息。", "先试起一轮,被拒就注入或记历史。"], refs: ["async_watcher.rs:292"] }
+    ],
+    edges: [
+      { from: "exit", to: "claim" },
+      { from: "claim", to: "status", label: "要报告" },
+      { from: "status", to: "text" },
+      { from: "claim", to: "end", label: "总是" },
+      { from: "text", to: "send" },
+      { from: "end", to: "send", label: "之后" }
+    ],
+    steps: [
+      { text: "进程退出、输出读完后开始。", nodes: ["exit"], key: "exit" },
+      { text: "持锁认领:同一次结束只让模型知道一次。", nodes: ["exit", "claim"], key: "claim" },
+      { text: "要报告时定状态、写正文。", nodes: ["claim", "status", "text"], key: "text" },
+      { text: "结束事件总会发出,岛据此回填那一步。", nodes: ["claim", "end"], key: "end" },
+      { text: "最后交付报告。", nodes: ["text", "end", "send"], key: "send" }
+    ]
+  },
+  island: {
+    title: "岛怎样分流后台命令的事件",
+    start: "events",
+    nodes: [
+      { id: "events", c: 0, r: 1, kind: "kernel", label: "app-server 事件", sub: "item 与 turn",
+        what: ["`item/started`、`item/completed`、`rawResponseItem/completed`、`turn/started`。", "报告的原始 item 对所有客户端转发。"], refs: ["bespoke_event_handling.rs:1289"] },
+      { id: "route", c: 1, r: 1, kind: "decide", label: "分流", sub: "routeBackgroundExec",
+        what: ["在旧回合过滤之前看一眼。", "认出迟到的结束、报告和内核起的回合。"], refs: ["AppServerBridge.swift:1327"] },
+      { id: "settle", c: 1, r: 0, kind: "island", label: "回合收尾", sub: "后台运行中",
+        what: ["带进程编号、还在跑的命令步骤收成后台运行中。", "id 记进 `backgroundCommands`。"], refs: ["AgentBridge.swift:235", "SessionCenter+Turn.swift:648"] },
+      { id: "dock", c: 2, r: 0, kind: "island", label: "后台命令卡", sub: "BackgroundCommandDock",
+        what: ["每条一行:说明、已跑时长、日志最后一行、停止按钮。", "点一条,在右侧「后台任务」里展开它。"], refs: ["BackgroundCommandDock.swift:7"] },
+      { id: "logs", c: 3, r: 0, kind: "store", label: "日志尾部", sub: "wai-exec",
+        what: ["读日志文件最后 4KB,取最后一行非空内容。"], refs: ["BackgroundCommandDock.swift:118"] },
+      { id: "refill", c: 2, r: 1, kind: "island", label: "回填那一步", sub: "commandEnded",
+        what: ["结束事件到时它那一轮已过去:按 id 找回原来那一步,换上退出码、输出和耗时。"], refs: ["SessionCenter+BackgroundExec.swift:54"] },
+      { id: "cause", c: 3, r: 1, kind: "island", label: "起因行", sub: "回执 execReport",
+        what: ["在报告交到的位置留一行灰字。", "回合外到达的挂到下一条回复。"], refs: ["SessionCenter+Turn.swift:284", "SessionCenter+Turn.swift:76"] },
+      { id: "adopt", c: 2, r: 2, kind: "island", label: "接住内核轮", sub: "adoptKernelTurn",
+        what: ["没有岛发起的回合时来的 `turn/started`:建回复流,不出用户气泡。"], refs: ["AppServerBridge.swift:1386", "SessionCenter+BackgroundExec.swift:11"] }
+    ],
+    edges: [
+      { from: "settle", to: "dock" },
+      { from: "dock", to: "logs", label: "读" },
+      { from: "events", to: "route" },
+      { from: "route", to: "refill", label: "迟到的结束" },
+      { from: "refill", to: "cause", style: "dotted" },
+      { from: "route", to: "adopt", out: "b", in: "l", label: "内核起的轮" },
+      { from: "route", to: "cause", out: "b", in: "b", label: "报告" }
+    ],
+    steps: [
+      { text: "回合收尾:还在跑的命令留成后台运行中。", nodes: ["settle"], key: "settle" },
+      { text: "命令卡读日志尾部,显示每条命令的进度。", nodes: ["settle", "dock", "logs"], key: "dock" },
+      { text: "事件进桥接层,先过后台分流。", nodes: ["events", "route"], key: "route" },
+      { text: "迟到的结束事件回填原来那一步。", nodes: ["route", "refill"], key: "refill" },
+      { text: "报告到达,在回复里留一行起因。", nodes: ["route", "cause"], key: "cause" },
+      { text: "内核起的回合由岛接住,正文照常上屏。", nodes: ["route", "adopt"], key: "adopt" }
+    ]
+  },
+  stop: {
+    title: "四种停止来路与模型之后收到什么",
+    start: "model",
+    nodes: [
+      { id: "model", c: 0, r: 0, kind: "model", label: "模型停", sub: "exec_stop",
+        what: ["先拿走登记项再终止进程。"], refs: ["wait_for.rs:188"] },
+      { id: "user", c: 0, r: 1, kind: "user", label: "面板上停一条", sub: "停止按钮" },
+      { id: "abort", c: 0, r: 2, kind: "user", label: "停止回合", sub: "中断这一轮" },
+      { id: "gone", c: 0, r: 3, kind: "island", label: "内核进程没了", sub: "重配置或休眠",
+        what: ["岛把后台运行中的步骤改成已中断。"], refs: ["SessionCenter+BackgroundExec.swift:78"] },
+      { id: "remove", c: 1, r: 0, kind: "kernel", label: "拿走登记项", sub: "stop_process",
+        what: ["`by_user` 为 false。认领时找不到登记项,不报告。"], refs: ["process_manager.rs:1171"] },
+      { id: "mark", c: 1, r: 1, kind: "kernel", label: "记下用户停的", sub: "backgroundTerminals",
+        what: ["岛发 `thread/backgroundTerminals/stop`,内核 `by_user` 为 true。"], refs: ["thread_processor.rs:572", "session/handlers.rs:687"] },
+      { id: "owner", c: 1, r: 2, kind: "kernel", label: "记下回合被停", sub: "owner_interrupted",
+        what: ["进程不杀,那一轮的登记项打上标记。"], refs: ["tasks/mod.rs:439", "process_manager.rs:1160"] },
+      { id: "note", c: 1, r: 3, kind: "island", label: "补一句说明", sub: "additionalContext",
+        what: ["下一轮 `turn/start` 带 `background_interrupted`,送到即清。"], refs: ["AppServerBridge.swift:2609"] },
+      { id: "none", c: 2, r: 0, kind: "det", label: "没有报告", sub: "只有工具结果",
+        what: ["模型从 `exec_stop` 的结果里已经知道。"], refs: ["wait_for.rs:202"] },
+      { id: "stopped", c: 2, r: 1, kind: "det", label: "报 stopped", sub: "照常交付",
+        what: ["会话空闲时内核起一轮,让模型按结果调整。"], refs: ["async_watcher.rs:149"] },
+      { id: "history", c: 2, r: 2, kind: "det", label: "只记历史", sub: "不替用户起轮",
+        what: ["之后退出的报告注入或记进历史,用户下次说话时模型一起看到。"], refs: ["process_manager.rs:1152"] },
+      { id: "told", c: 2, r: 3, kind: "det", label: "模型被告知", sub: "已中断清单",
+        what: ["这些命令不会再有报告。"], refs: ["AppServerBridge.swift:1351"] }
+    ],
+    edges: [
+      { from: "model", to: "remove" },
+      { from: "remove", to: "none" },
+      { from: "user", to: "mark" },
+      { from: "mark", to: "stopped" },
+      { from: "abort", to: "owner" },
+      { from: "owner", to: "history" },
+      { from: "gone", to: "note" },
+      { from: "note", to: "told" }
+    ],
+    steps: [
+      { text: "模型调 `exec_stop`:登记项先拿走,之后没有报告。", nodes: ["model", "remove", "none"], key: "remove" },
+      { text: "用户在面板上停一条:报 stopped,模型按结果调整。", nodes: ["user", "mark", "stopped"], key: "mark" },
+      { text: "用户按停止:进程留着,结束后只记进历史。", nodes: ["abort", "owner", "history"], key: "owner" },
+      { text: "内核进程没了:下一轮告诉模型哪些被中断。", nodes: ["gone", "note", "told"], key: "note" }
+    ]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>

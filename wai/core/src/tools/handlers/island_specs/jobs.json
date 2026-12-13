@@ -1,0 +1,331 @@
+[
+ {
+  "name": "jobs_add",
+  "description": "新建一条**定时任务**。schedule 写什么时候跑:每隔(interval)、每天(daily)、每周(weekly)、每月(monthly)、指定日期跑一次(once)、5 段 Cron(cron)、仅手动(manual)。constraints 写什么时候不跑:不执行的日期与星期、时段、有效期,对所有自动节奏都生效;一次都跑不了的组合会报错。当天错过的会补一次,隔天不补;落在静默时段里的推迟到静默结束。到点时岛会单独开一个会话按 prompt 跑一次,跑完调用了 tell_user 才以 <job_report> 交给主会话(关了上报的只记在首页);prompt 要写成一份**能独立执行**的说明——目标、判断标准、什么情况才开口(开口用 tell_user,其余直接结束)、要用哪些工具,不要依赖主会话上下文。「不在某天跑」写进 constraints,不要写进 prompt 让模型自己判断。创建后告诉用户任务名、节奏与首次预计触发时间;它出现在 设置 ▸ 任务。给空间定时更新内容时传 space:结果只写进它的 data/、不动页面文件。**禁止**用 launchd/cron/后台循环脚本模拟定时。",
+  "input_schema": {
+   "required": [
+    "title",
+    "prompt",
+    "schedule"
+   ],
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "短标题(2-12字),如「盯 HHKB 价格」"
+    },
+    "prompt": {
+     "type": "string",
+     "description": "能独立执行的任务说明:目标、判断标准、何时开口、用什么工具"
+    },
+    "schedule": {
+     "type": "object",
+     "description": "调度规则。kind 取值: interval(需 every_minutes)、daily(需 times)、weekly(需 weekdays 与 times)、monthly(需 days 与 times)、once(需 at)、cron(需 expr)、manual。",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "interval",
+        "daily",
+        "weekly",
+        "monthly",
+        "once",
+        "cron",
+        "manual"
+       ]
+      },
+      "every_minutes": {
+       "type": "integer",
+       "description": "interval 时必填,间隔分钟数(5 到 525600)"
+      },
+      "times": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "daily/weekly/monthly 时必填，HH:MM 列表(1-8个)"
+      },
+      "weekdays": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       },
+       "description": "weekly 时必填，ISO 星期 1(周一)..7(周日)"
+      },
+      "days": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       },
+       "description": "monthly 时必填，1..31 或 -1(月末最后一天)"
+      },
+      "at": {
+       "type": "string",
+       "description": "once 时必填,将来的本地时刻 YYYY-MM-DDTHH:MM"
+      },
+      "expr": {
+       "type": "string",
+       "description": "cron 时必填,5 段表达式: 分 时 日(支持 L) 月 周(0-7);两次触发至少隔 5 分钟"
+      }
+     }
+    },
+    "constraints": {
+     "type": "object",
+     "description": "什么时候不跑(可选)。",
+     "additionalProperties": false,
+     "properties": {
+      "exclude_dates": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "不执行的日期或闭区间: YYYY-MM-DD 或 YYYY-MM-DD..YYYY-MM-DD"
+      },
+      "exclude_weekdays": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       },
+       "description": "不执行的星期,1(周一)..7(周日)"
+      },
+      "active_hours": {
+       "type": "object",
+       "description": "每天只在这个时段里触发,可跨午夜",
+       "additionalProperties": false,
+       "required": [
+        "start",
+        "end"
+       ],
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "HH:MM"
+        },
+        "end": {
+         "type": "string",
+         "description": "HH:MM"
+        }
+       }
+      },
+      "start_date": {
+       "type": "string",
+       "description": "生效开始日期 YYYY-MM-DD(含当天);不限就不传"
+      },
+      "end_date": {
+       "type": "string",
+       "description": "生效截止日期 YYYY-MM-DD(含当天);不限就不传"
+      },
+      "ignore_quiet_hours": {
+       "type": "boolean",
+       "description": "静默时段也照常跑(默认 false,推迟到静默结束)"
+      }
+     }
+    },
+    "space": {
+     "type": "string",
+     "description": "可选,绑定的空间编号(space_list 可查):任务轮把结果写进这个空间的 data/,不动页面文件;删空间时连带删这条任务"
+    },
+    "report": {
+     "type": "boolean",
+     "description": "上报:true(缺省)= 跑出值得说的结果时交给主会话转告;false = 结果只记在首页。用户说「不用告诉我」「只记一下就行」时传 false。"
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "jobs_list",
+  "description": "列出全部定时任务(id、标题、节奏摘要 schedule、调度规则 schedule_spec、不跑的条件 constraints、是否启用、下次预计触发 next_run_at、完成时间 completed_at、上次运行与结果、scratch、绑定的空间 space)。schedule_spec 与 constraints 可以原样改好传回 jobs_update。带 error 的是解析不了、不会运行的记录。用户问「我有哪些定时任务」「下次什么时候跑」时用。",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "approval": "read_only"
+ },
+ {
+  "name": "jobs_update",
+  "description": "改一条定时任务,只传要改的字段,入参有错就整次不改。三种用法:①用户要改节奏、说明、启停(schedule 与 constraints 都是整体替换;只加减某几天不执行用 add_exclude_dates / remove_exclude_dates);②**任务轮里给下次留笔记**——把本次看到的关键状态写进 scratch;③跑过或过期的单次任务要再启动,传新的 schedule,会自动启用。",
+  "input_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "任务 id(jobs_list 可查;任务轮里 island_job 标签带)"
+    },
+    "title": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "schedule": {
+     "type": "object",
+     "description": "新的调度规则(整体替换)",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "interval",
+        "daily",
+        "weekly",
+        "monthly",
+        "once",
+        "cron",
+        "manual"
+       ]
+      },
+      "every_minutes": {
+       "type": "integer"
+      },
+      "times": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "weekdays": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "days": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "at": {
+       "type": "string"
+      },
+      "expr": {
+       "type": "string"
+      }
+     }
+    },
+    "constraints": {
+     "type": "object",
+     "description": "新的例外与约束条件(整体替换)",
+     "additionalProperties": false,
+     "properties": {
+      "exclude_dates": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "exclude_weekdays": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "active_hours": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "start",
+        "end"
+       ],
+       "properties": {
+        "start": {
+         "type": "string"
+        },
+        "end": {
+         "type": "string"
+        }
+       }
+      },
+      "start_date": {
+       "type": "string"
+      },
+      "end_date": {
+       "type": "string"
+      },
+      "ignore_quiet_hours": {
+       "type": "boolean"
+      }
+     }
+    },
+    "add_exclude_dates": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "增量追加不执行的日期/区间(YYYY-MM-DD 或 YYYY-MM-DD..YYYY-MM-DD)"
+    },
+    "remove_exclude_dates": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "增量移除不执行的日期/区间"
+    },
+    "scratch": {
+     "description": "留给下次运行的短笔记,整体替换",
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "绑定的空间编号;传空串 = 解除绑定"
+    },
+    "report": {
+     "type": "boolean",
+     "description": "上报:true(缺省)= 跑出值得说的结果时交给主会话转告;false = 结果只记在首页。用户说「不用告诉我」「只记一下就行」时传 false。"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "jobs_remove",
+  "description": "删除一条定时任务(用户明确说不要了才删;只是暂停用 jobs_update enabled=false)。内置「主动检查」删不掉,只能关。",
+  "input_schema": {
+   "additionalProperties": false,
+   "required": [
+    "id"
+   ],
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   }
+  },
+  "approval": "destructive"
+ },
+ {
+  "name": "jobs_run",
+  "description": "立刻跑一次某条任务(不等到点),在单独的会话里跑,不占用当前会话;这条任务正在跑时不会另起一份。",
+  "input_schema": {
+   "required": [
+    "id"
+   ],
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   }
+  },
+  "approval": "safe_write"
+ }
+]

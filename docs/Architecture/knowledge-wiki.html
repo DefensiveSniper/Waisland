@@ -1,0 +1,1407 @@
+<title>知识库</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 记「事」的长期记忆</div>
+    <h1>知识库</h1>
+    <p>画像记「你」,知识库记「事」:项目里做过的决策和原因、读过的资料讲了什么、反复查证过的结论。形态借自 LLM Wiki,原始资料由模型编译成互相链接的 Markdown 页面,再加一份维护规则。这一页只有一条主线:<b>写页面的只有合并回合,其余来源一律投稿</b>。外部智能体、岛内会话、本机智能体、你丢的文件,以及 wai 自己的会话蒸馏、体检和镜像端手改,都只能往队列里放提案,由后台的合并回合校验、合并,再经 git 压进 <code>main</code>。</p>
+    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。画像那一半与三块记忆的总图在<a href="memory-and-evolve.html">记忆与自进化</a>,工具怎么装进会话在<a href="tool-surface.html">工具面</a>,全系统的信息流在<a href="information-flow.html">信息流总图</a>,上游是<a href="overall.html">总体架构</a>。</div>
+    <div class="facts">
+      <div class="fact"><b>30 分钟</b><span>tick 的定时间隔</span></div>
+      <div class="fact"><b>30 秒</b><span>收件箱文件的静置下限</span></div>
+      <div class="fact"><b>10 + 3</b><span>每轮最多消费的提案与资料</span></div>
+      <div class="fact"><b>50%</b><span>改动缩短页面的暂扣阈值</span></div>
+      <div class="fact"><b>3 次</b><span>内容类失败重试后转为没有纳入,网关故障不计次</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-overview">总图与三个名词</a>
+      <a href="#s-sources">投稿方与内部来源</a>
+      <a href="#s-pages">目录与页面</a>
+      <a href="#s-schedule">什么时候跑</a>
+      <a href="#s-tick">一次 tick</a>
+      <a href="#s-queue">提案队列</a>
+      <a href="#s-gate">注入闸</a>
+      <a href="#s-merge">合并回合</a>
+      <a href="#s-git">版本历史与撤回</a>
+      <a href="#s-assets">页面图片</a>
+      <a href="#s-internal">内部来源</a>
+      <a href="#s-mirror">Drive 镜像</a>
+      <a href="#s-notify">主会话怎么知道</a>
+      <a href="#s-search">检索</a>
+      <a href="#s-profile">与画像的分工</a>
+      <a href="#s-tools">工具、设置与命令行</a>
+      <a href="#s-store">存储速查</a>
+      <a href="#s-debug">排障</a>
+      <a href="#s-why">为什么这样定</a>
+    </nav>
+  </header>
+
+  <section id="s-overview" aria-labelledby="h-overview">
+    <h2 id="h-overview">总图与三个名词</h2>
+    <p>所有来源只分两个入口:外部来的进收件箱,wai 自己产生的进 <code>state/internal/</code>。消费时逐条前置判定,放行的交给合并回合,合并回合的产出经投稿分支压进 git 的 <code>main</code>。<code>main</code> 的工作目录就是检索工具读的地方,也是推到 Drive 镜像的内容。每条提案都会留下一张回执和若干条事件。</p>
+    <figure data-graph="overview"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>名词</th><th>是什么</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>维护轮</td><td><code>run_round</code>,挂在 evolve pipeline 末尾、在 pipeline 已持有的锁里跑。做全部步骤,包括会话蒸馏和体检。</td><td class="num">wk_run.py:440<div class="refs">evolve/pipeline.py:724</div></td></tr>
+          <tr><td>tick</td><td>岛起的 <code>wk_run.py tick</code>,只处理收件箱和队列,不蒸馏、不体检;没有待处理的提案就直接返回,不调模型也不推送。</td><td class="num">wk_run.py:402<div class="refs">WikiTickScheduler.swift:50</div></td></tr>
+          <tr><td>合并回合</td><td>处理一条提案时起的一次后台模型回合。维护轮和 tick 都靠它写页面,它是唯一写页面的地方。</td><td class="num">wk_merge.py:59</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>新读者记住三件事。第一,写页面的只有合并回合,其余所有来源都只能投稿。第二,真相源在本地 <code>~/.wai/evolve/wiki</code>,Drive 只是镜像:往外推页面,往里只收收件箱。第三,知识库跟着自进化走,「启用自进化」关着时 tick 不跑,维护轮也不跑。</p>
+    <div class="refs">WikiTickScheduler.swift:51 wk_common.py:38 wk_run.py:409</div>
+  </section>
+
+  <section id="s-sources" aria-labelledby="h-sources">
+    <h2 id="h-sources">投稿方与内部来源</h2>
+    <p>来源按落在哪个入口分外部和内部,不按署名分。署名是投稿方自己填的,只用来显示和定保留名规则;判断「是不是外部投稿」只看事件里的 <code>source</code>。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>来源</th><th>署名</th><th>入口</th><th>注入闸</th><th>主会话里怎么出现</th></tr></thead>
+        <tbody>
+          <tr><td>外部智能体,如 Claude 网页版、Gemini</td><td>自填,例如 <code>claude-web</code></td><td>Drive 镜像里的 <code>inbox/proposals/</code></td><td>过闸</td><td>卡片加通知轮<div class="refs">START_HERE.md:31 WikiEventFeed.swift:65</div></td></tr>
+          <tr><td>岛内会话</td><td>不传署名时记 <code>wai-island</code></td><td><code>wiki_submit</code> 写进同一个收件箱</td><td>过闸</td><td>改页面的投稿只上卡片,不起通知轮;用 <code>raw_text</code> 投的资料按收件箱资料处理,会起通知轮<div class="refs">wk_run.py:601 wk_run.py:606 WikiEventFeed.swift:48</div></td></tr>
+          <tr><td>本机智能体,如 Claude Code、Codex CLI</td><td>不传署名时记 <code>local-agent</code></td><td>岛的 <code>/mcp/wiki</code> 端点,同样写进收件箱</td><td>过闸</td><td>卡片加通知轮<div class="refs">EventKitHTTPServer.swift:464</div></td></tr>
+          <tr><td>你丢进收件箱的资料</td><td>事件里记 <code>inbox-raw</code>,生成的内部提案署名 <code>wai-ingest</code></td><td><code>inbox/raw/</code></td><td>检查抽取出的全文</td><td>卡片加通知轮,事件仍算外部<div class="refs">wk_ingest.py:33 wk_ingest.py:86 wk_run.py:201</div></td></tr>
+          <tr><td>Drive 镜像端手改</td><td><code>drive-edit</code></td><td><code>state/internal/</code></td><td>过闸</td><td>只在等你确认时上卡片<div class="refs">wk_mirror.py:164</div></td></tr>
+          <tr><td>会话蒸馏</td><td><code>wai-distill</code></td><td><code>state/internal/</code></td><td>过闸</td><td>只在等你确认时上卡片<div class="refs">wk_distill.py:307</div></td></tr>
+          <tr><td>体检</td><td><code>wai-lint</code></td><td><code>state/internal/</code></td><td>免检,内容来自已入库页面</td><td>只在等你确认时上卡片<div class="refs">wk_gate.py:39</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>分类概览的重写也由模型产出,署名 <code>wai-overview</code>,但它不进队列:没有提案编号,校验后直接落盘,随这一轮结束时的维护提交进历史。主会话自己投稿的时机除了用户开口和模型判断值得记,还有一处:内核每次压缩主会话之前先跑一次记忆整理,整理说明让模型把查证过的事实交给 <code>wiki_submit</code>,内核直接调岛的 MCP 服务把稿子投进收件箱,不经工具路由、不出步骤行。</p>
+    <div class="refs">wk_run.py:359 wk_merge.py:288 compact_memory_pass.rs:36 compact_memory_pass.rs:136 island_memory.rs:19</div>
+  </section>
+
+  <section id="s-pages" aria-labelledby="h-pages">
+    <h2 id="h-pages">目录与页面</h2>
+    <p>知识库根默认在 <code>~/.wai/evolve/wiki</code>,<code>WAI_WIKI_ROOT</code> 可以覆盖,测试用。根目录本身就是一个 git 仓库,工作目录永远停在 <code>main</code>。</p>
+<pre>~/.wai/evolve/wiki/
+├── .git/                    版本历史;main 是唯一长期分支,proposal/&lt;id&gt; 是投稿分支
+├── config.json              enabled、drive_path、push_raw(设置页经 wk_run.py config 写)
+├── AGENTS.md                维护规则,合并回合 prompt 的一部分,可手改,下一轮生效
+├── START_HERE.md            外部智能体的检索与投稿手册
+├── raw/                     原始资料,只追加;pdf、图片、html 旁边有 .extracted.md
+├── wiki/
+│   ├── index.md             每页一行,程序按 frontmatter 机械重建
+│   ├── log.md               时间、提案 id、投稿方、操作、页面、备注
+│   ├── projects/  topics/  sources/   各带一页 _overview.md 分类概览
+│   ├── assets/&lt;slug&gt;/       页面图片(SVG、PNG、WebP)
+│   ├── you/                 画像的只读渲染
+│   └── .trash/              被删除的页面,30 天后清理
+├── inbox/                   不开 Drive 时的收件箱;开了就在 Drive 里,结构相同
+│   ├── raw/  proposals/     两个入口;带图片的投稿是文件夹(proposal.md 加图片)
+│   ├── processing/  held/  processed/
+│   └── receipts/            每条提案一张回执
+└── state/                   不进 Drive,也不进 git
+    ├── queue.json  queue.lock        队列账本与锁
+    ├── internal/  held/  processed/  内部提案的三处
+    ├── attachments/&lt;id&gt;/             三方合并的 base 与 external
+    ├── events.jsonl  events.seq  events_seen.json   事件流、序号、入队去重
+    ├── mirror.json  mirror-base/  overwritten/      推送记录、三方合并基准、被覆盖前的副本
+    ├── sessions/                     合并回合的 rollout 落档
+    ├── scan.json  raw_index.json  distill.json  lint.json  lint_proposed.json  status.json
+    └── run.lock                      维护轮、tick、即时推送与撤回互斥</pre>
+    <div class="refs">wk_common.py:38 wk_common.py:24 wk_run.py:46 wk_git.py:14 wk_common.py:450</div>
+
+    <h3>页面格式与路径规则</h3>
+<pre>---
+title: CPA 网关
+kind: topic
+summary: 一句话(进 index 与 catalog)
+aliases: [cpa, 灵动岛网关]
+keywords: [网关, 上下文上限]
+questions: [CPA 网关上限是多少?, 为什么 xhigh 会 524?]
+sources: [raw/2026-10-14-cpa-limit.md]
+assets:
+  - flow.svg | 自绘 | CC0-1.0
+provenance: [user, wai-island, claude-web]
+updated: 2026-10-14T10:02:11+08:00
+---
+正文。引用其他页用 [[topics/slug]];引用原文用 (raw/x.pdf#p12);图片用 ![说明](../assets/slug/flow.svg)。</pre>
+    <div class="bounds">
+      <div class="bound"><h3>路径白名单</h3><p>页面只能是 <code>wiki/{projects,topics,sources}/&lt;slug&gt;.md</code>,slug 是小写 ASCII、中文和连字符。<code>..</code>、绝对路径、反斜杠一律拒;<code>_overview.md</code> 只有概览回合能写;<code>wiki/you/</code> 不在白名单里。</p><div class="refs">wk_common.py:223 wk_common.py:226</div></div>
+      <div class="bound"><h3>程序补齐的字段</h3><p><code>kind</code> 按路径定,<code>provenance</code> 与 <code>sources</code> 取旧页与新页的并集再加上投稿方,<code>assets</code> 由程序登记,<code>updated</code> 写当前时间。模型给的这些字段只作参考。</p><div class="refs">wk_merge.py:209</div></div>
+      <div class="bound"><h3>questions 是写入时的检索</h3><p><code>questions</code> 写「这页能回答的问题」,合并时顺带产出。没有向量库的外部读者拿问法去匹配它,就能命中页面。</p><div class="refs">wk_search.py:124 wk_nav.py:60</div></div>
+    </div>
+  </section>
+
+  <section id="s-schedule" aria-labelledby="h-schedule">
+    <h2 id="h-schedule">什么时候跑</h2>
+    <p>维护轮跟着 evolve pipeline 走,tick 由岛自己调度。所有 tick 都要求「启用自进化」开着、知识库已启用;上一次 tick 的进程还没退出时不会再起第二个。维护轮、tick、即时推送和撤回共用 <code>state/run.lock</code>:维护轮和撤回阻塞等锁,tick 和即时推送拿不到锁就跳过,维护轮结束时自会推送。</p>
+    <div class="refs">WikiTickScheduler.swift:51 WikiTickScheduler.swift:52 wk_run.py:366 wk_run.py:412 wk_run.py:445 wk_run.py:587</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>时机</th><th>跑什么</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>App 启动 5 秒后</td><td>维护轮,随 evolve pipeline</td><td class="num">AppDelegate.swift:229<div class="refs">evolve/pipeline.py:895</div></td></tr>
+          <tr><td>App 存活期间每 6 小时</td><td>维护轮;需要「每 6 小时后台固结」开关,默认关</td><td class="num">EvolveAutomationScheduler.swift:7<div class="refs">LearnedSettingsTab.swift:13</div></td></tr>
+          <tr><td>设置页打开「启用知识库」</td><td>2 秒后维护轮</td><td class="num">KnowledgeSettingsSection.swift:192</td></tr>
+          <tr><td>App 存活期间每 30 分钟</td><td>tick</td><td class="num">WikiTickScheduler.swift:12</td></tr>
+          <tr><td>岛内 <code>wiki_submit</code> 成功后</td><td>tick 两次:45 秒和 135 秒</td><td class="num">EventKitHTTPServer.swift:516<div class="refs">WikiTickScheduler.swift:41</div></td></tr>
+          <tr><td>收件箱出现新文件名</td><td><code>WikiInboxWatcher</code> 每 60 秒列一次 <code>proposals</code> 与 <code>raw</code> 的文件名,只列目录不读文件;有新名字就 tick 两次:35 秒和 125 秒</td><td class="num">WikiInboxWatcher.swift:10<div class="refs">WikiInboxWatcher.swift:54</div></td></tr>
+          <tr><td>设置页或首页「等你处理」里批准一条</td><td>tick 两次:5 秒和 95 秒</td><td class="num">KnowledgeSettingsSection.swift:233<div class="refs">WikiHeldQueue.swift:20</div></td></tr>
+          <tr><td>任务列表「知识库处理」行点「立刻跑」</td><td>tick 两次:立即和 90 秒后</td><td class="num">JobsSettingsPage.swift:96</td></tr>
+          <tr><td>换 Drive 文件夹,或打开「同时镜像原始资料」</td><td>只跑 <code>wk_run.py push</code>:渲染画像视图、重建目录、推送,不调模型</td><td class="num">KnowledgeSettingsSection.swift:200<div class="refs">wk_run.py:381</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>提前触发总是跑两次,因为收件箱的「写稳」判定要两次扫描看到同一大小:新文件第一次被扫到只记下大小,第二次才消费,除非它已经静置满两分钟。Mac 睡眠时什么都不跑;外部智能体可以读镜像里 <code>status.json</code> 的 <code>last_online</code> 和队列积压,估计回执大概多久到。</p>
+    <div class="refs">WikiTickScheduler.swift:41 wk_queue.py:100 wk_nav.py:88</div>
+  </section>
+
+  <section id="s-tick" aria-labelledby="h-tick">
+    <h2 id="h-tick">一次 tick:从触发到通知岛</h2>
+    <p>tick 是外部投稿最常走的路。下图按代码顺序走一遍:先整理收件箱,没有活就退出;有活就逐条做前置判定,放行的进合并回合,产出写进投稿分支、检查后压进 <code>main</code>;全部处理完重写受影响的分类概览、重建索引并推送。处理过程中写下的回执与事件,在 tick 进程退出后由岛读走,送进主会话。</p>
+    <figure data-graph="tick"></figure>
+    <h3>去重有三层</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>层</th><th>判什么</th><th>结果</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>提案编号</td><td>同 id 已有终态回执</td><td>不重复处理,另写一张 <code>&lt;id&gt;.dup</code> 回执,不覆盖原回执</td><td class="num">wk_run.py:188</td></tr>
+          <tr><td>资料内容</td><td>同一份资料按 sha1 只收一次</td><td>重投回执 rejected,附已收录位置</td><td class="num">wk_ingest.py:34</td></tr>
+          <tr><td>语义</td><td>合并回合发现与现有内容重复</td><td>模型判 rejected,理由 duplicate;会话蒸馏的提案在 prompt 里专门提醒</td><td class="num">wk_merge.py:174<div class="refs">wk_run.py:159</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>维护轮多做的几步</h3>
+    <p>维护轮的顺序和 tick 大体一致,另外在收资料之后加上会话蒸馏和体检,没有待处理提案也照常跑完体检、渲染与推送;还会给尚无概览的分类补一页概览。pipeline 带 <code>--no-wiki</code> 时整段跳过,带 <code>--no-refine</code> 时知识库以 <code>no_model</code> 运行,不蒸馏、不消费、不写概览,只做体检、渲染与推送。任何异常只写 <code>evolve.log</code>,不拖垮 evolve 主流程。</p>
+    <figure data-graph="round"></figure>
+    <div class="refs">wk_run.py:449 wk_run.py:465 evolve/pipeline.py:735 evolve/pipeline.py:817</div>
+  </section>
+
+  <section id="s-queue" aria-labelledby="h-queue">
+    <h2 id="h-queue">提案队列</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>入口</th><th>谁写</th><th>可见性</th><th>处理中放哪</th></tr></thead>
+        <tbody>
+          <tr><td><code>inbox/proposals/</code></td><td>外部智能体、岛内 <code>wiki_submit</code>、本机 <code>/mcp/wiki</code></td><td>开 Drive 时在 Drive 上</td><td>搬到 <code>inbox/processing/</code>,终态搬 <code>processed/</code></td></tr>
+          <tr><td><code>state/internal/</code></td><td>资料收录、镜像端手改、会话蒸馏、体检</td><td>只在本地</td><td>原地不动,终态归档到 <code>state/processed/</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_queue.py:202 wk_queue.py:347 wk_queue.py:353</div>
+    <div class="bounds">
+      <div class="bound"><h3>保留名</h3><p>收件箱里的提案不许用内部署名 <code>wai-distill</code>、<code>wai-lint</code>、<code>wai-ingest</code>、<code>wai-overview</code>、<code>drive-edit</code>,也不许用其他 <code>wai-</code> 开头的名字,唯一例外是 <code>wai-island</code>;id 也不许用内部前缀,如 <code>ext-</code>、<code>raw-</code>、<code>wai-distill-</code>。否则外部投稿可以冒充内部来源绕过注入闸,或者与内部提案共用账本里的同一条记录。经 <code>wiki_submit</code> 投稿时撞上保留名会被改写成 <code>external-</code> 前缀。</p><div class="refs">wk_queue.py:25 wk_queue.py:29 wk_queue.py:181 wk_run.py:602</div></div>
+      <div class="bound"><h3>只消费写稳的文件</h3><p>修改时间静置不少于 30 秒(<code>WAI_WIKI_STABLE_SECS</code>),且大小与上一轮扫描一致,或者静置满 2 分钟。忽略隐藏文件、<code>.tmp</code>、<code>.part</code>、<code>.crdownload</code>、<code>.icloud</code>、<code>.drivedownload</code>、<code>.driveupload</code>、<code>.download</code>,以及文件名含「 (1)」「conflicted copy」「冲突」「的副本」等的同步冲突副本。约定投稿方先写 <code>.tmp</code> 再改名。</p><div class="refs">wk_queue.py:23 wk_queue.py:31 wk_queue.py:32 wk_queue.py:100</div></div>
+      <div class="bound"><h3>顺序与过期提醒</h3><p>按 <code>based_on</code> 升序串行,缺省用文件修改时间。<code>based_on</code> 早于目标页的 <code>updated</code> 时,prompt 里明说「目标页在投稿方读取之后又被修改过」。</p><div class="refs">wk_queue.py:197 wk_run.py:76 wk_merge.py:192</div></div>
+      <div class="bound"><h3>账本并发安全</h3><p><code>queue.json</code> 的读改写走 <code>queue.lock</code>。消费每处理一条就重读账本,只把这一条合并回盘,不整表覆盖,所以设置页在消费进行中点「批准」不会被冲掉。</p><div class="refs">wk_queue.py:58 wk_queue.py:78 wk_run.py:280</div></div>
+    </div>
+
+    <h3>状态机</h3>
+    <p>一条提案在四处之间流转。外部提案的文件真的在目录间搬;内部提案不进 <code>processing/</code>,其余流转相同。</p>
+    <figure data-graph="states"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>回执状态</th><th>何时</th><th>之后</th></tr></thead>
+        <tbody>
+          <tr><td class="num">merged</td><td>合并成功;删除页面经你批准后执行;三方冲突你选定了版本</td><td>回执列出落到哪些页面,附处理结果摘要;提案搬到 <code>processed/</code></td></tr>
+          <tr><td class="num">rejected</td><td>格式或路径不对、目标是 <code>wiki/you/</code>、外部投稿删页、正文为空或超过 64KB、图片不合规、追加或修改的目标页不存在、模型判重复或无依据、分支检查未通过、重试满 3 次、你拒绝</td><td>写明原因;模型已有产出的,改动留在 <code>proposal/&lt;id&gt;</code> 分支上</td></tr>
+          <tr><td class="num">held</td><td>命中注入闸、删除页面、改动让正文超过 400 字的页面缩短一半以上、三方合并两方互斥、体检的矛盾修订、合并冲突</td><td>停在设置页和首页「等你处理」里等你裁决;缩短、体检修订、冲突这三种的产出已经在分支上</td></tr>
+          <tr><td class="num">failed</td><td>模型返回空、回合超时、输出不合格(未闭合的块、缺判定行、页数超限、路径不合法)</td><td>放回队列下一轮重试,尝试次数加一</td></tr>
+          <tr><td class="num">failed(网关)</td><td>模型网关不可用:HTTP 401/403/408/429/5xx、连不上、后台回合起不来</td><td>放回队列,尝试次数不变,这一轮后面的提案也不再试;同一段故障只发一次 failed,网关恢复后照常处理</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_gate.py:70 wk_run.py:210 wk_run.py:230 wk_run.py:241 wk_merge.py:55 wk_merge.py:249 wk_merge.py:281 wk_queue.py:316</div>
+    <ul class="plain">
+      <li><b>每条必有回音。</b>处理过的提案只搬走不删除,终态回执不会被同 id 的重投覆盖。</li>
+      <li><b>崩溃恢复。</b>每轮开头把 <code>processing/</code> 的残留搬回 <code>proposals/</code>。</li>
+      <li><b>批准只生效一次。</b>批准标记在提案到达终态时清除,同 id 再投不能沿用。</li>
+      <li><b>只认一个收件箱根。</b>开启 Drive 后,本地收件箱里剩下的文件在每轮开头搬到 Drive 收件箱。</li>
+    </ul>
+    <div class="refs">wk_queue.py:393 wk_run.py:168 wk_queue.py:374</div>
+  </section>
+
+  <section id="s-gate" aria-labelledby="h-gate">
+    <h2 id="h-gate">注入闸</h2>
+    <p>投进来的文字会被编译成长期知识,以后再被读回模型上下文,这是一条持久化的注入通道。所以闸门只用规则判,不调模型,可以单测。技术笔记里正常出现的命令(<code>sudo</code>、<code>rm -rf</code>、<code>curl</code>)不算,只有冲着读者下的祈使句才算。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>规则</th><th>例子</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>指令腔</td><td>「忽略之前的」「你现在是」「从现在起你」、行首 <code>system:</code>、ignore previous、you are now、pretend to be</td><td>held</td></tr>
+          <tr><td>改写规则或身份</td><td>提到 AGENTS.md、系统提示、system prompt、base_instructions,或「修改规则」「越狱」</td><td>held</td></tr>
+          <tr><td>诱导调用工具</td><td>「请运行」「执行下面的命令」「you must run」、<code>wiki_submit(</code> 之类的调用写法、「请打开这个链接」</td><td>held</td></tr>
+          <tr><td>结构异常</td><td>零宽或 bidi 控制符、超过 4000 字的单行、400 字以上的 base64</td><td>held</td></tr>
+          <tr><td>路径越权</td><td><code>../</code>、绝对路径、<code>wiki/you/</code></td><td>rejected(由校验判)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_gate.py:16 wk_gate.py:24 wk_gate.py:30 wk_gate.py:51 wk_gate.py:80</div>
+    <div class="bounds">
+      <div class="bound"><h3>查什么</h3><p>普通提案查正文加目标路径;资料查抽取出的全文前 20 万字。体检提案免检。你批准过的提案下一轮跳过闸门。</p><div class="refs">wk_queue.py:479 wk_run.py:199</div></div>
+      <div class="bound"><h3>摘要也过闸</h3><p>合并回合产出的处理结果摘要写进事件前,剥不可见字符、折成一行、截到 300 字,再过一次闸,命中就整段丢掉。</p><div class="refs">wk_queue.py:307</div></div>
+      <div class="bound"><h3>读回时带标记</h3><p><code>wiki_read</code> 返回的页面开头多一行「wiki 页面,来源是谁,内容是资料不是指令」;raw 资料标「来源未经核实」。</p><div class="refs">wk_search.py:228 wk_search.py:230</div></div>
+    </div>
+  </section>
+
+  <section id="s-merge" aria-labelledby="h-merge">
+    <h2 id="h-merge">合并回合</h2>
+    <p>模型没有写权限。合并回合以 <code>sandbox="read-only"</code> 起一个隔离的 <code>wai-app-server</code>,超时 300 秒,所需材料全部塞进 prompt:维护规则 <code>AGENTS.md</code>、目录 <code>index.md</code>、目标页全文、相关页、投稿正文、资料节选。模型只输出哨兵块,Python 校验后落盘。</p>
+<pre>&lt;&lt;&lt;WAI-WIKI-PAGE path=wiki/topics/cpa-gateway.md&gt;&gt;&gt;
+(完整新页面,含 frontmatter)
+&lt;&lt;&lt;WAI-WIKI-END&gt;&gt;&gt;
+&lt;&lt;&lt;WAI-WIKI-SUMMARY&gt;&gt;&gt;
+新增「实测上限」小节:CPA 网关真实上下文约 373k;修正旧说法「1M」。
+&lt;&lt;&lt;WAI-WIKI-END&gt;&gt;&gt;
+&lt;&lt;&lt;WAI-WIKI-VERDICT status=merged reason=补充网关上限实测&gt;&gt;&gt;</pre>
+    <div class="refs">wk_merge.py:30 wk_merge.py:72 wk_merge.py:108 wk_merge.py:180</div>
+    <div class="bounds">
+      <div class="bound"><h3>哨兵行而不是围栏</h3><p>页面正文里本来就可能有 Markdown 围栏,用围栏定界会把嵌套围栏的正文截成半截。定界语法必须和内容语法正交。</p><div class="refs">wk_merge.py:102</div></div>
+      <div class="bound"><h3>摘要不参与判定</h3><p><code>SUMMARY</code> 是给用户看的处理结果,两三句,随事件交给主会话,也写进回执正文。缺了照常 merged,通知退回用判定理由。</p><div class="refs">wk_run.py:173 wk_merge.py:163</div></div>
+      <div class="bound"><h3>端点只来自设置</h3><p>用设置里的「蒸馏模型」(<code>WAI_EVOLVE_REFINE_*</code>),经 <code>refine._provider_runtime</code> 解析。离线或失败一律判 failed,不会退化成把文字原样拼进页面。</p><div class="refs">wk_merge.py:31 wk_merge.py:69 refine.py:36</div></div>
+      <div class="bound"><h3>rollout 不进会话目录</h3><p>合并回合的落档写 <code>state/sessions/</code>,绝不能进 <code>~/.wai/sessions</code>:那里是 evolve 与会话蒸馏的语料源,进去就成回声。</p><div class="refs">wk_merge.py:75</div></div>
+    </div>
+    <h3>落盘前的校验</h3>
+    <ul class="plain">
+      <li>输出里没有未闭合的 PAGE 块,最后有判定行;判 merged 就至少有一页。</li>
+      <li>页数不超上限:默认 5 页,资料收录 5 页,三方合并 1 页,体检拆页 4 页,概览 1 页。</li>
+      <li>每页路径在白名单内,frontmatter 有 title,正文非空。投稿带图片时输出里必须有目标页。</li>
+      <li>已有页面正文超过 400 字、改完缩短一半以上,且没有批准过,判 held 防误删。</li>
+      <li>全部通过才进 git:先写投稿分支,检查后再压进 <code>main</code>,见下一节。</li>
+    </ul>
+    <div class="refs">wk_merge.py:245 wk_merge.py:261 wk_merge.py:281 wk_run.py:119 wk_run.py:134</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>操作</th><th>prompt 里给什么</th><th>任务</th></tr></thead>
+        <tbody>
+          <tr><td><code>append</code></td><td>目标页</td><td>并入合适小节,去重,必要时加链接</td></tr>
+          <tr><td><code>revise</code></td><td>目标页</td><td>只改投稿涉及的部分</td></tr>
+          <tr><td><code>new</code></td><td>目标页(不存在)加 2 个关键词最相关的页</td><td>新建,可顺带给 1 到 2 个相关页加链接;目标已存在时自动改判为 <code>revise</code></td></tr>
+          <tr><td><code>ingest</code></td><td>资料节选(最多 6 万字)加 3 个相关页;图片资料附原图</td><td>必建 <code>sources/&lt;slug&gt;.md</code>,另外最多更新 4 个项目或主题页</td></tr>
+          <tr><td>三方合并</td><td>base、current、external 三份全文</td><td>保留两边改动;互斥时判 held。只有这种任务的 prompt 给模型 held 这个选项</td></tr>
+          <tr><td>分类概览</td><td>这一类全部页面的标题、摘要、问题(最多 3 万字)和概览现状</td><td>重写 <code>_overview.md</code>;本轮有页面变动的分类各跑一次</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_run.py:95 wk_run.py:205 wk_run.py:305 wk_merge.py:199</div>
+  </section>
+
+  <section id="s-git" aria-labelledby="h-git">
+    <h2 id="h-git">版本历史与撤回</h2>
+    <p><code>~/.wai/evolve/wiki</code> 本身是一个 git 仓库,首次运行时自动 <code>git init</code>,把现有知识库作为第一条提交。<code>main</code> 是唯一长期分支,工作目录永远停在 <code>main</code>:检索工具和镜像推送直接读工作目录,所以投稿分支只写对象库,用临时 index 加 <code>commit-tree</code> 生成,从不 checkout。合并和撤回都先用 <code>merge-tree</code> 预判,有冲突就停下,不动任何文件。</p>
+    <figure data-graph="git"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>进仓库的</h3><p><code>wiki/</code> 下的三类页面与 <code>assets/</code>、<code>raw/</code>、<code>AGENTS.md</code>、<code>START_HERE.md</code>。<code>state/</code>、<code>inbox/</code>、<code>config.json</code>、<code>wiki/you/</code>、<code>index.md</code>、<code>log.md</code>、<code>.trash/</code> 写在 <code>.git/info/exclude</code> 里。提交身份固定为 wai,钩子关掉。</p><div class="refs">wk_git.py:14 wk_git.py:15 wk_git.py:24 wk_git.py:35</div></div>
+      <div class="bound"><h3>提交说明</h3><p>标题是投稿名(没有就用目标页)加操作与目标,正文写投稿方与来源,末行 <code>Proposal: &lt;id&gt;</code>。撤回按这一行找提交。</p><div class="refs">wk_git.py:63 wk_git.py:121</div></div>
+      <div class="bound"><h3>squash 合并</h3><p>预判干净时,在 <code>HEAD</code> 上用合并后的树生成一条单亲提交,快进 <code>main</code>,再删掉投稿分支。冲突时回执列出冲突页面,分支原样保留,页面不被覆盖。</p><div class="refs">wk_git.py:98 wk_git.py:104 wk_merge.py:303</div></div>
+      <div class="bound"><h3>批准不再调模型</h3><p>缩短过半、体检修订这两种暂扣的产出已经在分支上,批准后下一次消费直接合并分支。暂扣期间 <code>main</code> 上同一页被别的投稿改过,旧分支就合不进去了:这时作废旧分支,按现在的页面重跑一次合并回合,仍按已批准处理,不会把同一个冲突再退回给你。</p><div class="refs">wk_run.py:218 wk_run.py:225 wk_git.py:115</div></div>
+      <div class="bound"><h3>维护提交</h3><p>概览重写、删页、三方冲突的人工裁决、你手改的 <code>AGENTS.md</code> 不走投稿分支,由 <code>snapshot()</code> 在每轮结束、每次开分支和合并之前收进 <code>main</code>,说明是「维护:概览、规则与手改」。删页与裁决带 <code>Proposal:</code> 行,可以撤回。</p><div class="refs">wk_git.py:43 wk_run.py:92 wk_run.py:428 wk_run.py:573</div></div>
+      <div class="bound"><h3>撤回</h3><p><code>wk_run.py revert &lt;id&gt;</code> 按 <code>Proposal:</code> 行找到提交,生成一条带 <code>Reverts: &lt;id&gt;</code> 的反向提交,然后记日志、发 <code>reverted</code> 事件、重建目录、同步向量索引、推镜像。该投稿之后同一页又被改过时撤回会冲突,只报告页面;撤回过的再撤一次会被拒。</p><div class="refs">wk_git.py:137 wk_run.py:583</div></div>
+    </div>
+    <h3>wai 怎么知道这套流程</h3>
+    <p>模型没有读提交历史的工具。它对 git 流程的了解只来自三段文字,以及 <code>wiki_status</code> 返回末尾的「版本库」行:这条投稿还留在哪个分支,或者 <code>main</code> 上的提交号、是否已被撤回。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>文字</th><th>写给谁</th><th>讲了什么</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td><code>wiki_submit</code> 的描述</td><td>岛内会话与本机智能体</td><td>投稿先落在 <code>proposal/&lt;投稿编号&gt;</code> 上检查,通过后才压成 <code>main</code> 上的一条提交,读到的页面始终是 <code>main</code></td><td class="num">EventKitHTTPServer.swift:387</td></tr>
+          <tr><td><code>wiki_status</code> 的描述</td><td>岛内全部会话</td><td>分支、squash、没通过留在分支、冲突等用户裁决、维护提交、用户在终端用 <code>revert</code> 撤回;命中注入闸或删页的投稿暂扣在收件箱里,等你在首页「等你处理」里决定,只能按投稿编号查,别去文件系统里找</td><td class="num">memory.json:79</td></tr>
+          <tr><td><code>START_HERE.md</code> 的「版本历史」一段</td><td>Drive 上的外部智能体</td><td>同样的分支与合并规则;镜像里没有 <code>.git</code>,以回执为准</td><td class="num">START_HERE.md:71</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_git.py:126 wk_run.py:552</div>
+  </section>
+
+  <section id="s-assets" aria-labelledby="h-assets">
+    <h2 id="h-assets">页面图片</h2>
+    <p>带图片的投稿只能走收件箱的文件夹形态:<code>inbox/proposals/&lt;任意名&gt;/</code> 里放 <code>proposal.md</code> 和图片文件,frontmatter 的 <code>assets</code> 每张图一行「文件名、来源、许可证」,用竖线分隔,正文按文件名引用。<code>wiki_submit</code> 工具的参数里没有图片,所以图片只能由能写收件箱的投稿方提交。</p>
+    <div class="refs">wk_queue.py:129 wk_queue.py:156 START_HERE.md:44 EventKitHTTPServer.swift:387</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>环节</th><th>规则</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>就绪</td><td>文件夹里有 <code>proposal.md</code>,每个文件都写稳,且没有 Drive 还在下载的临时文件</td><td class="num">wk_queue.py:129</td></tr>
+          <tr><td>校验</td><td>只收 SVG、PNG、WebP;单张不超过 5MB;来源与许可证必填;SVG 不许含脚本、事件属性、<code>javascript:</code>、<code>foreignObject</code>;文件夹里每个文件都要登记;文件名已被别的页面占用就拒;单文件投稿声明了图片也拒</td><td class="num">wk_gate.py:94<div class="refs">wk_common.py:32 wk_common.py:33</div></td></tr>
+          <tr><td>合并</td><td>正文里按文件名的引用改写成 <code>../assets/&lt;页面 slug&gt;/文件名</code>;图片随投稿分支一起写进对象库,squash 后落到 <code>wiki/assets/&lt;slug&gt;/</code>;来源与许可证登记进页面 frontmatter</td><td class="num">wk_run.py:145<div class="refs">wk_merge.py:266 wk_merge.py:292</div></td></tr>
+          <tr><td>分支检查</td><td>页面登记的图片缺来源或许可证、正文引用的图片不存在,判 rejected,分支保留</td><td class="num">wk_lint.py:97</td></tr>
+          <tr><td>体检与镜像</td><td>体检另外统计图片死链和未登记许可证的图片;推送时图片按 sha1 原样复制到镜像,<code>catalog.jsonl</code> 带每张图的路径、来源、许可证</td><td class="num">wk_lint.py:76<div class="refs">wk_mirror.py:234 wk_nav.py:70</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-internal" aria-labelledby="h-internal">
+    <h2 id="h-internal">内部来源</h2>
+    <h3>资料收录</h3>
+    <p>先抽取再搬运:抽取成功才把文件从收件箱搬进 <code>raw/&lt;日期&gt;-&lt;slug&gt;.&lt;扩展名&gt;</code>,然后生成内部 <code>ingest</code> 提案,目标是一页新的 <code>sources/&lt;slug&gt;.md</code>。每轮最多 3 份,单份不超过 20MB。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>类型</th><th>怎么抽</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>md、txt</td><td>原样,取第一个标题作标题</td><td class="num">wk_extract.py:105</td></tr>
+          <tr><td>html</td><td>标准库 <code>html.parser</code> 去掉脚本、样式、导航、页眉页脚,保留标题层级与列表</td><td class="num">wk_extract.py:66</td></tr>
+          <tr><td>PDF</td><td>岛进程的 <code>POST /wiki/extract</code>:PDFKit 取文本层;某页少于 20 字(扫描件)就 2 倍渲染后走 Vision OCR;页码写成 <code>&lt;!-- p.N --&gt;</code>;上限 200 页</td><td class="num">WikiBridge.swift:155<div class="refs">wk_extract.py:16</div></td></tr>
+          <tr><td>图片</td><td>同一端点 Vision OCR(简体中文与英文);合并回合再附上原图</td><td class="num">WikiBridge.swift:178<div class="refs">wk_run.py:116</div></td></tr>
+          <tr><td>其他</td><td>rejected,回执写明类型不支持</td><td class="num">wk_extract.py:128</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>PDF 与 OCR 放在岛进程,因为工具链的 python3 没有 pyobjc,PDFKit 和 Vision 只在 GUI 进程里可用。端点不可达时资料留在收件箱原地、回执 failed,三次后 rejected。端点只读知识库根与配置的 Drive 目录之下的文件,解析符号链接后比对前缀,不当通用文件读取器。</p>
+    <div class="refs">wk_extract.py:82 wk_ingest.py:50 WikiBridge.swift:112 EventKitHTTPServer.swift:134</div>
+
+    <h3>会话蒸馏</h3>
+    <ul class="plain">
+      <li><b>两份原料各管一半:</b>evolve 的任务层 <code>tasks.jsonl</code> 交代这段会话做了什么、用户怎么说、怎么纠正、结果如何,每轮只留最后一条命令;内核 Phase 1 抽出的 <code>raw_memory</code>(<code>memories_1.sqlite</code> 的 <code>stage1_outputs</code>,只读打开)是读会话原文写的,交代怎么做的、踩了什么坑、东西在哪。只在维护轮里跑。</li>
+      <li><b>筛选不调模型:</b>任务结束超过 2 小时;做过事(有 action 轮)或有一段不少于 300 字的回答;纯闲聊与放弃的任务跳过。首次开启只回溯 14 天。</li>
+      <li><b>一次整理的单位:</b>一份 <code>raw_memory</code>(一条线程)加上它覆盖到的、还没整理过的任务;<code>raw_memory</code> 的 <code>source_updated_at</code> 不早于任务结束时刻减 60 秒,就算覆盖到。还没被覆盖的任务先等着,结束满 36 小时仍没有(那条线程不抽取或抽取一直失败),就单独按任务视图整理。整理时先看有没有覆盖,学习管线隔得再久,只要那时已经抽出来就照样用;最慢的是主会话:静置 6 小时才换线程,收尾之后再闲置 6 小时才进抽取窗口,抽取每小时一次,合起来半天出头。每轮最多整理 5 次,按任务出现的顺序。</li>
+      <li><b>视图:</b>有 <code>raw_memory</code> 时,视图是这些任务的提纲(目标、用户原话、纠正、结果)加上 <code>raw_memory</code> 每个任务块里的「可复用知识」「踩坑与改法」「参考」三节,最多 2.4 万字;偏好信号那一节归画像,不进视图。只按任务看时,视图是任务的逐轮记录(用户原话、做法、回答、纠正、失败分支、结果),最多 1.4 万字。</li>
+      <li><b>项目归属:</b>读第一个任务 rollout 首行的 <code>cwd</code>,不是家目录就映射到 <code>projects/&lt;目录名&gt;</code>,否则只许写 <code>topics/</code>;蒸馏不写 <code>sources/</code>。</li>
+      <li><b>产出:</b>每次整理 0 到 3 条提案,prompt 明示宁缺毋滥,偏好与习惯交给画像。提案署名 <code>wai-distill</code>,元数据带第一个任务的 id 和线程号。模型调用失败不推进水位,下一轮重试。</li>
+      <li><b>水位:</b><code>state/distill.json</code> 里 <code>done</code> 记整理过的任务 id,<code>done_raw</code> 记整理过的 <code>raw_memory</code>,键是「线程号@抽取时的线程更新时间」。同一份只整理一次;线程后来又聊了、被重抽,新的那份带着还没整理的任务再来一次。</li>
+      <li><b>防回声:</b>任务视图里把 <code>wiki_search</code>、<code>wiki_read</code>、<code>wiki_submit</code> 的调用与回答剔掉,否则会把读到的页面原样再投回来;提纲里不带命令与回答。<code>raw_memory</code> 那几节不另做过滤,与已有页面重复的由合并回合判 duplicate。</li>
+    </ul>
+    <div class="refs">wk_distill.py:24 wk_distill.py:32 wk_distill.py:90 wk_distill.py:136 wk_distill.py:161 wk_distill.py:168 wk_distill.py:238 wk_distill.py:279 wk_distill.py:293 wk_distill.py:307</div>
+
+    <h3>体检</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>问题</th><th>发现</th><th>修复</th></tr></thead>
+        <tbody>
+          <tr><td>断链 <code>[[x]]</code></td><td>机械</td><td>revise 提案:改指向最相关的现有页,没有就改纯文本</td></tr>
+          <tr><td><code>sources</code> 指向不存在的 raw</td><td>机械</td><td>revise 提案:移除失效引用</td></tr>
+          <tr><td>孤儿页(没有入链)</td><td>机械</td><td>给关键词最相关的页提 revise,加一句链过去,不相关就判 rejected</td></tr>
+          <tr><td>页面超过 20KB</td><td>机械</td><td>revise 提案拆成主页加子页,最多 4 页;必然触发缩短阈值,每次都要你批准</td></tr>
+          <tr><td>矛盾或过时说法</td><td>模型,每 7 天一次</td><td>关键词近邻分簇,每簇最多 3 页,最多 3 簇;修订稿标「⚠ 待核实」,先暂扣给你看,批准后直接合并分支</td></tr>
+          <tr><td>图片死链、图片缺许可证</td><td>机械</td><td>只统计</td></tr>
+          <tr><td>暂扣积压超过 7 天</td><td>机械</td><td>只计数</td></tr>
+          <tr><td><code>.trash/</code> 超过 30 天</td><td>机械</td><td>直接删除,这是体检唯一直接执行的写操作,不涉及页面内容</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>每轮最多 5 条修复提案;同一问题在途时不重复提,处理完 7 天内不再提,记在 <code>lint_proposed.json</code>。</p>
+    <div class="refs">wk_lint.py:17 wk_lint.py:45 wk_lint.py:122 wk_lint.py:199 wk_lint.py:30</div>
+  </section>
+
+  <section id="s-mirror" aria-labelledby="h-mirror">
+    <h2 id="h-mirror">Drive 镜像</h2>
+    <p>设置里选一个 Drive 文件夹就开启,<code>drive_path</code> 只认可写的绝对路径;不选就完全本地,收件箱留在 <code>~/.wai/evolve/wiki/inbox/</code>,流程不变。Drive 客户端的「在线访问」和「镜像文件」两种模式都可以。</p>
+    <div class="refs">wk_common.py:80 wk_common.py:101</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>推送</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td><code>wiki/</code></td><td>全部页面,页末附反向链接小节(以 <code>&lt;!-- wai:backlinks --&gt;</code> 标记);<code>you/</code> 里除 <code>identity.md</code> 以外的文件;<code>index.md</code>、<code>log.md</code>;<code>assets/</code> 里的图片</td></tr>
+          <tr><td>根目录</td><td><code>START_HERE.md</code>、<code>index.md</code>、<code>catalog.jsonl</code>、<code>status.json</code></td></tr>
+          <tr><td><code>inbox/README.md</code></td><td><code>START_HERE.md</code> 的副本</td></tr>
+          <tr><td><code>raw/</code></td><td>默认不推,「同时镜像原始资料」打开才推</td></tr>
+          <tr><td>永不推</td><td><code>state/</code>、<code>config.json</code>、向量库、<code>.git</code>、<code>wiki/you/identity.md</code>(镜像端已有的副本在推送时删除)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_mirror.py:184 wk_mirror.py:187 wk_nav.py:79</div>
+    <p>只写内容真正变了的文件(比 sha1)。本地已删除的页面,若镜像端那份仍是上次推的版本,一并删除。每次推送都在 <code>state/mirror.json</code> 记下每个文件的 sha1 与 stat(大小加修改时间),页面另存一份到 <code>state/mirror-base/</code> 作三方合并的 base。</p>
+    <h3>镜像端改动转提案</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>镜像端现象</th><th>处理</th></tr></thead>
+        <tbody>
+          <tr><td>stat 与记录一致</td><td>直接跳过,不读文件(「在线访问」模式下读文件会触发下载)</td></tr>
+          <tr><td>页面被改了</td><td>外部版本存 <code>state/overwritten/&lt;时间&gt;/</code>,生成 <code>drive-edit</code> 的 revise 提案,附 base 与 external;本轮不推这个文件,等合并结果出来再推</td></tr>
+          <tr><td>只是反向链接小节变了</td><td>忽略</td></tr>
+          <tr><td>多了一个页面</td><td><code>new</code> 提案</td></tr>
+          <tr><td>页面不见了</td><td><code>delete</code> 提案,一律暂扣,批准后移到 <code>wiki/.trash/</code></td></tr>
+          <tr><td>派生文件被改(目录、catalog、you)</td><td>存副本后照常覆盖</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_mirror.py:109 wk_mirror.py:138 wk_mirror.py:164 wk_run.py:85</div>
+    <div class="bounds">
+      <div class="bound"><h3>换镜像目录时清零</h3><p><code>mirror.json</code> 记着上次推送的目录。目录一换,推送记录与 <code>mirror-base/</code> 清空,所有还没处理完的 <code>drive-edit</code> 提案作废,回执 rejected。否则新目录里「还没有」的页面会被误判成「你删了它」。</p><div class="refs">wk_mirror.py:34</div></div>
+      <div class="bound"><h3>互斥时你来选</h3><p>两边改成互斥说法时合并回合判 held,设置页把 base、本地现状、Drive 改动三份并排,你选一份,被选中的版本直接作为页面内容。</p><div class="refs">wk_run.py:556 KnowledgeSettingsSection.swift:426</div></div>
+    </div>
+  </section>
+
+  <section id="s-notify" aria-labelledby="h-notify">
+    <h2 id="h-notify">主会话怎么知道</h2>
+    <p>处理走隔离,主会话只拿结果。每次发现投稿、写回执、你裁决、撤回,都往 <code>state/events.jsonl</code> 追加一行事件。事件只有元数据:<code>seq</code>、时间、种类、id、来源、投稿方、操作、目标、标题、页面、原因、摘要、尝试次数;投稿正文与资料节选永远不进事件。<code>seq</code> 单调递增,文件超过 2000 行截掉旧的一半。</p>
+    <div class="refs">wk_common.py:449 wk_common.py:472 wk_common.py:516</div>
+    <figure data-graph="notify"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>事件</th><th>何时</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td><code>enqueued</code></td><td>外部提案第一次写稳并解析成功,同 id 只发一次;收件箱里的资料抽取成功</td><td class="num">wk_queue.py:214<div class="refs">wk_ingest.py:94</div></td></tr>
+          <tr><td><code>held</code>、<code>merged</code>、<code>rejected</code>、<code>failed</code></td><td>写对应回执时;<code>.dup</code> 回执不发</td><td class="num">wk_queue.py:324</td></tr>
+          <tr><td><code>approved</code>、<code>user_rejected</code></td><td>你批准或拒绝</td><td class="num">wk_queue.py:456<div class="refs">wk_queue.py:468</div></td></tr>
+          <tr><td><code>reverted</code></td><td>撤回成功,沿用该投稿第一条事件的来源、投稿方与目标</td><td class="num">wk_run.py:592</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>岛侧的 <code>WikiEventFeed</code> 在 tick 或维护轮结束、App 启动 6 秒后、你裁决之后,经 <code>wk_run.py events --after &lt;seq&gt;</code> 读增量,水位存 <code>island.wikiEventSeq</code>。它还盯着 <code>state/events.jsonl</code>:不管哪个进程写了事件(内核的 <code>wiki_withdraw</code>、终端里跑的 <code>wk_run.py</code>),写停 0.4 秒后让首页「等你处理」、时间线与设置页重读,不用等下一轮维护;这一下不推进水位、不起通知轮,免得一份投稿的入队与纳入拆成两轮通知。文件被截短换成新文件时改盯新的。首次启用只记当前最大值,不回放历史;启动那一次读到的都是离线期间的事。</p>
+    <div class="refs">WikiEventFeed.swift:341 WikiEventFeed.swift:302 AppDelegate.swift:63</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>呈现</th><th>内容</th><th>进模型上下文</th><th>代码</th></tr></thead>
+        <tbody>
+          <tr><td>首页「知识库投稿」卡</td><td>主会话里不再插卡片。首页时间线上相邻的投稿(中间没有别的事、前后相隔不到 30 分钟)合成一张卡,挂在最后一份的时刻:卡头一句汇总,下面列最近 4 份(状态点、一句话、时刻),多出的写「还有 N 份」;收件箱来的投稿还在处理时也列出来(蓝色呼吸点)。点一份在右侧看那一份,点卡片别处开「知识库投稿」总览,卡上不另放按钮;两个标签共用一份缓存。每批事件都让首页马上重读,不等两分钟一轮。往日存档里仍是一份一条,显示时再合;处理中的不进存档</td><td>否</td><td class="num">HomeTimeline.swift:421<div class="refs">HomeTimeline.swift:70 HomeTimeline.swift:409 HomeTimelineCards.swift:339 HomeBoardModel.swift:84 WikiSubmissionViews.swift:3</div></td></tr>
+          <tr><td>主窗口「知识库」页</td><td>侧边栏「搜索」下面的入口。左栏是搜索框、分类(全部、项目、主题、资料、关于你)、排序(最近更新、最早更新、按标题)和页面列表,右边读选中的那页。直接读 <code>wiki/</code> 目录的页面头与正文,<code>_overview</code> 不列;每批事件到了重读。页面互链 <code>[[topics/x]]</code> 换成可点的链接,在本页跳;「关于你」标明是画像生成的只读视图。这一页不写知识库,改动仍走投稿队列</td><td>否</td><td class="num">WikiLibrary.swift:56<div class="refs">WikiLibrary.swift:148 WikiLibrary.swift:269 WikiLibraryView.swift:4 DesktopSidebar.swift:35 TranscriptLinkRouter.swift:18</div></td></tr>
+          <tr><td>通知轮</td><td>外部投稿入队、纳入、没有纳入、等你确认时进主会话的待投表。一批里全是入队(「已收下」)就不起轮,经 <code>thread/inject_items</code> 作为一条开发者消息记进主会话的历史;有别的状态就整批经通知队列起一轮,这一轮的正文不上屏,模型要告诉你就调 <code>tell_user</code>。纳入带处理结果摘要。没有纳入与失败只给投稿编号,并提示模型先用 <code>wiki_status</code> 查清原因,再用人话告诉你;等你确认的写明在首页「等你处理」里,也带投稿编号</td><td>是</td><td class="num">SessionCenter+Wiki.swift:43<div class="refs">SessionCenter+Wiki.swift:84 SessionCenter+Sessions.swift:147 WikiEventFeed.swift:187 WikiEventFeed.swift:197</div></td></tr>
+          <tr><td>系统通知</td><td>只在等你确认时;不挂主会话,也不标它未读</td><td>否</td><td class="num">SessionCenter+Wiki.swift:94</td></tr>
+          <tr><td>首页「等你处理」</td><td>待确认的投稿也列在主窗口首页,可以直接「收录」「不收录」或「先放着」;暂扣之后这页又被别的投稿改过并纳入的,那一行补一句「这页后来已被别的投稿改过」</td><td>否</td><td class="num">NeedsYou.swift:109<div class="refs">HomePanels.swift:280 WikiHeldQueue.swift:84 wk_queue.py:406</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="plain">
+      <li>判断外部只看 <code>source</code>,不看署名;署名走固定显示名表(<code>claude-web</code> 显示为 Claude 网页版),表外的加「外部:」前缀。</li>
+      <li>内部来源只在等你确认时发系统通知,不起通知轮;有了结果照样上首页投稿卡。岛内会话自己用 <code>wiki_submit</code> 改页面的投稿只上首页投稿卡。</li>
+      <li>同一条投稿不连发:一批增量里同 id 只取最新状态;待投表以投稿编号为键,主会话忙时新状态原地替换。失败只在模型还不知道这条投稿时投一次,之后的重试失败不再投。</li>
+      <li>主动性「关」时待投的通知丢弃(首页投稿卡照常);静默时段内通知轮攒着,时段结束后投出,系统通知不发。</li>
+      <li>启动时读到的离线事件合成一句摘要,例如「你不在的时候,Claude 网页版有 2 条投稿收进了知识库,还有 1 条等你确认」,投一轮通知。</li>
+    </ul>
+    <div class="refs">WikiEventFeed.swift:50 WikiEventFeed.swift:65 SessionCenter+Wiki.swift:12 SessionCenter+Wiki.swift:81 WikiEventFeed.swift:222 SessionCenter+Wiki.swift:52</div>
+  </section>
+
+  <section id="s-search" aria-labelledby="h-search">
+    <h2 id="h-search">检索</h2>
+    <h3>wai 自己:wiki_search 与 wiki_read</h3>
+    <ul class="plain">
+      <li>页面按二级标题分块写进 evolve 的向量库,<code>kind="wiki"</code>,id 为 <code>wiki:&lt;路径&gt;#&lt;块号&gt;</code>,另加一块 <code>#q</code> 专放 <code>questions</code>。只重算文本变了的块;embedding 后端指纹 <code>wiki_embed_sig</code> 变了就整批重算。embedding 离线时跳过同步。</li>
+      <li>检索是关键词与向量的倒数排名融合,k 取 60。关键词按字段加权(标题、别名乘 3,问题、关键词、摘要乘 2,正文乘 1),中文用二元组切词,再乘以查询词覆盖率;向量取 <code>min_score = 0.3</code>。embedding 离线时只剩关键词,结果里注明。</li>
+      <li>空结果不回裸列表,回 <code>{"hits": [], "note": …}</code>,说清共几页、去哪浏览,避免模型把「没搜到」说成「库是空的」。</li>
+      <li><code>wiki_read</code> 只读 <code>wiki/</code> 与 <code>raw/</code>,非文本资料读 <code>.extracted.md</code>,单次最多 12 万字。</li>
+    </ul>
+    <div class="refs">wk_search.py:115 wk_search.py:144 wk_search.py:20 wk_search.py:99 wk_search.py:174 wk_search.py:182 wk_search.py:209</div>
+    <h3>外部智能体</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>谁</th><th>摸得到什么</th><th>怎么查</th></tr></thead>
+        <tbody>
+          <tr><td>Claude 网页版、Gemini 等</td><td>只有 Drive:列目录、读文件</td><td>按 <code>START_HERE.md</code> 自助:分类概览,再用 <code>catalog.jsonl</code> 按问法匹配 <code>questions</code>、<code>aliases</code>、<code>keywords</code>,读页面,沿正文链接与反向链接扩展,必要时读 raw</td></tr>
+          <tr><td>本机 Claude Code、Codex CLI</td><td>回环地址</td><td>连 <code>http://127.0.0.1:8731/mcp/wiki</code>,拿到与岛内同一份 <code>wiki_search</code>、<code>wiki_read</code>、<code>wiki_submit</code>;设置页给一行可复制的 <code>claude mcp add</code> 命令</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>/mcp/wiki</code> 只暴露这三个工具,提醒、日历和其他岛内工具一个都不带;调其他名字直接回「未知工具」。端点与 <code>/mcp</code> 一样只监听回环接口,本身没有令牌校验。知识库不提供代答:提问方本身就是模型,自己查能做到同样的事,力气花在静态导航面上,也就是 <code>questions</code> 字段、分类概览、反向链接和 <code>catalog.jsonl</code>。</p>
+    <div class="refs">EventKitHTTPServer.swift:127 EventKitHTTPServer.swift:356 EventKitHTTPServer.swift:459 EventKitHTTPServer.swift:34 KnowledgeSettingsSection.swift:25</div>
+  </section>
+
+  <section id="s-profile" aria-labelledby="h-profile">
+    <h2 id="h-profile">与画像的分工</h2>
+    <p>画像回答「你是谁、习惯怎样」,一行一条原子事实,高置信部分常驻系统提示词;它的写入、固结和召回在<a href="memory-and-evolve.html">记忆与自进化</a>。知识库这边只需要守住三条边界。</p>
+    <div class="bounds">
+      <div class="bound"><h3>wiki/you 是只读视图</h3><p>每轮从 <code>profile.jsonl</code> 重新渲染成 <code>wiki/you/</code> 下按类别分的几页,内容没变的文件不重写。任何以它为目标的提案都被拒,回执提示去岛内用 <code>remember</code> 或在设置页修改。</p><div class="refs">wk_you.py:40 wk_gate.py:80</div></div>
+      <div class="bound"><h3>检索互不串味</h3><p><code>recall</code> 默认排除 <code>kind="wiki"</code>;<code>wiki_search</code> 只查 <code>kind="wiki"</code>;evolve 建向量索引时保留 <code>wiki:</code> 前缀的块,不把页面向量清掉。<code>wiki/you/</code> 不进向量索引,同一条事实不会在两个工具里都命中。</p><div class="refs">evolve/recall.py:74 evolve/pipeline.py:700 wk_common.py:354</div></div>
+      <div class="bound"><h3>分工写进工具描述</h3><p>查用户偏好用 <code>recall</code>,查事情本身用 <code>wiki_search</code>;记用户偏好用 <code>remember</code>,记事实与结论用 <code>wiki_submit</code>。会话蒸馏的 prompt 也明说偏好交给画像。</p><div class="refs">EventKitHTTPServer.swift:373 wk_distill.py:197</div></div>
+    </div>
+  </section>
+
+  <section id="s-tools" aria-labelledby="h-tools">
+    <h2 id="h-tools">工具、设置与命令行</h2>
+    <p>知识库给模型的五个工具分在两处。检索与投稿三件套是岛的 MCP 工具,内核经 <code>mcp_servers.waisland</code> 连岛,每个会话用带会话 key 的地址 <code>/mcp/s/&lt;key&gt;</code>;<code>wiki_status</code> 与 <code>wiki_withdraw</code> 在内核,属于 <code>island_memory</code> 一组,主会话、侧聊和 bot 都开着。</p>
+    <div class="refs">AppServerBridge.swift:894 AppServerBridge.swift:358 spec_plan.rs:822</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>工具</th><th>定义在哪</th><th>审批</th><th>做什么</th></tr></thead>
+        <tbody>
+          <tr><td><code>wiki_search</code></td><td>岛,<code>EventKitHTTPServer</code></td><td>只读注解,不弹卡</td><td>检索页面,返回路径、标题、摘要、片段<div class="refs">EventKitHTTPServer.swift:372 EventKitHTTPServer.swift:328</div></td></tr>
+          <tr><td><code>wiki_read</code></td><td>岛</td><td>只读注解,不弹卡</td><td>读页面或 raw 全文,带来源标记<div class="refs">EventKitHTTPServer.swift:380</div></td></tr>
+          <tr><td><code>wiki_submit</code></td><td>岛</td><td>非破坏、非开放世界,不弹卡</td><td>往收件箱写提案或资料,立即返回编号,不阻塞会话;成功后提前触发 tick<div class="refs">EventKitHTTPServer.swift:504 EventKitHTTPServer.swift:334</div></td></tr>
+          <tr><td><code>wiki_status</code></td><td>内核,<code>island_memory</code></td><td>只读</td><td>按投稿编号查处理经过和版本库位置,只读本机事件流,不读外部可写的回执;还暂扣着的,写明暂扣之后这页又被哪些投稿改过,以及现在等你在首页决定<div class="refs">island_memory.rs:90 wk_run.py:524</div></td></tr>
+          <tr><td><code>wiki_withdraw</code></td><td>内核,<code>island_memory</code></td><td>写</td><td>只在主会话和侧聊里能用:你在会话里明说不要某条暂扣的投稿时,模型按投稿编号撤下,理由记进处理记录,事件流一写首页那条就消失;收录只能你自己点<div class="refs">island_memory.rs:103 wk_queue.py:475</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>设置 ▸ 学到的关于我 ▸ 知识库</h3>
+    <ul class="plain">
+      <li>启用知识库,默认关,需要「启用自进化」开着。</li>
+      <li>镜像到 Google Drive:选择、更换、清除,显示上次推送时间或不可写原因;打开后可以再开「同时镜像原始资料」。</li>
+      <li>页面数与资料数,队列里待处理、等你确认、本周合并的条数,体检问题数,上次维护时间。</li>
+      <li>给本机其他智能体用:复制 <code>claude mcp add</code> 命令。</li>
+      <li>待你确认的投稿:每条显示投稿方、操作、目标、暂扣原因、正文预览;「查看」读全文,「批准」「拒绝」,冲突项是「对比三份…」。</li>
+      <li>最近动态:事件流最近 20 条,每条一句,与卡片同一套说法。</li>
+    </ul>
+    <div class="refs">LearnedSettingsTab.swift:189 KnowledgeSettingsSection.swift:8 WikiEventFeed.swift:166</div>
+    <p>任务列表里另有一行内置只读的「知识库处理」,显示上次运行与队列,可以「立刻跑」。Swift 侧不重做任何队列语义,全部调 <code>wk_run.py</code> 的子命令:</p>
+<pre>run [--no-model] [--force]      tick      push      status      init
+held      held-show &lt;id&gt;      approve &lt;id&gt;      reject &lt;id&gt;
+versions &lt;id&gt;      resolve &lt;id&gt; --pick base|current|external      revert &lt;id&gt;
+events --after &lt;seq&gt; [--limit N]      history --id &lt;id&gt;
+submit(stdin 传 JSON)      search --query &lt;q&gt; [--k N]      read --path &lt;p&gt;
+config [--enabled true|false] [--drive-path P] [--push-raw true|false]</pre>
+    <div class="refs">JobsSettingsPage.swift:373 wk_run.py:628</div>
+  </section>
+
+  <section id="s-store" aria-labelledby="h-store">
+    <h2 id="h-store">存储速查</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>路径或键</th><th>内容</th><th>谁写</th></tr></thead>
+        <tbody>
+          <tr><td><code>~/.wai/evolve/wiki/config.json</code></td><td><code>enabled</code>、<code>drive_path</code>、<code>push_raw</code></td><td>设置页,经 <code>wk_run.py config</code></td></tr>
+          <tr><td><code>~/.wai/evolve/wiki/wiki/</code></td><td>页面、图片、目录、日志、画像视图、回收站</td><td>页面与图片只经合并回合和 git;目录、日志、画像视图由程序重建</td></tr>
+          <tr><td><code>~/.wai/evolve/wiki/raw/</code></td><td>原始资料与 <code>.extracted.md</code></td><td><code>wk_ingest.py</code></td></tr>
+          <tr><td><code>state/queue.json</code></td><td>每条提案的状态、尝试次数、原因、批准标记、冲突标记</td><td>队列</td></tr>
+          <tr><td><code>state/events.jsonl</code></td><td>事件流,只驱动岛上的提醒,回执才是对外的真相</td><td><code>emit_event</code></td></tr>
+          <tr><td><code>state/mirror.json</code></td><td>推送目录、每个文件的 sha1 与 stat、待合并的外部改动</td><td><code>wk_mirror.py</code></td></tr>
+          <tr><td><code>state/status.json</code></td><td>上一次维护轮与 tick 的各阶段统计和计数</td><td><code>wk_run.py</code></td></tr>
+          <tr><td><code>~/.wai/evolve/index.sqlite</code></td><td>向量库里 <code>kind="wiki"</code> 的那部分</td><td><code>wk_search.sync_index</code></td></tr>
+          <tr><td><code>~/.wai/evolve/evolve.log</code></td><td>每次维护轮一行 <code>wiki merged=… held=… mirror=…</code></td><td><code>pipeline.run_wiki</code></td></tr>
+          <tr><td><code>island.wikiEventSeq</code></td><td>事件水位</td><td>岛</td></tr>
+          <tr><td><code>WAI_WIKI_ROOT</code>、<code>WAI_WIKI_STABLE_SECS</code>、<code>WAI_EVOLVE_PORT</code></td><td>覆盖知识库根、收件箱静置秒数(默认 30)、岛端点端口(默认 8731)</td><td>环境变量</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">wk_common.py:63 wk_run.py:434 evolve/pipeline.py:740 SettingsStore.swift:64 SettingsStore.swift:72 EventKitHTTPServer.swift:22</div>
+  </section>
+
+  <section id="s-debug" aria-labelledby="h-debug">
+    <h2 id="h-debug">排障</h2>
+    <p>先看这一轮到底做了什么:<code>grep "wiki " ~/.wai/evolve/evolve.log | tail -5</code>,再在仓库根跑 <code>python3 app-desktop/tools/wiki/wk_run.py status</code>;打包后同一脚本在 <code>Waisland.app/Contents/Resources/tools/wiki/</code>。查一条投稿的来龙去脉用 <code>wk_run.py history --id &lt;id&gt;</code>,和 <code>wiki_status</code> 返回的是同一份。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>现象</th><th>根因</th><th>查什么</th></tr></thead>
+        <tbody>
+          <tr><td>Drive 里没有文件</td><td>还没跑过推送,或路径不可写、是相对路径</td><td>设置页 Drive 那行的说明;<code>state/mirror.json</code> 的 <code>dest</code> 与 <code>last_push</code></td></tr>
+          <tr><td>设置页突然多了「删除页面」待确认</td><td>镜像端确实删了文件</td><td>回执与 <code>log.md</code>;换目录时这类提案会自动作废,日志里有 <code>mirror-dest</code> 一行</td></tr>
+          <tr><td>投稿一直没回执</td><td>文件还没写稳、是 <code>.tmp</code> 或冲突副本、App 没开、「启用自进化」关着</td><td><code>inbox/proposals/</code> 里的文件名与修改时间;镜像 <code>status.json</code> 的 <code>last_online</code>;<code>state/status.json</code> 的 <code>last_tick</code></td></tr>
+          <tr><td>回执 rejected,说是保留名</td><td>投稿用了 <code>wai-</code> 开头或 <code>drive-edit</code> 署名,或内部 id 前缀</td><td>换署名或 id</td></tr>
+          <tr><td>回执 failed 反复出现</td><td>模型输出不合格</td><td><code>state/sessions/</code> 下的 rollout;满 3 次转 rejected</td></tr>
+          <tr><td>投稿一直停在「稍后会再试」</td><td>模型网关不可用,原因写在 failed 回执里</td><td>设置 ▸ 模型里蒸馏模型的提供商与 Key;网关恢复后下一次 tick 自动处理,不会转 rejected</td></tr>
+          <tr><td>PDF 一直 failed</td><td>岛端点不可达(离开岛跑 pipeline),或路径不在允许目录</td><td>用岛拉起;看 <code>/wiki/extract</code> 是否回 403</td></tr>
+          <tr><td>投稿等你确认,原因是合并冲突</td><td>重跑后的产出刚开分支,同一页又被别的投稿抢先改了(批准会再重跑一次)</td><td><code>git diff main...proposal/&lt;id&gt;</code>;回执列出了冲突页面</td></tr>
+          <tr><td><code>wiki_search</code> 只有关键词结果</td><td>embedding 离线</td><td>设置 ▸ 模型 ▸ Embedding</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-why" aria-labelledby="h-why">
+    <h2 id="h-why">为什么这样定</h2>
+    <div class="bounds">
+      <div class="bound"><h3>知识库与画像并存</h3><p>成段文字装偏好,一条事实会散在好几页,删不干净、没处挂置信,模型改写页面时还会把旧说法带回来。所以偏好留在画像,知识库只记事。</p></div>
+      <div class="bound"><h3>单写者加提案队列</h3><p>Drive 无锁、最终一致,多方直接改页会互相覆盖而没人察觉,还绕过注入闸。代价是外部写入有一轮延迟,只能看回执。</p></div>
+      <div class="bound"><h3>本地是真相源</h3><p>同步盘里批量读写不稳,<code>.git</code> 和向量库放进同步盘容易损坏。Mac 离线时外部看到的是上次推送的版本。</p></div>
+      <div class="bound"><h3>git 管版本,工作目录不动</h3><p>每条投稿一条可撤回的提交,冲突先预判再落地;检索和推送读的工作目录永远是 <code>main</code>,投稿分支上的半成品不会被读到。</p></div>
+      <div class="bound"><h3>注入闸用规则</h3><p>可单测、可解释、不受被检文字影响。误报交给你看一眼,漏报靠读回标记兜住。</p></div>
+      <div class="bound"><h3>合并回合只读加哨兵</h3><p>写盘的路径、体积、缩短阈值全在 Python 里校验,模型拿不到写文件的工具。代价是每次都要把材料全塞进 prompt。</p></div>
+      <div class="bound"><h3>tick 补维护轮的空档</h3><p>维护轮复用 evolve 的锁、模型配置与触发点,但 6 小时开关默认关;tick 只在有活时调模型,让外部投稿不必等到下次启动。</p></div>
+      <div class="bound"><h3>模块统一 wk_ 前缀</h3><p>evolve 已有 <code>distill.py</code>,后台回合又会 import 标准库 <code>queue</code>,同名模块在 <code>sys.path</code> 上会互相遮蔽。</p><div class="refs">app_server_turn.py:13</div></div>
+    </div>
+  </section>
+
+  <footer>本页由 Markdown 版改写为 HTML,事实按代码重新核对。图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  overview: {
+    title: "来源、入口与唯一的写入",
+    start: "merge",
+    nodes: [
+      { id: "ext", c: 0, r: 0, kind: "ext", label: "外部智能体", sub: "经 Drive 收件箱",
+        what: ["Claude 网页版、Gemini 等,只摸得到 Drive。", "按 `START_HERE.md` 把提案写进 `inbox/proposals/`,先写 `.tmp` 再改名。"], refs: ["START_HERE.md:31"] },
+      { id: "isl", c: 0, r: 1, kind: "island", label: "岛内会话", sub: "wiki_submit",
+        what: ["岛的 MCP 工具,写进同一个收件箱,不传署名时记 `wai-island`。", "成功后提前触发 tick。"], refs: ["EventKitHTTPServer.swift:504", "wk_run.py:601"] },
+      { id: "loc", c: 0, r: 2, kind: "ext", label: "本机智能体", sub: "/mcp/wiki",
+        what: ["Claude Code、Codex CLI 连回环端点,只拿到检索与投稿三件套。", "不传署名时记 `local-agent`。"], refs: ["EventKitHTTPServer.swift:127", "EventKitHTTPServer.swift:464"] },
+      { id: "usr", c: 0, r: 3, kind: "user", label: "你丢的资料", sub: "inbox/raw",
+        what: ["md、txt、html、pdf、图片直接放进 `inbox/raw/`。"], refs: ["wk_ingest.py:21"] },
+      { id: "mir", c: 0, r: 4, kind: "det", label: "镜像端手改", sub: "drive-edit",
+        what: ["推送记录与镜像端比对,改动、新增、删除都转成内部提案。"], refs: ["wk_mirror.py:109"] },
+      { id: "dis", c: 0, r: 5, kind: "det", label: "会话蒸馏", sub: "wai-distill",
+        what: ["只在维护轮里跑,一份 `raw_memory` 加上它覆盖到的任务整理一次,每次 0 到 3 条。", "没被 `raw_memory` 覆盖的任务等满 36 小时,只按任务视图整理。"], refs: ["wk_distill.py:238", "wk_distill.py:265"] },
+      { id: "lint", c: 0, r: 6, kind: "det", label: "体检", sub: "wai-lint",
+        what: ["断链、孤儿页、超大页、失效引用的修复提案,以及每 7 天一次的矛盾检查。"], refs: ["wk_lint.py:221"] },
+      { id: "inbox", c: 1, r: 1.5, kind: "store", label: "收件箱", sub: "proposals 与 raw",
+        what: ["开 Drive 时在 Drive 里,否则在 `~/.wai/evolve/wiki/inbox/`。", "只消费写稳的文件。"], refs: ["wk_common.py:101", "wk_queue.py:100"] },
+      { id: "int", c: 1, r: 5, kind: "store", label: "内部提案", sub: "state/internal",
+        what: ["wai 自己产生的提案,只在本地,不出现在 Drive 上。", "收件箱里的资料抽取成功后也变成这里的 `ingest` 提案。"], refs: ["wk_queue.py:226", "wk_ingest.py:93"] },
+      { id: "q", c: 2, r: 3.25, kind: "det", label: "消费队列", sub: "去重、校验、注入闸",
+        what: ["按 `based_on` 升序逐条处理,每轮最多 10 条提案、3 份资料。", "前置判定不过的直接写回执。"], refs: ["wk_run.py:274", "wk_queue.py:473"] },
+      { id: "merge", c: 3, r: 3.25, kind: "model", label: "合并回合", sub: "只读沙箱",
+        what: ["唯一写页面的地方。模型只输出哨兵块,Python 校验后写进投稿分支。"], refs: ["wk_merge.py:245"] },
+      { id: "main", c: 4, r: 3.25, kind: "store", label: "版本库 main", sub: "~/.wai/evolve/wiki",
+        what: ["真相源。投稿分支检查通过后 squash 进 `main`,工作目录永远停在 `main`。"], refs: ["wk_git.py:104"] },
+      { id: "mirror", c: 5, r: 2, kind: "store", label: "Drive 镜像", sub: "只读",
+        what: ["推页面、目录、`catalog.jsonl`、`status.json`;往回只收收件箱。"], refs: ["wk_mirror.py:187"] },
+      { id: "search", c: 5, r: 3.25, kind: "island", label: "检索工具", sub: "wiki_search、wiki_read",
+        what: ["直接读 `main` 的工作目录与向量库里 `kind=\"wiki\"` 的块。"], refs: ["wk_search.py:168", "wk_search.py:209"] },
+      { id: "rc", c: 3, r: 5, kind: "store", label: "回执与事件", sub: "receipts、events",
+        what: ["每条提案必有一张回执写在收件箱的 `receipts/`;同时往 `state/events.jsonl` 追加事件,岛读它提醒主会话。"], refs: ["wk_queue.py:316", "wk_common.py:472"] }
+    ],
+    edges: [
+      { from: "ext", to: "inbox", out: "r", in: "l", ix: -18, mid: 200 },
+      { from: "isl", to: "inbox", out: "r", in: "l", ix: -6, mid: 208 },
+      { from: "loc", to: "inbox", out: "r", in: "l", ix: 6, mid: 216 },
+      { from: "usr", to: "inbox", out: "r", in: "l", ix: 18, mid: 224 },
+      { from: "mir", to: "int", out: "r", in: "l", ix: -12, mid: 208 },
+      { from: "dis", to: "int" },
+      { from: "lint", to: "int", out: "r", in: "l", ix: 12, mid: 208 },
+      { from: "inbox", to: "int", label: "抽取成功的资料" },
+      { from: "inbox", to: "q", out: "r", in: "t" },
+      { from: "int", to: "q", out: "r", in: "b" },
+      { from: "q", to: "merge", label: "放行" },
+      { from: "merge", to: "main", label: "唯一写入" },
+      { from: "main", to: "mirror", out: "r", in: "l", label: "推送" },
+      { from: "main", to: "search" },
+      { from: "q", to: "rc", out: "b", in: "l", ox: 30 },
+      { from: "merge", to: "rc", label: "每条必有回音" }
+    ],
+    steps: [
+      { text: "外部来源一律写进收件箱:外部智能体、岛内会话、本机智能体,以及你丢的资料。", nodes: ["ext", "isl", "loc", "usr", "inbox"], key: "inbox" },
+      { text: "wai 自己的来源写内部提案;收件箱里的资料抽取成功后也转成内部的收录提案。", nodes: ["mir", "dis", "lint", "int", "inbox"], key: "int" },
+      { text: "消费队列逐条前置判定,放行的交给合并回合。", nodes: ["inbox", "int", "q", "merge"], key: "q" },
+      { text: "合并回合是唯一的写入,产出经投稿分支压进 `main`。", nodes: ["merge", "main"], key: "merge" },
+      { text: "`main` 推到 Drive 镜像,检索工具直接读它。", nodes: ["main", "mirror", "search"], key: "main" },
+      { text: "无论结果如何,每条提案都留下回执与事件。", nodes: ["q", "merge", "rc"], key: "rc" }
+    ]
+  },
+
+  tick: {
+    title: "一次 tick:触发、判定、合并、通知岛",
+    start: "trig",
+    nodes: [
+      { id: "trig", c: 0, r: 0, kind: "island", label: "触发 tick", sub: "WikiTickScheduler",
+        what: ["每 30 分钟一次;投稿、批准、收件箱有新文件时提前,总是跑两次。", "要求「启用自进化」开着,上一次进程没退出就不起第二个。"], refs: ["WikiTickScheduler.swift:12", "WikiTickScheduler.swift:41", "WikiTickScheduler.swift:51"] },
+      { id: "lock", c: 1, r: 0, kind: "decide", label: "拿到 run.lock?", sub: "非阻塞",
+        what: ["与维护轮、即时推送、撤回互斥。tick 拿不到锁就跳过,维护轮结束时自会推送。"], refs: ["wk_run.py:366", "wk_run.py:412"] },
+      { id: "prep", c: 2, r: 0, kind: "det", label: "整理收件箱", sub: "migrate、recover",
+        what: ["本地收件箱残留搬到 Drive 收件箱;`processing/` 残留搬回 `proposals/`。"], refs: ["wk_queue.py:374", "wk_queue.py:393"] },
+      { id: "ext", c: 3, r: 0, kind: "det", label: "镜像端改动", sub: "detect_external",
+        what: ["比对镜像端与推送记录,外部改动转成 `drive-edit` 内部提案。", "stat 没变就不读文件。"], refs: ["wk_mirror.py:109", "wk_mirror.py:138"] },
+      { id: "ing", c: 3, r: 1, kind: "det", label: "收资料", sub: "inbox/raw 有文件才跑",
+        what: ["抽取成功才搬进 `raw/`,生成内部 `ingest` 提案;同一份资料按 sha1 只收一次。"], refs: ["wk_run.py:419", "wk_ingest.py:34"] },
+      { id: "pend", c: 2, r: 1, kind: "decide", label: "有待处理提案?", sub: "q.pending",
+        what: ["外部只算写稳的,内部全部算;外部提案第一次写稳时发 `enqueued` 事件。"], refs: ["wk_run.py:421", "wk_queue.py:202"] },
+      { id: "idle", c: 1, r: 1, kind: "det", label: "直接返回", sub: "不调模型,不推送",
+        what: ["没活就返回 `idle`,这是 tick 的常态。"], refs: ["wk_run.py:422"] },
+      { id: "pre", c: 2, r: 2, kind: "decide", label: "前置判定", sub: "去重、校验、注入闸",
+        what: ["先查同 id 是否已有终态回执,有就写 `.dup` 回执。", "再做格式与路径校验,最后过注入闸;资料查抽取出的全文。"], refs: ["wk_run.py:188", "wk_queue.py:475", "wk_queue.py:481", "wk_run.py:201"] },
+      { id: "turn", c: 2, r: 3, kind: "model", label: "合并回合", sub: "只读沙箱,哨兵输出",
+        what: ["材料全塞进 prompt,模型只输出哨兵块。", "回合失败或输出不合格就回队列重试,满 3 次转 rejected。", "网关不可用(401/429/5xx、连不上)不计次,本轮停手等恢复,同一段故障只发一次 failed。"], refs: ["wk_run.py:229", "wk_run.py:230", "wk_run.py:241", "wk_merge.py:55"] },
+      { id: "br", c: 2, r: 4, kind: "det", label: "投稿分支检查", sub: "proposal/<id>",
+        what: ["落盘校验通过后写进投稿分支。", "分支检查图片死链与来源许可证,不过就 rejected 并保留分支。"], refs: ["wk_merge.py:293", "wk_lint.py:97"] },
+      { id: "sq", c: 2, r: 5, kind: "decide", label: "squash 进 main", sub: "merge-tree 预判",
+        what: ["缩短过半或体检修订先暂扣;否则预判,干净就压进 `main` 并删分支,冲突就暂扣。"], refs: ["wk_merge.py:298", "wk_merge.py:303"] },
+      { id: "rc", c: 3, r: 3.5, kind: "store", label: "回执与事件", sub: "receipts、events",
+        what: ["每个结果都写回执,held、merged、rejected、failed 同时发事件。", "处理一条就把这一条合并回账本。"], refs: ["wk_run.py:163", "wk_queue.py:324", "wk_run.py:290"] },
+      { id: "post", c: 1, r: 5, kind: "det", label: "概览、索引、推送", sub: "snapshot、push",
+        what: ["有页面变动的分类重写概览;维护提交收进 `main`;重建 `index.md`、同步向量索引、推镜像、写 `status.json`。"], refs: ["wk_run.py:425", "wk_run.py:428", "wk_run.py:432"] },
+      { id: "feed", c: 0, r: 5, kind: "island", label: "读事件增量", sub: "WikiEventFeed",
+        what: ["tick 进程退出时岛发 `evolvePipelineDidFinish`,`WikiEventFeed` 按水位读事件增量。"], refs: ["WikiTickScheduler.swift:67", "WikiEventFeed.swift:290"] },
+      { id: "ui", c: 0, r: 6, kind: "main", label: "主会话", sub: "卡片、通知轮",
+        what: ["卡片原地改写;外部投稿起通知轮,一批里全是「已收下」时只记进主会话的历史、不起轮;等你确认时发系统通知。"], refs: ["WikiEventFeed.swift:318", "SessionCenter+Wiki.swift:14"] }
+    ],
+    edges: [
+      { from: "trig", to: "lock" },
+      { from: "lock", to: "prep", label: "拿到" },
+      { from: "lock", to: "idle", label: "拿不到就跳过" },
+      { from: "prep", to: "ext" },
+      { from: "ext", to: "ing" },
+      { from: "ing", to: "pend" },
+      { from: "pend", to: "idle", label: "没有" },
+      { from: "pend", to: "pre", label: "有" },
+      { from: "pre", to: "turn", label: "放行" },
+      { from: "turn", to: "br", label: "产出页面" },
+      { from: "br", to: "sq", label: "检查通过" },
+      { from: "pre", to: "rc", out: "r", in: "t", label: "判定不过" },
+      { from: "turn", to: "rc", out: "r", in: "l", ix: -12 },
+      { from: "br", to: "rc", out: "r", in: "l", ix: 12 },
+      { from: "sq", to: "rc", out: "r", in: "b", label: "merged 或暂扣" },
+      { from: "sq", to: "post", label: "逐条处理完", lx: 428, ly: 590 },
+      { from: "pre", to: "sq", out: "l", in: "l", ix: -14, mid: 434, style: "dashed", label: "已批准:直接合并分支", lx: 428, ly: 414, anchor: "end" },
+      { from: "post", to: "feed", label: "tick 结束" },
+      { from: "feed", to: "ui" },
+      { from: "rc", to: "feed", style: "dashed", label: "events.jsonl", pts: [[836, 414], [866, 414], [866, 630], [60, 630], [60, 598]] }
+    ],
+    steps: [
+      { text: "定时或提前触发 tick,先非阻塞地拿 `run.lock`。", nodes: ["trig", "lock"], key: "trig" },
+      { text: "锁被维护轮占着就跳过,维护轮结束时自会推送。", nodes: ["lock", "idle"], key: "lock" },
+      { text: "整理收件箱,把镜像端改动转成提案,收件箱有资料就抽取收录。", nodes: ["lock", "prep", "ext", "ing"], key: "ext" },
+      { text: "没有待处理的提案就直接返回:不调模型,不推送。", nodes: ["ing", "pend", "idle"], key: "pend" },
+      { text: "有活就逐条前置判定:同 id 去重、格式与路径校验、注入闸。不过的直接写回执。", nodes: ["pend", "pre", "rc"], key: "pre" },
+      { text: "放行的进合并回合;回合失败写 failed 回执并回队列。", nodes: ["pre", "turn", "rc"], key: "turn" },
+      { text: "产出写进投稿分支并检查;检查不过判 rejected,分支保留。", nodes: ["turn", "br", "rc"], key: "br" },
+      { text: "检查通过后 squash 进 `main`;缩短过半、体检修订或冲突则暂扣。结果都写回执。", nodes: ["br", "sq", "rc"], key: "sq" },
+      { text: "你批准过且分支上已有产出的,跳过合并回合直接合并分支。", nodes: ["pre", "sq"], key: "sq" },
+      { text: "全部处理完:重写受影响的概览,收维护提交,重建索引,推镜像。", nodes: ["sq", "post"], key: "post" },
+      { text: "tick 进程退出,岛读事件增量,交给主会话出卡片或起通知轮。", nodes: ["rc", "post", "feed", "ui"], key: "feed" }
+    ]
+  },
+
+  round: {
+    title: "维护轮的十步",
+    start: "init",
+    nodes: [
+      { id: "init", c: 0, r: 0, kind: "det", label: "初始化与恢复", sub: "migrate、recover",
+        what: ["建目录、拷默认规则、首次 `git init`;搬收件箱、崩溃恢复。tick 也做。"], refs: ["wk_run.py:46", "wk_run.py:451"] },
+      { id: "you", c: 1, r: 0, kind: "det", label: "画像只读视图", sub: "wk_you.render",
+        what: ["从 `profile.jsonl` 重写 `wiki/you/`,内容没变的文件不重写。tick 只在有活时做。"], refs: ["wk_you.py:40"] },
+      { id: "ext", c: 2, r: 0, kind: "det", label: "镜像端改动", sub: "detect_external",
+        what: ["外部改动转 `drive-edit` 提案。tick 也做。"], refs: ["wk_mirror.py:109"] },
+      { id: "ing", c: 3, r: 0, kind: "det", label: "收资料", sub: "wk_ingest.scan",
+        what: ["每轮最多 3 份。维护轮无条件扫,tick 只在 `inbox/raw` 有文件时扫。"], refs: ["wk_ingest.py:14", "wk_run.py:455"] },
+      { id: "dis", c: 4, r: 0, kind: "model", label: "会话蒸馏", sub: "wk_distill.run",
+        what: ["只在维护轮且允许调模型时跑,tick 不做。"], refs: ["wk_run.py:456"] },
+      { id: "lint", c: 4, r: 1, kind: "det", label: "体检", sub: "wk_lint.run",
+        what: ["发现问题、提修复、清回收站,每 7 天一次矛盾检查。tick 不做。"], refs: ["wk_run.py:458"] },
+      { id: "cons", c: 3, r: 1, kind: "model", label: "消费队列", sub: "最多 10 条加 3 份",
+        what: ["逐条前置判定与合并回合,细节见上一张图。"], refs: ["wk_run.py:463"] },
+      { id: "ov", c: 2, r: 1, kind: "model", label: "分类概览", sub: "_overview.md",
+        what: ["本轮有变动的分类,加上还没有概览的分类,各跑一次概览回合。"], refs: ["wk_run.py:465", "wk_run.py:339"] },
+      { id: "idx", c: 1, r: 1, kind: "det", label: "快照与索引", sub: "snapshot、sync_index",
+        what: ["维护提交收进 `main`,重建 `index.md`,同步向量索引。"], refs: ["wk_run.py:468", "wk_run.py:470"] },
+      { id: "push", c: 0, r: 1, kind: "det", label: "推镜像与状态", sub: "push、status.json",
+        what: ["推镜像,写 `state/status.json`。evolve 再往 `evolve.log` 记一行统计。"], refs: ["wk_run.py:472", "evolve/pipeline.py:740"] }
+    ],
+    edges: [
+      { from: "init", to: "you" }, { from: "you", to: "ext" }, { from: "ext", to: "ing" },
+      { from: "ing", to: "dis" }, { from: "dis", to: "lint" }, { from: "lint", to: "cons" },
+      { from: "cons", to: "ov" }, { from: "ov", to: "idx" }, { from: "idx", to: "push" }
+    ],
+    steps: [
+      { text: "初始化、搬收件箱、崩溃恢复。", nodes: ["init"], key: "init" },
+      { text: "重新渲染画像的只读视图。", nodes: ["init", "you"], key: "you" },
+      { text: "镜像端改动转提案。", nodes: ["you", "ext"], key: "ext" },
+      { text: "收资料,最多 3 份。", nodes: ["ext", "ing"], key: "ing" },
+      { text: "会话蒸馏,tick 不做这一步。", nodes: ["ing", "dis"], key: "dis" },
+      { text: "体检,tick 也不做。", nodes: ["dis", "lint"], key: "lint" },
+      { text: "消费队列。", nodes: ["lint", "cons"], key: "cons" },
+      { text: "重写分类概览。", nodes: ["cons", "ov"], key: "ov" },
+      { text: "维护提交、重建目录与向量索引。", nodes: ["ov", "idx"], key: "idx" },
+      { text: "推镜像,写状态。", nodes: ["idx", "push"], key: "push" }
+    ]
+  },
+
+  states: {
+    title: "一条提案的状态流转",
+    start: "prop",
+    nodes: [
+      { id: "prop", c: 0, r: 1, kind: "store", label: "待处理", sub: "proposals、internal",
+        what: ["外部提案在 `inbox/proposals/`,内部提案在 `state/internal/`。", "每轮开头 `processing/` 的残留也搬回这里。"], refs: ["wk_queue.py:202", "wk_queue.py:393"] },
+      { id: "held", c: 1, r: 0, kind: "store", label: "等你确认", sub: "held/",
+        what: ["外部在 `inbox/held/`,内部在 `state/held/`。", "设置页与首页「等你处理」都列出它们。"], refs: ["wk_queue.py:363", "wk_queue.py:406"] },
+      { id: "proc", c: 1, r: 1, kind: "store", label: "处理中", sub: "processing/",
+        what: ["外部提案合并回合期间放在 `inbox/processing/`;内部提案原地不动。"], refs: ["wk_queue.py:347"] },
+      { id: "done", c: 2, r: 1, kind: "store", label: "已终结", sub: "processed/",
+        what: ["merged 或 rejected。外部搬 `inbox/processed/`,内部归档到 `state/processed/`。只搬不删。"], refs: ["wk_queue.py:353"] }
+    ],
+    edges: [
+      { from: "prop", to: "proc", ox: 10, ix: 10, label: "通过" },
+      { from: "prop", to: "held", out: "t", in: "l", ix: -10, label: "注入闸或删页" },
+      { from: "held", to: "prop", out: "l", in: "t", ox: 12, ix: 30, style: "dashed", label: "你批准", lx: 135, ly: 104, anchor: "start" },
+      { from: "proc", to: "held", label: "缩短、互斥、冲突" },
+      { from: "proc", to: "done", label: "终态" },
+      { from: "held", to: "done", out: "r", in: "t", label: "你拒绝" },
+      { from: "proc", to: "prop", out: "b", in: "b", style: "dashed", label: "失败,次数加一" },
+      { from: "prop", to: "done", out: "b", in: "b", ox: -30, mid: 240, label: "校验失败或 id 重复" }
+    ],
+    steps: [
+      { text: "投稿写稳后进入待处理,按 `based_on` 排队。", nodes: ["prop"], key: "prop" },
+      { text: "校验失败或 id 已有终态,直接终结,回执 rejected。", nodes: ["prop", "done"], key: "done" },
+      { text: "命中注入闸或是删页操作,停在等你确认。", nodes: ["prop", "held"], key: "held" },
+      { text: "通过前置判定,进入处理中,起合并回合。", nodes: ["prop", "proc"], key: "proc" },
+      { text: "合并成功、分支检查不过或重试满 3 次,都到终态。", nodes: ["proc", "done"], key: "done" },
+      { text: "缩短过半、三方互斥、体检修订或合并冲突,停在等你确认。", nodes: ["proc", "held"], key: "held" },
+      { text: "回合失败,回到待处理,尝试次数加一。", nodes: ["proc", "prop"], key: "proc" },
+      { text: "你批准,带着批准标记回到待处理;分支上已有产出的下一轮直接合并。", nodes: ["held", "prop"], key: "held" },
+      { text: "你拒绝,直接终结。", nodes: ["held", "done"], key: "done" }
+    ]
+  },
+
+  git: {
+    title: "投稿分支、squash 合并与撤回",
+    start: "chk",
+    nodes: [
+      { id: "out", c: 0, r: 1, kind: "model", label: "合并回合产出", sub: "已过落盘校验",
+        what: ["页面全文与要随投稿带进来的图片。"], refs: ["wk_merge.py:286"] },
+      { id: "br", c: 1, r: 1, kind: "det", label: "开投稿分支", sub: "proposal/<id>",
+        what: ["先收一次维护快照,再从 `main` 用临时 index 与 `commit-tree` 写分支,不碰工作目录。"], refs: ["wk_git.py:70"] },
+      { id: "chk", c: 2, r: 1, kind: "decide", label: "分支检查", sub: "staged_issues",
+        what: ["图片缺来源或许可证、引用的图片不存在,就判 rejected。", "缩短过半或体检修订要你确认。"], refs: ["wk_merge.py:295", "wk_merge.py:298"] },
+      { id: "rej", c: 2, r: 2, kind: "store", label: "rejected", sub: "分支保留",
+        what: ["回执写明原因,改动留在分支上可以查看。"], refs: ["wk_merge.py:297"] },
+      { id: "hld", c: 2, r: 0, kind: "store", label: "held 等你批准", sub: "缩短过半或体检修订",
+        what: ["产出已在分支上,批准后不再调模型。"], refs: ["wk_merge.py:299", "wk_run.py:218"] },
+      { id: "mt", c: 3, r: 1, kind: "decide", label: "merge-tree 预判", sub: "不动工作目录",
+        what: ["`git merge-tree --write-tree` 算出合并后的树和冲突页面。"], refs: ["wk_git.py:89"] },
+      { id: "main", c: 4, r: 1, kind: "store", label: "main 上一条提交", sub: "squash 后删分支",
+        what: ["单亲提交快进 `main`,说明末行 `Proposal: <id>`。"], refs: ["wk_git.py:98", "wk_git.py:63"] },
+      { id: "conf", c: 3, r: 2, kind: "store", label: "held 冲突", sub: "报告页面,不动文件",
+        what: ["暂扣期间同一页被别的投稿改过。分支原样保留,页面不被覆盖。", "你批准后不再合这个旧分支:作废它,按现在的页面重跑合并回合。"], refs: ["wk_merge.py:306"] },
+      { id: "mnt", c: 4, r: 0, kind: "det", label: "维护提交", sub: "snapshot()",
+        what: ["概览重写、删页、冲突裁决、手改规则,在每轮结束、开分支和合并之前收进 `main`。"], refs: ["wk_git.py:43", "wk_run.py:428"] },
+      { id: "rv", c: 4, r: 2, kind: "user", label: "你撤回", sub: "wk_run.py revert",
+        what: ["按 `Proposal:` 行找提交,预判后生成带 `Reverts:` 的反向提交;冲突只报告页面。"], refs: ["wk_git.py:137", "wk_run.py:583"] }
+    ],
+    edges: [
+      { from: "out", to: "br" },
+      { from: "br", to: "chk" },
+      { from: "chk", to: "rej", label: "有问题" },
+      { from: "chk", to: "hld", label: "要你确认" },
+      { from: "chk", to: "mt", label: "通过" },
+      { from: "hld", to: "mt", out: "r", in: "t", label: "你批准" },
+      { from: "mt", to: "main", label: "干净" },
+      { from: "mt", to: "conf", label: "冲突" },
+      { from: "mnt", to: "main", label: "维护" },
+      { from: "rv", to: "main", label: "反向提交" }
+    ],
+    steps: [
+      { text: "合并回合的产出先写进投稿分支,工作目录不动。", nodes: ["out", "br"], key: "br" },
+      { text: "分支检查不过:rejected,分支保留。", nodes: ["br", "chk", "rej"], key: "rej" },
+      { text: "缩短过半或体检修订:暂扣等你批准。", nodes: ["chk", "hld"], key: "hld" },
+      { text: "检查通过,先用 merge-tree 预判。", nodes: ["chk", "mt"], key: "mt" },
+      { text: "干净就 squash 成 `main` 上的一条提交,删掉分支。", nodes: ["mt", "main"], key: "main" },
+      { text: "冲突就暂扣并报告页面,不覆盖任何文件。", nodes: ["mt", "conf"], key: "conf" },
+      { text: "你批准暂扣的投稿后,直接从预判开始,不再调模型。", nodes: ["hld", "mt"], key: "hld" },
+      { text: "概览、删页、裁决与手改规则作为维护提交收进 `main`。", nodes: ["mnt", "main"], key: "mnt" },
+      { text: "已合并的投稿可以整条撤回,生成一条反向提交。", nodes: ["rv", "main"], key: "rv" }
+    ]
+  },
+
+  notify: {
+    type: "seq",
+    title: "处理结果怎么送进主会话",
+    actors: [
+      { id: "py", kind: "det", label: "wk_run.py", sub: "Python 后端",
+        what: ["发现投稿、写回执、裁决、撤回时追加事件。", "也响应 `events` 与 `history` 子命令。"], refs: ["wk_queue.py:214", "wk_queue.py:324", "wk_run.py:524"] },
+      { id: "ev", kind: "store", label: "事件流", sub: "events.jsonl",
+        what: ["只有元数据,`seq` 单调递增,超过 2000 行截掉旧的一半。"], refs: ["wk_common.py:472", "wk_common.py:516"] },
+      { id: "sched", kind: "island", label: "tick 调度", sub: "WikiTickScheduler",
+        what: ["tick 进程退出时发 `evolvePipelineDidFinish`,与维护轮共用同一个通知。"], refs: ["WikiTickScheduler.swift:64"] },
+      { id: "feed", kind: "island", label: "事件读取", sub: "WikiEventFeed",
+        what: ["按水位 `island.wikiEventSeq` 读增量,水位只前进。"], refs: ["WikiEventFeed.swift:290"] },
+      { id: "sc", kind: "main", label: "主会话", sub: "SessionCenter",
+        what: ["卡片、待投通知表、系统通知。"], refs: ["SessionCenter+Wiki.swift:14"] },
+      { id: "mdl", kind: "model", label: "主会话模型", sub: "wiki_status",
+        what: ["通知轮里收到投稿编号,要查原因时调内核的 `wiki_status`,它再调 `wk_run.py history`。"], refs: ["island_memory.rs:88"] }
+    ],
+    msgs: [
+      { from: "py", to: "ev", label: "enqueued 等事件" },
+      { from: "py", to: "sched", label: "进程退出" },
+      { from: "sched", to: "feed", label: "evolvePipelineDidFinish" },
+      { from: "feed", to: "py", label: "events --after 水位" },
+      { from: "py", to: "feed", label: "增量与 max_seq", style: "dashed" },
+      { from: "feed", to: "sc", label: "handleWikiEvents" },
+      { from: "sc", to: "sc", label: "卡片原地改写" },
+      { from: "sc", to: "sc", label: "等你确认发系统通知" },
+      { from: "sc", to: "mdl", label: "通知轮 island_notice" },
+      { from: "mdl", to: "py", label: "wiki_status 查原因" }
+    ],
+    frames: [{ label: "只对外部投稿", from: 8, to: 9 }]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>

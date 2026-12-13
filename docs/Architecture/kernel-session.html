@@ -1,0 +1,1400 @@
+<title>内核会话</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 一轮对话怎么跑完</div>
+    <h1>内核会话</h1>
+    <p>内核是一个 Rust 二进制 <code>wai-app-server</code>,岛给每个会话起一个这样的进程,并且是它唯一的客户端。这一页讲进程里的会话层:一个会话怎么起来,一次轮次怎么跑完,外部指令怎么进来,轮怎么被打断和收尾,子会话怎么生出来又怎么回话。代码在 <code>wai/core/src/session/</code>、<code>state/</code>、<code>tasks/</code> 与 <code>thread_manager.rs</code>。</p>
+    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>;请求里装什么、怎么压缩、怎么从 rollout 重建在<a href="context-engineering.html">上下文工程</a>;工具怎么选、怎么执行、怎么鉴权在<a href="tool-surface.html">工具面</a>。</div>
+    <div class="facts">
+      <div class="fact"><b>20 种</b><span>提交环分派的 Op</span></div>
+      <div class="fact"><b>512</b><span>提交通道容量,事件通道无界</span></div>
+      <div class="fact"><b>100 ms</b><span>中断时等任务自己收手的时长</span></div>
+      <div class="fact"><b>5 张</b><span>挂在轮上的等待器表</span></div>
+      <div class="fact"><b>3 个</b><span>每个会话未关闭的子线程上限</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-bound">边界</a>
+      <a href="#s-identity">三层身份</a>
+      <a href="#s-boot">会话怎么起来</a>
+      <a href="#s-loop">提交环</a>
+      <a href="#s-turn">一次轮次</a>
+      <a href="#s-input">输入队列</a>
+      <a href="#s-wait">审批与提问</a>
+      <a href="#s-interrupt">中断与关停</a>
+      <a href="#s-settings">设置更新</a>
+      <a href="#s-subagent">子智能体</a>
+      <a href="#s-events">事件出口</a>
+      <a href="#s-island">岛这一侧</a>
+      <a href="#s-locks">并发与锁</a>
+      <a href="#s-debug">排障入口</a>
+      <a href="#s-why">设计约束</a>
+    </nav>
+  </header>
+
+  <section id="s-bound" aria-labelledby="h-bound">
+    <h2 id="h-bound">边界</h2>
+    <div class="bounds">
+      <div class="bound"><h3>在这一页</h3><p>会话与轮次的生命周期;提交环怎么分派 Op;输入队列里的插话、mailbox 与空闲唤醒;审批和提问的等待器挂在哪、谁来解;中断、抢占、善后与关停;子会话怎么生出来、怎么回话;岛的会话阶段怎么对上内核的轮次事件。</p></div>
+      <div class="bound"><h3>不在这一页</h3><p>每次请求里放什么、预算怎么算、怎么压缩、恢复时怎么重建历史,见<a href="context-engineering.html">上下文工程</a>。工具怎么装配、怎么执行、审批卡按什么判定、子智能体工具的提示词,见<a href="tool-surface.html">工具面</a>。岛的界面和 JSON-RPC 报文的整体走向,见<a href="overall.html">总体架构</a>。</p></div>
+    </div>
+  </section>
+
+  <section id="s-identity" aria-labelledby="h-identity">
+    <h2 id="h-identity">三层身份</h2>
+    <p>同一个会话在代码里有好几个名字,各管一段,混着看会读不懂调用链。协议上叫 thread(线程),代码里叫 session(会话),两者是同一层。<code>SessionId</code> 只在多智能体树里和 <code>ThreadId</code> 分开:根线程用自己的 id 当 <code>SessionId</code>,它派生的子线程都沿用根的这一个。岛是一会话一进程,线程表里通常只有一条根线程,出现第二条基本就是子智能体。</p>
+    <figure data-graph="identity"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>名字</th><th>是什么</th><th>谁持有它</th></tr></thead>
+        <tbody>
+          <tr><td><code>ThreadManager</code></td><td>进程内的线程表 <code>HashMap&lt;ThreadId, Arc&lt;CodexThread&gt;&gt;</code>,也是起线程的工厂<div class="refs">core/src/thread_manager.rs:169 core/src/thread_manager.rs:197</div></td><td>app-server 层</td></tr>
+          <tr><td><code>CodexThread</code></td><td>一条线程的对外句柄,包着 <code>Codex</code> 和第一个 <code>SessionConfigured</code> 快照<div class="refs">core/src/codex_thread.rs:142</div></td><td><code>ThreadManager</code></td></tr>
+          <tr><td><code>Codex</code></td><td>一对队列:往 <code>tx_sub</code> 塞 <code>Submission</code>,从 <code>rx_event</code> 收 <code>Event</code>,外加一个状态 watch 通道<div class="refs">session/mod.rs:352</div></td><td><code>CodexThread</code></td></tr>
+          <tr><td><code>Session</code></td><td>会话真身,以 <code>Arc</code> 共享给提交环、每个轮次任务和每个工具执行器<div class="refs">session/session.rs:21</div></td><td><code>Codex</code> 和所有任务</td></tr>
+          <tr><td><code>TurnContext</code></td><td>一轮的只读快照:模型、权限档、环境、本轮技能、计时与元数据<div class="refs">session/turn_context.rs:57</div></td><td><code>RunningTask</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-boot" aria-labelledby="h-boot">
+    <h2 id="h-boot">一个会话怎么起来</h2>
+    <p>起会话分两段:先在 <code>Codex::spawn</code> 里把配置解析成一份 <code>SessionConfiguration</code>,再交给 <code>Session::new</code> 构造。<code>SessionConfiguration</code> 是会话级可变配置的唯一副本,放在 <code>SessionState</code> 里,改它要拿会话锁;<code>TurnContext</code> 则是每轮从它现算出来的只读快照。轮内的一切都读 <code>TurnContext</code>,改配置只能改 <code>SessionConfiguration</code>,所以改动对下一轮才生效。</p>
+    <figure data-graph="boot"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>阶段</th><th>内容</th><th>失败后果</th></tr></thead>
+        <tbody>
+          <tr><td>定系统提示</td><td>优先用配置里的覆盖,其次用历史 session_meta 里记下的,最后用模型默认<div class="refs">session/mod.rs:524</div></td><td>不会失败</td></tr>
+          <tr><td>定 <code>thread_id</code></td><td>新建、清空、fork 都拿新 id;恢复沿用 rollout 里的 id<div class="refs">session/session.rs:503</div></td><td>不会失败</td></tr>
+          <tr><td>四件事并行</td><td>线程持久化、state_db、鉴权与 MCP 服务器清单、技能预热,用一个 <code>tokio::join!</code> 一起等<div class="refs">session/session.rs:640</div></td><td>线程持久化失败则会话起不来;技能加载错误只记日志</td></tr>
+          <tr><td>配置锁</td><td>配了配置锁时先校验,再按需导出<div class="refs">session/session.rs:804</div></td><td>校验失败则会话起不来</td></tr>
+          <tr><td>网络代理</td><td>权限档里配了 network 才起托管代理<div class="refs">session/session.rs:845</div></td><td>起不来则会话起不来</td></tr>
+          <tr><td>发 <code>SessionConfigured</code></td><td>必须是第一个事件,<code>id</code> 为空串 <code>INITIAL_SUBMIT_ID</code><div class="refs">session/session.rs:1009 session/mod.rs:423</div></td><td>不是第一个就报 <code>SessionConfiguredNotFirstEvent</code>,线程作废<div class="refs">core/src/thread_manager.rs:1324</div></td></tr>
+          <tr><td>MCP 两段式</td><td>先放一个未初始化的连接管理器,发完 <code>SessionConfigured</code> 再换成真的;共用父会话连接的子线程这一步什么都不起<div class="refs">session/session.rs:910 session/session.rs:1062</div></td><td>标了 <code>required</code> 的服务器起不来,整个会话起不来<div class="refs">session/session.rs:1144</div></td></tr>
+          <tr><td>启动预热</td><td>预建 WebSocket 会话<div class="refs">session/session.rs:1148</div></td><td>失败只是没预热</td></tr>
+          <tr><td>重放初始历史</td><td>恢复与 fork 走 rollout 重建,详见<a href="context-engineering.html#s-rebuild">上下文工程</a><div class="refs">session/session.rs:1159</div></td><td>不会失败</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>MCP 分两段,是为了让 <code>SessionConfigured</code> 先发出去。客户端拿它当会话可用的信号,MCP 连接可能要好几秒,不能卡在它前面。</p>
+
+    <h3>初始历史的四种</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th><code>InitialHistory</code></th><th>thread_id</th><th>历史</th><th>岛里的入口</th></tr></thead>
+        <tbody>
+          <tr><td><code>New</code></td><td>新建</td><td>空;初始上下文推迟到第一轮,让 <code>turn/start</code> 带的覆盖先合进来<div class="refs">session/mod.rs:1148</div></td><td><code>thread/start</code></td></tr>
+          <tr><td><code>Resumed</code></td><td>沿用 rollout 里的</td><td>重建,并把最后一条 token 用量回填成初始用量<div class="refs">session/mod.rs:1154 session/mod.rs:1183</div></td><td><code>thread/resume</code></td></tr>
+          <tr><td><code>Forked</code></td><td>新建</td><td>重建,回填 token 用量,并把原 rollout 条目原样写进新线程<div class="refs">session/mod.rs:1194 session/mod.rs:1208</div></td><td><code>thread/fork</code></td></tr>
+          <tr><td><code>Cleared</code></td><td>新建</td><td>空,处理同 <code>New</code></td><td><code>thread/start</code> 带清空来源,岛不使用<div class="refs">request_processors/thread_processor.rs:1060</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout"><p>启动预热只在模型客户端开着 Responses WebSocket 时才干活。岛给每个提供商下的 <code>-c</code> 里都有 <code>supports_websockets=false</code>,所以这条路径在 Waisland 里恒空转,第一轮拿不到预热连接,读代码时不必把它当热路径。</p><div class="refs">session_startup_prewarm.rs:94 AppServerBridge.swift:883</div></div>
+  </section>
+
+  <section id="s-loop" aria-labelledby="h-loop">
+    <h2 id="h-loop">提交环:唯一的入口</h2>
+    <p>会话没有可以被直接调用的 API。外界能做的只有一件事:往 <code>tx_sub</code> 投一个 <code>Submission</code>。<code>submission_loop</code> 单线程顺序取件,分派给对应的处理函数,执行完再取下一件。下图沿最常见的一件走一遍:岛发 <code>turn/start</code>,app-server 把它变成 <code>Op::UserInput</code>。</p>
+    <figure data-graph="dispatch"></figure>
+    <ol class="walk">
+      <li><b>提交 id 就是轮 id。</b><code>Op::UserInput</code> 起新轮时,它的提交 id(<code>Uuid::now_v7()</code>)就是这一轮的 <code>sub_id</code>,协议里的 <code>turn_id</code>、日志里的 <code>turn.id</code>、事件里的 <code>id</code> 都是它。<div class="refs">session/mod.rs:661 request_processors/turn_processor.rs:390</div></li>
+      <li><b>提交通道有背压,事件通道无界。</b>提交通道容量 512,客户端灌得太快会在 <code>submit</code> 处等;事件积压由客户端自己消化。<div class="refs">session/mod.rs:424</div></li>
+      <li><b>出环只有两条路。</b>收到 <code>Op::Shutdown</code>,或者提交通道被关闭。后者同样会跑运行时善后,只是不发 <code>ShutdownComplete</code>。<div class="refs">session/handlers.rs:755 session/handlers.rs:776</div></li>
+    </ol>
+
+    <h3>Op 分派表</h3>
+    <p><code>Op</code> 枚举共 20 种,提交环逐一分派,未知的 Op 直接忽略。「岛」一列写岛经哪个 RPC 触发它。</p>
+    <div class="refs">protocol/src/protocol.rs:231 session/handlers.rs:663 session/handlers.rs:764</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Op</th><th>做什么</th><th>对活动轮的影响</th><th>岛</th></tr></thead>
+        <tbody>
+          <tr><td><code>UserInput</code></td><td>先应用随带的设置覆盖,再起一轮或并进当前轮</td><td>有可插话的活动轮就并进去,没有才起新轮</td><td><code>turn/start</code></td></tr>
+          <tr><td><code>Interrupt</code></td><td>中止当前轮;没有活动轮时取消 MCP 启动</td><td>以 <code>Interrupted</code> 中止</td><td><code>turn/interrupt</code></td></tr>
+          <tr><td><code>Compact</code></td><td>手动压缩</td><td>以 <code>Replaced</code> 顶掉</td><td><code>thread/compact/start</code></td></tr>
+          <tr><td><code>Review</code></td><td>起一轮代码评审,内部再起一个委托子会话</td><td>以 <code>Replaced</code> 顶掉</td><td>不用</td></tr>
+          <tr><td><code>RunUserShellCommand</code></td><td>直接跑一条 shell 命令,不过模型</td><td>有活动轮就挂成轮内旁路任务;空闲就起独立的一轮</td><td>不用</td></tr>
+          <tr><td><code>ThreadSettings</code></td><td>只改设置,不跑模型</td><td>无</td><td>不用,岛把设置塞进 <code>turn/start</code></td></tr>
+          <tr><td><code>InterAgentCommunication</code></td><td>把另一条线程的来信放进 mailbox</td><td>来信带 <code>trigger_turn</code> 且会话空闲时起一轮</td><td>内核内部,子线程回执走它</td></tr>
+          <tr><td><code>ThreadRollback</code></td><td>回退 N 轮</td><td>有活动轮直接报错拒绝,不排队</td><td>不用</td></tr>
+          <tr><td><code>SetThreadMemoryMode</code></td><td>改线程的记忆开关,只落盘</td><td>无</td><td><code>thread/memoryMode/set</code> 由 app-server 直接写线程元数据</td></tr>
+          <tr><td><code>ExecApproval</code>、<code>PatchApproval</code></td><td>命令或补丁的裁决</td><td>解开等待器;裁决是 <code>Abort</code> 时直接中断整轮</td><td>审批卡应答</td></tr>
+          <tr><td><code>UserInputAnswer</code>、<code>RequestPermissionsResponse</code>、<code>ResolveElicitation</code>、<code>DynamicToolResponse</code></td><td>解开对应的等待器</td><td>无</td><td>问答卡、MCP 表单、岛内工具的结果</td></tr>
+          <tr><td><code>ApproveGuardianDeniedAction</code></td><td>追认一次被 guardian 拒掉的动作</td><td>注入一条 developer 消息,不起新轮</td><td>不用</td></tr>
+          <tr><td><code>RefreshMcpServers</code></td><td>只登记,下次起新轮时才真刷</td><td>无</td><td>app-server 在 MCP 配置变更后自己提交</td></tr>
+          <tr><td><code>ReloadUserConfig</code></td><td>重读用户配置层</td><td>无</td><td>不用</td></tr>
+          <tr><td><code>CleanBackgroundTerminals</code></td><td>杀掉全部后台终端进程</td><td>无</td><td>不用</td></tr>
+          <tr><td><code>Shutdown</code></td><td>关停并出环</td><td>先以 <code>Interrupted</code> 中断活动轮</td><td>岛关掉内核的 stdin 后,由 app-server 为每条线程提交</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>三处容易踩:压缩和评审会掐掉正在跑的轮;回退在有活动轮时是拒绝,而不是排队;MCP 刷新延迟生效,它只写一个待办,真正重建连接发生在下一次起新轮时,插话进当前轮不触发,共用父会话连接的子线程也不替父刷新。</p>
+    <div class="refs">session/handlers.rs:414 session/handlers.rs:448 session/mcp.rs:355 mcp_refresh.rs:61</div>
+  </section>
+
+  <section id="s-turn" aria-labelledby="h-turn">
+    <h2 id="h-turn">一次轮次的机械过程</h2>
+    <p>一个会话同一时刻最多只有一个活动轮,这是整块代码的核心不变式,<code>start_task</code> 里有两处 <code>debug_assert</code> 守着它。并发不靠多轮,而靠一轮之内并发跑多个工具调用。活动轮是 <code>Session.active_turn</code> 里的一个 <code>ActiveTurn</code>,它带着 <code>RunningTask</code>(任务句柄、取消令牌、<code>TurnContext</code>、完成通知)和 <code>TurnState</code>(待办输入、各类等待器、本轮计数)。<code>ActiveTurn</code> 可以先占位再补任务:空闲唤醒的路径会先把位子占住,配好 <code>TurnContext</code> 再放任务进去,中途复检失败就退位。</p>
+    <div class="refs">state/turn.rs:29 state/turn.rs:71 state/turn.rs:83 tasks/mod.rs:257</div>
+    <figure data-graph="turn"></figure>
+
+    <h3>起一轮</h3>
+    <p><code>spawn_task</code> 先以 <code>Replaced</code> 抢占(没有活动轮时这一步什么都不做),再清掉连接器选择,然后调 <code>start_task</code>。只有空闲唤醒的路径跳过抢占直接调 <code>start_task</code>。<code>start_task</code> 按顺序做这些事:打轮次计时起点,记下开轮时的累计 token(收尾算差值用),把上一轮遗留的待办输入和相位允许的 mailbox 来信搬进新轮的 <code>TurnState</code>,发轮次开始的生命周期钩子,<code>tokio::spawn</code> 任务体,把句柄放进 <code>ActiveTurn</code>。</p>
+    <p>任务句柄是 <code>AbortOnDropHandle</code>:<code>RunningTask</code> 一被丢弃,后台任务立即被 abort。所以正常完成的路径必须先 <code>detach()</code> 再丢,否则任务会把自己杀掉。</p>
+    <div class="refs">tasks/mod.rs:246 tasks/mod.rs:274 tasks/mod.rs:285 tasks/mod.rs:364 tasks/mod.rs:497</div>
+
+    <h3>四类任务,三种 TaskKind</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>任务</th><th><code>TaskKind</code></th><th>span</th><th>做什么</th></tr></thead>
+        <tbody>
+          <tr><td><code>RegularTask</code></td><td><code>Regular</code></td><td class="num">session_task.turn</td><td>正常对话轮;自己先发 <code>TurnStarted</code>,再消费启动预热<div class="refs">tasks/regular.rs:48</div></td></tr>
+          <tr><td><code>CompactTask</code></td><td><code>Compact</code></td><td class="num">session_task.compact</td><td>手动压缩,按提供商走本地或远端实现<div class="refs">tasks/compact.rs:31</div></td></tr>
+          <tr><td><code>ReviewTask</code></td><td><code>Review</code></td><td class="num">session_task.review</td><td>代码评审,内部起一个一次性的委托子会话<div class="refs">tasks/review.rs:119</div></td></tr>
+          <tr><td><code>UserShellCommandTask</code></td><td><code>Regular</code></td><td class="num">session_task.user_shell</td><td>直接跑 shell 命令,不过模型<div class="refs">tasks/user_shell.rs:70</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>TaskKind</code> 只决定两件事:这一轮能不能被插话,以及遥测与界面的归类。</p>
+
+    <h3>四层循环</h3>
+    <p>一轮对话看起来是一次请求,实际是四层嵌套循环。分不清这四层,就会把重试当成新轮。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>层</th><th>位置</th><th>什么时候再转一圈</th></tr></thead>
+        <tbody>
+          <tr><td>任务层</td><td><code>RegularTask::run</code></td><td><code>run_turn</code> 回来后待办输入还不空,比如用户在收尾的瞬间又插了话<div class="refs">tasks/regular.rs:80</div></td></tr>
+          <tr><td>轮层</td><td><code>run_turn</code></td><td>模型要续(有工具输出或没说完)、有待办输入、刚做完轮内压缩、stop hook 要求继续<div class="refs">session/turn.rs:196 session/turn.rs:240</div></td></tr>
+          <tr><td>请求层</td><td><code>run_sampling_request</code></td><td>流式请求遇到可重试的错误,次数按提供商的 <code>stream_max_retries</code><div class="refs">session/turn.rs:960 session/turn.rs:1007</div></td></tr>
+          <tr><td>流层</td><td><code>try_run_sampling_request</code></td><td>逐个消费 SSE 事件,工具调用并发下发、按序回收<div class="refs">session/turn.rs:1587</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>轮层的关键判断只有一个布尔:<code>needs_follow_up</code> 等于模型要续或者有待办输入。它同时决定要不要再请求一次,以及要不要先在轮内压缩:只有既到了预算又要续,才在轮内压缩;否则宁可让这一轮就此结束,压缩留到下一轮的轮前核对。</p>
+    <div class="refs">session/turn.rs:267</div>
+
+    <h3>收尾</h3>
+    <p><code>TurnComplete</code> 是这一轮真的结束了的唯一信号,<code>TurnAborted</code> 是它的对立面。两者互斥:被取消的任务不会走 <code>on_task_finished</code>。</p>
+    <figure data-graph="finish"></figure>
+  </section>
+
+  <section id="s-input" aria-labelledby="h-input">
+    <h2 id="h-input">输入队列</h2>
+    <p>进入一个会话的输入有三条路:用户插话、别的线程来信、扩展发起的空闲工作。待办输入是轮级的,挂在 <code>TurnState</code> 上;mailbox 是会话级的,挂在 <code>Session.input_queue</code> 上,因为来信要能在没有任何轮在跑的时候留着,甚至反过来把会话叫醒。</p>
+    <div class="refs">session/input_queue.rs:13 session/input_queue.rs:28</div>
+    <figure data-graph="inputs"></figure>
+
+    <h3>插话的四条拒绝理由</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>拒绝</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td><code>NoActiveTurn</code></td><td>没有活动轮。这不是错误,<code>Op::UserInput</code> 走到这里就改成起新轮</td></tr>
+          <tr><td><code>ExpectedTurnMismatch</code></td><td>调用方指定了目标轮 id,但活动轮已经换了</td></tr>
+          <tr><td><code>ActiveTurnNotSteerable</code></td><td>活动轮是评审或压缩,这两类不接受插话</td></tr>
+          <tr><td><code>EmptyInput</code></td><td>空输入</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">session/mod.rs:221 session/mod.rs:3180 session/handlers.rs:210</div>
+    <p>由此有两条对上层很重要的结论。第一,在活动轮上再发一次 <code>turn/start</code> 不会起第二轮,而是插进当前轮。第二,app-server 另有显式的 <code>turn/steer</code>,带 <code>expectedTurnId</code> 作前置条件;岛的插话走的就是它,轮已经换了会被内核明确拒绝,而不是误插进别的轮。岛在观察信号轮上不插话,用户的话排到下一轮。</p>
+    <div class="refs">request_processors/turn_processor.rs:707 AppServerBridge.swift:2419 AppServerBridge.swift:2423</div>
+
+    <h3>待办输入什么时候被吸走</h3>
+    <p>轮层每次请求前把待办输入抽干并写进历史,但有两处例外:一是本轮刚开始而且自带输入,先让本轮自带的输入被采样,否则用户消息会被自己插队;二是刚做完轮内压缩而模型还要续,先让模型或工具把被打断的话说完,再放插话进来。抽干时 mailbox 来信跟在待办输入后面一起进来,前提是 mailbox 相位允许。</p>
+    <div class="refs">session/turn.rs:161 session/turn.rs:283 session/input_queue.rs:172</div>
+
+    <h3>mailbox 的两相</h3>
+    <p>来信能不能并进当前轮,由 <code>TurnState</code> 上的 <code>MailboxDeliveryPhase</code> 决定。每一轮从 <code>CurrentTurn</code> 开始;本轮已经吐出用户可见的最终答复、而且没有待办输入时,切到 <code>NextTurn</code>,晚到的来信留到下一轮,不去延长一个已经展示给用户的回答;同一轮里又来了插话,或者模型又发起了工具调用,就掰回 <code>CurrentTurn</code>。</p>
+    <figure data-graph="mailbox"></figure>
+
+    <h3>空闲唤醒为什么写得啰嗦</h3>
+    <p>扩展在线程空闲钩子里发起的自动工作(比如线程目标扩展)只能走 <code>try_start_turn_if_idle</code>。它拒绝的理由有三种:已经排着带 <code>trigger_turn</code> 的来信、处在 Plan 模式、已经有活动轮。它在占位前检查一遍、占位后再反复复检,原因是「检查空闲」和「真正占位」之间隔着好几次 <code>await</code>,中间用户完全可能敲进一条消息。任一复检失败都要先退掉已占的位子再返回拒绝,否则会话会卡在有活动轮却没有任务的僵态;要是发现排着 <code>trigger_turn</code> 来信,退位后还顺手替来信起一轮。</p>
+    <div class="refs">session/inject.rs:45 session/inject.rs:107 core/src/codex_thread.rs:77</div>
+  </section>
+
+  <section id="s-wait" aria-labelledby="h-wait">
+    <h2 id="h-wait">审批与提问:等待器都挂在轮上</h2>
+    <p>内核需要外面给个答复时,做法一律相同:建一个 oneshot,把发送端挂进当前轮的 <code>TurnState</code>,把事件发出去,然后等接收端。岛内工具(要岛去执行的那批)也走同一套,它们和动态工具共用一张表,结果经 <code>Op::DynamicToolResponse</code> 投回。</p>
+    <figure data-graph="approval"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>等待器表</th><th>键</th><th>谁来解</th><th>被清掉时</th></tr></thead>
+        <tbody>
+          <tr><td>命令与补丁审批</td><td><code>call_id</code>;execve 拦截的子命令用 <code>approval_id</code></td><td><code>Op::ExecApproval</code>、<code>Op::PatchApproval</code></td><td>当作 <code>Abort</code><div class="refs">session/mod.rs:1982</div></td></tr>
+          <tr><td>额外权限申请</td><td><code>call_id</code></td><td><code>Op::RequestPermissionsResponse</code></td><td>返回空;轮被取消时自己先摘掉<div class="refs">session/mod.rs:2172</div></td></tr>
+          <tr><td>向用户提问</td><td>轮 id</td><td><code>Op::UserInputAnswer</code></td><td>返回空<div class="refs">session/mod.rs:2259</div></td></tr>
+          <tr><td>MCP elicitation</td><td>服务器名加请求 id</td><td><code>Op::ResolveElicitation</code></td><td>返回空<div class="refs">session/mcp.rs:135</div></td></tr>
+          <tr><td>动态工具与岛内工具</td><td><code>call_id</code></td><td><code>Op::DynamicToolResponse</code></td><td>岛内工具报「岛不在」<div class="refs">island_common.rs:200 app-server/src/dynamic_tools.rs:45</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">state/turn.rs:84 state/turn.rs:88</div>
+    <ol class="walk">
+      <li><b>裁决天然幂等。</b>取出即消费;第二条裁决找不到发送端,只打一条 warn 后丢弃。同一张卡被回答两次,先到的生效。<div class="refs">session/mod.rs:2473</div></li>
+      <li><b>拒绝等于中止整轮。</b>命令或补丁裁决为 <code>Abort</code> 时不解等待器,直接中断任务。<div class="refs">session/handlers.rs:377</div></li>
+      <li><b>中断时等待器被一并清掉。</b>清理排在任务看到取消之后,在途的审批不会先以「被拒」的样子回到模型面前。<div class="refs">tasks/mod.rs:436</div></li>
+      <li><b>提问按轮 id 记键,一轮只能有一个在飞。</b>第二个提问会覆盖第一个并打 warn。内核另有一道会话级的在途提问计数 <code>user_input_gate</code>:code mode 的 <code>exec</code> 返回前等它清零,免得模型拿回控制权时用户面前还挂着一张没消解的卡。<div class="refs">session/mod.rs:2233 state/service.rs:88 code_mode/execute_handler.rs:112</div></li>
+    </ol>
+  </section>
+
+  <section id="s-interrupt" aria-labelledby="h-interrupt">
+    <h2 id="h-interrupt">中断、抢占与关停</h2>
+    <p>中断、抢占和关停走同一个函数 <code>abort_all_tasks</code>,区别只在中止原因。下图是用户按停止时的完整顺序。</p>
+    <figure data-graph="interrupt"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>100 ms 优雅期</h3><p>取消令牌发出后最多等任务自己收手 100 毫秒,超时只打一条日志,然后硬砍,不让一个不合作的任务把会话拖死。</p><div class="refs">tasks/mod.rs:56 tasks/mod.rs:659</div></div>
+      <div class="bound"><h3>标记先落盘再发事件</h3><p>被打断的标记写进历史后立刻 flush,再发 <code>TurnAborted</code>。有客户端收到中止就同步回读 rollout,标记没落盘就会读到旧内容。标记默认开启,V2 线程写成 developer 消息,其余写成 contextual user 消息。</p><div class="refs">tasks/mod.rs:689 tasks/mod.rs:66 core/src/config/mod.rs:2938</div></div>
+      <div class="bound"><h3>先发事件,再清等待器</h3><p>顺序反过来的话,在途审批会先以「被拒」的样子回到模型,用户看到的就是「我按了停止,它却说我拒绝了这条命令」。app-server 收到 <code>TurnAborted</code> 时也把这条线程挂着的服务端请求全部作废,岛上的卡随之消失。</p><div class="refs">tasks/mod.rs:705 tasks/mod.rs:436 bespoke_event_handling.rs:978</div></div>
+    </div>
+
+    <h3>中止原因</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th><code>TurnAbortReason</code></th><th>谁产生</th><th>语义</th><th>映射到 agent 状态</th></tr></thead>
+        <tbody>
+          <tr><td><code>Interrupted</code></td><td>用户中断、<code>Abort</code> 裁决、关停、guardian 自动复核在同一轮里连续拒绝过多时</td><td>唯一会写被打断标记、会顺手看 mailbox 起轮的那种</td><td><code>Interrupted</code></td></tr>
+          <tr><td><code>Replaced</code></td><td><code>spawn_task</code> 抢占:手动压缩、评审、空闲时的独立 shell 轮</td><td>被新工作顶掉</td><td><code>Errored</code></td></tr>
+          <tr><td><code>ReviewEnded</code>、<code>BudgetLimited</code></td><td>协议里保留的取值,内核当前没有产生它们的路径</td><td>无</td><td>前者 <code>Errored</code>,后者 <code>Interrupted</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">protocol/src/protocol.rs:3473 agent/status.rs:6 guardian/review.rs:226</div>
+
+    <h3>关停</h3>
+    <p><code>Op::Shutdown</code> 的善后顺序是固定的:以 <code>Interrupted</code> 中断活动轮,杀掉后台终端进程,关 code mode 运行时,自己持有 MCP 连接时关掉它们,关 guardian 复核会话,通知扩展线程停止,flush 并关线程持久化,最后发 <code>ShutdownComplete</code>。提交通道被关闭时也跑前面的运行时善后和扩展通知,只少了持久化收尾和 <code>ShutdownComplete</code>。</p>
+    <div class="refs">session/handlers.rs:562 session/handlers.rs:571 session/handlers.rs:592 session/handlers.rs:615</div>
+    <p>岛结束一个会话时先关内核的 stdin 写端,等两秒,再依次升级到 SIGTERM 和 SIGKILL。关写端走的是内核「没有连接就退出」的正常路径:app-server 的主循环退出后,对线程表里每条线程提交 <code>Op::Shutdown</code>,每条最多等 10 秒。直接发 SIGTERM 收不住内核派生的命令进程,它们 setsid 过,不在内核的进程组里,会脱离成孤儿继续执行。</p>
+    <div class="refs">AppServerBridge.swift:641 AppServerBridge.swift:670 app-server/src/lib.rs:765 request_processors/thread_processor.rs:911 core/src/thread_manager.rs:766</div>
+  </section>
+
+  <section id="s-settings" aria-labelledby="h-settings">
+    <h2 id="h-settings">设置更新:哪些黏在会话上,哪些只管这一轮</h2>
+    <p>岛把权限档、模型、effort、协作模式都塞进 <code>turn/start</code>。app-server 把它们折成 <code>Op::UserInput</code> 里的 <code>thread_settings</code>,内核收到后先应用设置、建 <code>TurnContext</code>,然后才决定起新轮还是插话。</p>
+    <figure data-graph="settings"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>字段</th><th>作用范围</th></tr></thead>
+        <tbody>
+          <tr><td>模型、effort、协作模式、personality、service tier、推理摘要</td><td>黏在会话上,之后每轮沿用</td></tr>
+          <tr><td>审批策略、审批复核者、权限档、工作区根、cwd</td><td>黏在会话上</td></tr>
+          <tr><td><code>environments</code>(环境选择)</td><td>只管这一轮,不写回会话;不给就用会话上黏着的那组</td></tr>
+          <tr><td><code>final_output_json_schema</code></td><td>只管这一轮</td></tr>
+          <tr><td><code>read_only_tools</code></td><td>只管随它一起起的那一轮,从不写回会话;这条输入若是插进了已在跑的轮,它就被忽略</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">session/session.rs:191 session/session.rs:397 session/session.rs:415 session/turn_context.rs:567 protocol/src/protocol.rs:208</div>
+
+    <h3>观察信号轮的只读姿态</h3>
+    <p>岛把屏幕上筛出来的观察信号交给主会话时,在 <code>turn/start</code> 里带 <code>readOnlyTools=true</code>,同时把审批策略和权限压到询问档,下一轮再按用户的档位重新下发。内核在这一轮里做四件事:不挂执行命令的工具,不挂 computer 工具,不派子智能体,不给联网搜索和生图;MCP 工具和岛内工具凡是没有 <code>readOnlyHint</code> 注解的一律拒绝,连记住的自动批准也不算数。岛这边对这一轮自己线程上来的审批请求直接回拒。详见<a href="observation-signal-pipeline.html">观察信号漏斗</a>。</p>
+    <div class="refs">AppServerBridge.swift:2334 request_processors/turn_processor.rs:379 v2/turn.rs:91 tools/spec_plan.rs:270 tools/spec_plan.rs:680 tools/spec_plan.rs:735 tools/spec_plan.rs:860 core/src/mcp_tool_call.rs:280 core/src/mcp_tool_call.rs:1166 AppServerBridge.swift:1331</div>
+
+    <div class="bounds">
+      <div class="bound"><h3>改设置不重建线程</h3><p>权限档切换只要带在下一次 <code>turn/start</code> 里,线程原地不动。岛只在切档后的第一轮带姿态覆盖,和这一轮原子:覆盖失败就整轮失败。</p><div class="refs">AppServerBridge.swift:2322</div></div>
+      <div class="bound"><h3>对已加载线程 resume 不吃覆盖</h3><p>线程还在内存里、又有订阅者或正在跑时,<code>thread/resume</code> 带的配置覆盖只打一条日志就被忽略;只有没人订阅、空闲也没在跑的缓存线程,才先关掉再冷恢复。靠 resume 改权限档会安静地不生效。</p><div class="refs">request_processors/thread_processor.rs:2757 request_processors/thread_processor.rs:2779 core/src/thread_manager.rs:1230</div></div>
+      <div class="bound"><h3>插话时的设置落到会话,不改当前轮</h3><p>当前轮的 <code>TurnContext</code> 早已定格,这一次带来的设置要等下一轮才体现。</p><div class="refs">session/turn_context.rs:592</div></div>
+    </div>
+  </section>
+
+  <section id="s-subagent" aria-labelledby="h-subagent">
+    <h2 id="h-subagent">子智能体</h2>
+    <p>子智能体不是轻量协程,两条产生路径都落到同一个 <code>Codex::spawn</code>,产出一个完整的 <code>Session</code>:有自己的历史、rollout、工具面和轮次循环。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>路径</th><th>谁在用</th><th>特征</th></tr></thead>
+        <tbody>
+          <tr><td><code>AgentControl</code> 派生线程</td><td>多智能体工具:V2 下是 <code>spawn_agent</code>、<code>send_message</code>、<code>followup_task</code>、<code>wait_agent</code>、<code>list_agents</code>、<code>close_agent</code></td><td>走 <code>ThreadManager</code>,进线程表,可寻址、可收信、可中断;共享根的 <code>SessionId</code>;共用父会话已经起好的 MCP 连接,不再各起一套 MCP 子进程<div class="refs">agent/control.rs:145 core/src/thread_manager.rs:1263</div></td></tr>
+          <tr><td><code>codex_delegate</code> 委托</td><td>代码评审(一次性)和 guardian 自动复核</td><td>不进线程表,事件由父会话代收,用完即关;多智能体版本钉成 <code>Disabled</code>;自己起 MCP 连接;审批事件路由回父会话按父的档位裁决<div class="refs">core/src/codex_delegate.rs:68 core/src/codex_delegate.rs:106 core/src/codex_delegate.rs:440</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>派生线程的 shell 快照沿用父线程的;exec policy 在父子配置兼容时沿用父的。guardian 复核会话强制不继承 exec policy,用内置的 shell 安全检查,防止调用方塞进来的规则把复核者自己放行。评审子会话的审批策略被钉死为 <code>Never</code>,并关掉联网搜索和再派生。</p>
+    <div class="refs">agent/control.rs:493 agent/control.rs:509 session/mod.rs:479 tasks/review.rs:107 tasks/review.rs:112</div>
+
+    <h3>版本解析</h3>
+    <p><code>MultiAgentVersion</code> 有 <code>Disabled</code>、<code>V1</code>、<code>V2</code> 三态,每个会话只解析一次。它跟着 rollout 走:每轮写进 rollout 的 <code>TurnContext</code> 条目都带着它,恢复或 fork 时先看 session_meta,再看最近一条 <code>TurnContext</code>,两处都没有的老线程一律钉 <code>V1</code>,保持工具面不变;新线程在第一次建轮时定,模型信息里指定的优先,其次由 feature 开关推导:<code>multi_agent_v2</code> 开着是 V2,否则 <code>multi_agent</code> 开着是 V1,都关是 <code>Disabled</code>。</p>
+    <div class="refs">session/mod.rs:405 session/mod.rs:419 protocol/src/protocol.rs:2442 session/turn_context.rs:348 session/mod.rs:2620 core/src/config/mod.rs:1219</div>
+    <div class="callout"><p>Waisland 的新线程是 V2:岛起内核时显式下 <code>features.multi_agent_v2=true</code>(这个 feature 的默认值是关)。V2 下每个会话最多 4 条线程,根线程占一条,所以子线程至多 3 个;名额在 <code>close_agent</code> 关掉子线程或子线程死掉时才归还,跑完一轮但没关的子线程照样占着名额。</p><div class="refs">AppServerBridge.swift:947 features/src/lib.rs:854 core/src/config/mod.rs:180 core/src/config/mod.rs:1248 agent/registry.rs:80 agent/control/legacy.rs:22</div></div>
+
+    <h3>子线程怎么回话</h3>
+    <p>V2 子线程的一轮一进终态,内核就给直接父线程发一条回执。终态有两种:这一轮走到 <code>TurnComplete</code>(以模型错误收场的轮也算),或者被新工作顶掉而中止;子线程被中断不算终态,不发回执。回执的 <code>trigger_turn</code> 是 false,内核只把它排进父线程的 mailbox,不叫醒父线程。来信不是事件而是历史条目:出队时转成 <code>ResponseItem</code>,进下一次请求的 input。</p>
+    <div class="refs">session/mod.rs:1615 session/mod.rs:1682 agent/status.rs:23 session/input_queue.rs:78</div>
+    <figure data-graph="subagent"></figure>
+    <p>父线程用 <code>wait_agent</code> 等的时候,订阅的正是自己的 mailbox,有来信就返回。<code>send_message</code> 只排队,<code>followup_task</code> 带 <code>trigger_turn</code>,目标空闲时立刻起一轮。子线程上来的审批请求照常经 app-server 发给岛,带着子线程的 threadId,岛在父会话里弹卡并标明来源。</p>
+    <div class="refs">multi_agents_v2/wait.rs:63 multi_agents_v2/send_message.rs:28 multi_agents_v2/followup_task.rs:28 SessionCenter+Background.swift:4</div>
+  </section>
+
+  <section id="s-events" aria-labelledby="h-events">
+    <h2 id="h-events">事件出口</h2>
+    <p>事件有三个出口函数,逐层减料。用错会导致界面看得到、rollout 里却没有这类问题。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>函数</th><th>落 rollout</th><th>记 trace</th><th>转旧版事件</th><th>通知父线程</th><th>更新 agent 状态</th><th>用在哪</th></tr></thead>
+        <tbody>
+          <tr><td><code>send_event</code></td><td>是</td><td>是</td><td>是</td><td>仅 V2 子线程的终态轮</td><td>是</td><td>轮内一切事件,要带 <code>TurnContext</code><div class="refs">session/mod.rs:1586 session/mod.rs:1605</div></td></tr>
+          <tr><td><code>send_event_raw</code></td><td>是</td><td>是</td><td>否</td><td>否</td><td>是</td><td>会话级事件,比如 <code>SessionConfigured</code><div class="refs">session/mod.rs:1708</div></td></tr>
+          <tr><td><code>deliver_event_raw</code></td><td>否</td><td>否</td><td>否</td><td>否</td><td>是</td><td>已经手动落过盘、只差送出去的场合,比如回退标记和 <code>ShutdownComplete</code><div class="refs">session/mod.rs:1719</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>两条不变式:事件先落盘再送客户端,因为客户端可能立刻回读 rollout;agent 状态是从事件流里推出来的 watch 通道,<code>TurnStarted</code> 推成运行中,<code>TurnComplete</code> 推成完成,不是另一套独立状态。</p>
+    <div class="refs">session/mod.rs:1722 agent/status.rs:6</div>
+  </section>
+
+  <section id="s-island" aria-labelledby="h-island">
+    <h2 id="h-island">岛这一侧怎么对上轮次</h2>
+    <p>岛给每个会话的生命周期只留一个归约点 <code>SessionPhase</code>,五个取值按优先级算出来:挂着审批卡或问答卡是 <code>awaitingUser</code>,换提供商或模型、内核重启中是 <code>reconfiguring</code>,一轮在跑(含手动压缩)是 <code>running</code>,进程停了但线程 id 留着是 <code>dormant</code>,其余是 <code>idle</code>。一轮的开与收只有 <code>beginTurn</code> 和 <code>endTurn</code> 两个入口:前者把代际加一并置忙,后者回到不忙并一次性交还本轮登记的回调,重复调用拿到空值,回调因此只执行一次。</p>
+    <div class="refs">ChatSession.swift:16 ChatSession.swift:187 ChatSession.swift:250 ChatSession.swift:262</div>
+    <figure data-graph="island"></figure>
+    <p>和内核的对应关系是这样的:岛在发 <code>turn/start</code> 之前就 <code>beginTurn</code>,内核受理后回来的 turn id 记成活动轮,停止时按它发 <code>turn/interrupt</code>。内核的 <code>TurnComplete</code> 和 <code>TurnAborted</code> 在 app-server 里都变成 <code>turn/completed</code>,状态分别是 completed(或带错误时的 failed)和 interrupted;岛的读取端在 <code>turn/completed</code> 上结束本轮的事件流,会话层收到结束信号就 <code>endTurn</code>。流没走到结束信号就断了,会话层也兜底 <code>endTurn</code>,不把本轮的回调挂到下一轮上。</p>
+    <div class="refs">SessionCenter+Turn.swift:39 SessionCenter+Turn.swift:181 SessionCenter+Turn.swift:233 AppServerBridge.swift:1214 bespoke_event_handling.rs:976</div>
+  </section>
+
+  <section id="s-locks" aria-labelledby="h-locks">
+    <h2 id="h-locks">并发与锁</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>容器</th><th>锁</th><th>装什么</th><th>不变式</th></tr></thead>
+        <tbody>
+          <tr><td><code>Session.state</code></td><td><code>Mutex&lt;SessionState&gt;</code></td><td>会话配置、历史、速率限制、压缩窗口、附加上下文</td><td>惯例是取完值就放锁,不带着它去发事件或落盘</td></tr>
+          <tr><td><code>Session.active_turn</code></td><td><code>Mutex&lt;Option&lt;ActiveTurn&gt;&gt;</code></td><td>当前轮</td><td>最多一个;检查和更新必须在同一段临界区里完成</td></tr>
+          <tr><td><code>ActiveTurn.turn_state</code></td><td><code>Arc&lt;Mutex&lt;TurnState&gt;&gt;</code></td><td>待办输入、等待器、本轮计数</td><td>用 <code>Arc</code> 单独持出,不长时间占着上一层锁</td></tr>
+          <tr><td><code>Session.input_queue</code></td><td>内部 <code>Mutex</code> 加 watch 通道</td><td>会话级 mailbox</td><td>入队就通知订阅者,<code>wait_agent</code> 靠它醒来</td></tr>
+          <tr><td><code>Session.services</code></td><td>无锁,各成员自己加锁</td><td>模型客户端、MCP、鉴权、技能与环境管理器、执行策略、后台终端、code mode 运行时、hooks、线程存储、<code>AgentControl</code></td><td>会话生命周期内不替换</td></tr>
+          <tr><td><code>services.mcp_connection_manager</code></td><td><code>RwLock</code></td><td>MCP 连接</td><td>刷新时整体换新再关旧;子线程共用时只有持有者能启动、刷新和关闭</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">session/session.rs:21 session/session.rs:36 state/turn.rs:29 state/service.rs:39 session/mcp.rs:339</div>
+    <p>代码里多处 <code>#[expect(clippy::await_holding_invalid_type)]</code> 指向同一件事:活动轮的检查和轮状态的更新必须在同一段临界区里完成,否则插话会插进一个刚被换掉的轮。</p>
+    <div class="refs">session/mod.rs:3176 session/input_queue.rs:168</div>
+  </section>
+
+  <section id="s-debug" aria-labelledby="h-debug">
+    <h2 id="h-debug">排障入口</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>症状</th><th>先看哪</th></tr></thead>
+        <tbody>
+          <tr><td>会话起不来</td><td><code>session_init.*</code> span:<code>thread_persistence</code>、<code>auth_mcp</code>、<code>mcp_manager_init</code>、<code>required_mcp_wait</code></td></tr>
+          <tr><td>轮起不来、卡在提交</td><td><code>op.dispatch.&lt;op&gt;</code> span 有没有出现;提交通道是不是满了</td></tr>
+          <tr><td>轮跑了但没反应</td><td><code>session_task.turn</code> span 和它下面的采样请求</td></tr>
+          <tr><td>停止没停下来</td><td>日志里的 didn't complete gracefully after 100ms</td></tr>
+          <tr><td>插话丢了</td><td>插话的四条拒绝理由;这一轮是不是评审或压缩;是不是观察信号轮</td></tr>
+          <tr><td>审批卡不消解</td><td>等待器的键对不对:提问按轮 id,其余按 <code>call_id</code></td></tr>
+          <tr><td>设置改了不生效</td><td>是不是走了 <code>thread/resume</code> 而线程还活着</td></tr>
+          <tr><td>子智能体做完了父没反应</td><td>回执只排进 mailbox 不叫醒;非主会话没有岛的通知轮,要等父的下一轮</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">session/session.rs:581 session/handlers.rs:825 tasks/mod.rs:660</div>
+    <p>三个固定习惯:内核日志看 <code>~/.wai/logs_2.sqlite</code>;会话的真相看 rollout,不看模型自述;分辨进程崩了还是客户端丢了状态,比对 <code>process_uuid</code> 与 <code>rpc.request_id</code> 是否连号。</p>
+    <div class="refs">state/src/lib.rs:80 state/src/log_db.rs:96 app-server/src/app_server_tracing.rs:81</div>
+  </section>
+
+  <section id="s-why" aria-labelledby="h-why">
+    <h2 id="h-why">几条设计约束</h2>
+    <div class="bounds">
+      <div class="bound"><h3>单入口提交环</h3><p>所有外部动作天然串行,状态机只有一处。代价是任何慢的处理函数都会堵住后面的 Op。</p></div>
+      <div class="bound"><h3>一会话一活动轮</h3><p>历史是线性的,并行的轮会让上下文与审批的归属失去定义。并发只落在轮内的工具层。</p></div>
+      <div class="bound"><h3>用户输入先插话,再考虑起新轮</h3><p>用户在轮中说的话,意图几乎总是补充这一轮。上层要理解发了 <code>turn/start</code> 不一定有新轮。</p></div>
+      <div class="bound"><h3>等待器挂在轮上</h3><p>轮一结束或被中断,所有悬着的裁决自动失效。跨轮的长期授权另存在会话的批准记录里。</p></div>
+      <div class="bound"><h3>设置默认黏在会话上</h3><p>客户端不必每轮重发全量设置;只管一轮的字段必须显式做成轮内,目前是环境、输出 schema 和只读姿态三项。</p></div>
+      <div class="bound"><h3>子智能体是完整会话</h3><p>子智能体要有自己的历史、工具和审批链。每个子智能体都是一次完整的会话初始化;派生线程共用父会话的 MCP 连接,省掉最贵的那一段。</p></div>
+    </div>
+  </section>
+
+  <footer>本页由 Markdown 版改写为 HTML,事实按代码重新核对。图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  identity: {
+    title: "同一个会话的三层身份",
+    kinds: { store: "内存状态" },
+    start: "tm",
+    nodes: [
+      { id: "tm", c: 0, r: 0, kind: "kernel", label: "ThreadManager", sub: "进程级线程表",
+        what: ["进程内的线程表 `HashMap<ThreadId, Arc<CodexThread>>`,也是起线程的工厂。", "恢复一条仍在运行的线程时,直接把现有句柄还回去。"], refs: ["core/src/thread_manager.rs:169", "core/src/thread_manager.rs:1230"] },
+      { id: "ct", c: 1, r: 0, kind: "kernel", label: "CodexThread", sub: "对外句柄",
+        what: ["包着 `Codex` 和第一个 `SessionConfigured` 快照。", "`is_running` 就是提交通道还没关。"], refs: ["core/src/codex_thread.rs:142", "core/src/codex_thread.rs:434"] },
+      { id: "cx", c: 2, r: 0, kind: "kernel", label: "Codex", sub: "队列对",
+        what: ["`tx_sub` 容量 512,`rx_event` 无界,另有 agent 状态的 watch 通道。", "`submit` 给每件提交生成一个 `Uuid::now_v7()`。"], refs: ["session/mod.rs:352", "session/mod.rs:424", "session/mod.rs:643"] },
+      { id: "se", c: 3, r: 0, kind: "kernel", label: "Session", sub: "会话真身(Arc)",
+        what: ["持有会话状态、服务总线、活动轮和输入队列。", "以 `Arc` 共享给提交环、每个轮次任务和每个工具执行器。"], refs: ["session/session.rs:21"] },
+      { id: "at", c: 4, r: 0, kind: "store", label: "ActiveTurn", sub: "同一时刻最多一个",
+        what: ["`Option<ActiveTurn>` 放在一把锁里。", "带着 `RunningTask` 和 `TurnState`;可以先占位再补任务。"], refs: ["session/session.rs:36", "state/turn.rs:29"] },
+      { id: "loop", c: 3, r: 1, kind: "det", label: "submission_loop", sub: "后台 tokio 任务",
+        what: ["单线程顺序取件、分派、执行完再取下一件。", "收到 `Op::Shutdown` 或通道关闭时出环。"], refs: ["session/handlers.rs:663", "session/mod.rs:617"] },
+      { id: "tc", c: 4, r: 1, kind: "det", label: "TurnContext", sub: "一轮的只读快照",
+        what: ["模型、权限档、环境、本轮技能、计时与元数据。", "每轮从会话配置现算,轮内不再变。"], refs: ["session/turn_context.rs:57"] }
+    ],
+    edges: [
+      { from: "tm", to: "ct" },
+      { from: "ct", to: "cx" },
+      { from: "cx", to: "se" },
+      { from: "cx", to: "loop", ix: -40, style: "dotted", label: "spawn 时拉起" },
+      { from: "loop", to: "se", ox: 30, ix: 30, label: "分派" },
+      { from: "se", to: "at" },
+      { from: "at", to: "tc", label: "RunningTask 持有" }
+    ],
+    steps: [
+      { text: "`ThreadManager` 持有线程表,每条线程一个 `CodexThread` 句柄。", nodes: ["tm", "ct"], key: "tm" },
+      { text: "句柄里包着 `Codex`,也就是一对队列。", nodes: ["ct", "cx"], key: "cx" },
+      { text: "`Codex::spawn` 构造完 `Session` 后拉起提交环。", nodes: ["cx", "loop"], key: "loop" },
+      { text: "提交环串行执行每件提交,作用于 `Session`。", nodes: ["loop", "se", "cx"], key: "se" },
+      { text: "`Session` 同一时刻最多一个活动轮。", nodes: ["se", "at"], key: "at" },
+      { text: "活动轮里的任务带着本轮的只读快照 `TurnContext`。", nodes: ["at", "tc"], key: "tc" }
+    ]
+  },
+
+  boot: {
+    title: "一个会话从 spawn 到可以接单",
+    start: "spawn",
+    nodes: [
+      { id: "spawn", c: 0, r: 0, kind: "kernel", label: "Codex::spawn", sub: "建两条通道",
+        what: ["建容量 512 的提交通道和无界的事件通道。", "读 AGENTS.md;guardian 复核会话用空的 exec policy,派生线程沿用父的。"], refs: ["session/mod.rs:437", "session/mod.rs:479"] },
+      { id: "cfg", c: 1, r: 0, kind: "det", label: "解析模型", sub: "models_manager",
+        what: ["定默认模型和模型信息;非根线程离线解析,不联网刷新模型表。", "解析多智能体版本,校验 V2 配置。"], refs: ["session/mod.rs:508", "session/mod.rs:520"] },
+      { id: "base", c: 2, r: 0, kind: "det", label: "定系统提示", sub: "三级回退",
+        what: ["配置覆盖优先,其次历史 session_meta 里记下的,最后模型默认。"], refs: ["session/mod.rs:524"] },
+      { id: "conf", c: 3, r: 0, kind: "det", label: "会话配置", sub: "SessionConfiguration",
+        what: ["会话级可变配置的唯一副本:提供商、协作模式、审批策略、权限档、cwd、环境等。", "之后每轮从它现算 `TurnContext`。"], refs: ["session/session.rs:44", "session/mod.rs:551"] },
+      { id: "par", c: 3, r: 1, kind: "kernel", label: "四件事并行", sub: "tokio::join!",
+        what: ["线程持久化、state_db、鉴权与 MCP 服务器清单、技能预热。", "线程持久化失败则会话起不来;技能错误只记日志。"], refs: ["session/session.rs:640"] },
+      { id: "lock", c: 2, r: 1, kind: "det", label: "配置锁与代理", sub: "失败即起不来",
+        what: ["配了配置锁先校验再导出。", "权限档配了 network 才起托管代理。"], refs: ["session/session.rs:804", "session/session.rs:845"] },
+      { id: "svc", c: 1, r: 1, kind: "det", label: "组装服务", sub: "SessionServices",
+        what: ["先放未初始化的 MCP 连接管理器;子线程直接拿父的连接。", "根线程的 `SessionId` 取自己的 `thread_id`。"], refs: ["session/session.rs:910", "session/session.rs:885"] },
+      { id: "sc", c: 0, r: 1, kind: "kernel", label: "SessionConfigured", sub: "第一个事件",
+        what: ["`id` 为空串;不是第一个事件,线程作废。", "恢复时带上转换过的历史消息,界面可以立即渲染。"], refs: ["session/session.rs:1009", "core/src/thread_manager.rs:1324"] },
+      { id: "mcp", c: 0, r: 2, kind: "ext", label: "MCP 第二段", sub: "换成真连接",
+        what: ["持有连接的会话才启动 MCP;标了 required 的服务器起不来,整个会话起不来。"], refs: ["session/session.rs:1062", "session/session.rs:1144"] },
+      { id: "pre", c: 1, r: 2, kind: "det", label: "启动预热", sub: "WebSocket",
+        what: ["只在模型客户端开着 Responses WebSocket 时干活。", "岛下了 `supports_websockets=false`,这里恒空转。"], refs: ["session_startup_prewarm.rs:94", "AppServerBridge.swift:883"] },
+      { id: "hist", c: 2, r: 2, kind: "store", label: "重放初始历史", sub: "record_initial_history",
+        what: ["新建与清空推迟到第一轮再注入初始上下文。", "恢复与 fork 从 rollout 重建,回填 token 用量。"], refs: ["session/session.rs:1159", "session/mod.rs:1134"] },
+      { id: "loop", c: 3, r: 2, kind: "kernel", label: "拉起提交环", sub: "submission_loop",
+        what: ["`Session::new` 返回后 `tokio::spawn` 提交环,之后一直跑到 `Op::Shutdown`。"], refs: ["session/mod.rs:617"] }
+    ],
+    edges: [
+      { from: "spawn", to: "cfg" },
+      { from: "cfg", to: "base" },
+      { from: "base", to: "conf" },
+      { from: "conf", to: "par", label: "Session::new" },
+      { from: "par", to: "lock" },
+      { from: "lock", to: "svc" },
+      { from: "svc", to: "sc" },
+      { from: "sc", to: "mcp", label: "先发出去" },
+      { from: "mcp", to: "pre" },
+      { from: "pre", to: "hist" },
+      { from: "hist", to: "loop" }
+    ],
+    steps: [
+      { text: "建两条通道,读 AGENTS.md,定 exec policy。", nodes: ["spawn", "cfg"], key: "spawn" },
+      { text: "解析模型和多智能体版本,定系统提示。", nodes: ["cfg", "base"], key: "base" },
+      { text: "组装会话配置,交给 `Session::new`。", nodes: ["base", "conf"], key: "conf" },
+      { text: "线程持久化、state_db、鉴权与 MCP 清单、技能预热并行。", nodes: ["conf", "par"], key: "par" },
+      { text: "校验配置锁,按需起网络代理,组装服务总线。", nodes: ["par", "lock", "svc"], key: "svc" },
+      { text: "第一个事件 `SessionConfigured` 出门,客户端据此认为会话可用。", nodes: ["svc", "sc"], key: "sc" },
+      { text: "再起 MCP 连接;required 服务器失败则整个会话失败。", nodes: ["sc", "mcp"], key: "mcp" },
+      { text: "安排启动预热,重放初始历史。", nodes: ["mcp", "pre", "hist"], key: "hist" },
+      { text: "`Session::new` 返回,拉起提交环。", nodes: ["hist", "loop"], key: "loop" }
+    ]
+  },
+
+  dispatch: {
+    title: "一次 turn/start 怎么进到会话里",
+    kinds: { store: "内存状态" },
+    start: "isl",
+    nodes: [
+      { id: "isl", c: 0, r: 0, kind: "island", label: "岛", sub: "turn/start",
+        what: ["带上输入、姿态覆盖、协作模式、effort 和附加上下文。"], refs: ["AppServerBridge.swift:2376"] },
+      { id: "as", c: 1, r: 0, kind: "ext", label: "app-server", sub: "Op::UserInput",
+        what: ["把请求参数折成 `thread_settings` 和 `Op::UserInput`。", "返回的提交 id 就是这一轮的 turn id。"], refs: ["request_processors/turn_processor.rs:379", "request_processors/turn_processor.rs:390"] },
+      { id: "q", c: 2, r: 0, kind: "store", label: "提交通道", sub: "bounded 512",
+        what: ["满了就在 `submit` 处等,给客户端背压。"], refs: ["session/mod.rs:424", "session/mod.rs:674"] },
+      { id: "loop", c: 3, r: 0, kind: "kernel", label: "submission_loop", sub: "顺序取件",
+        what: ["每件提交一个 `op.dispatch.<op>` span。", "20 种 Op 各有处理函数,未知的忽略。"], refs: ["session/handlers.rs:663", "session/handlers.rs:825"] },
+      { id: "h", c: 3, r: 1, kind: "det", label: "先应用设置", sub: "new_turn_with_sub_id",
+        what: ["带了设置覆盖就先 apply 到会话配置,再建本轮 `TurnContext`。", "覆盖不合法时发错误事件,这一件到此为止。"], refs: ["session/handlers.rs:186", "session/turn_context.rs:557"] },
+      { id: "dec", c: 2, r: 1, kind: "decide", label: "能插话吗?", sub: "steer_input",
+        what: ["有活动轮、轮 id 对得上、是普通轮、输入非空,才并进去。"], refs: ["session/mod.rs:3180"] },
+      { id: "steer", c: 1, r: 2, kind: "store", label: "并进当前轮", sub: "待办输入",
+        what: ["附加上下文和用户输入一起排进 `TurnState` 的待办输入。", "顺手把 mailbox 相位掰回 `CurrentTurn`。"], refs: ["session/mod.rs:3247"] },
+      { id: "spawn", c: 3, r: 2, kind: "kernel", label: "起新轮", sub: "spawn_task",
+        what: ["先处理登记过的 MCP 刷新,再以 `RegularTask` 起一轮。"], refs: ["session/handlers.rs:216", "session/handlers.rs:240"] },
+      { id: "err", c: 1, r: 1, kind: "det", label: "报错", sub: "Error 事件",
+        what: ["轮 id 不符、评审或压缩轮、空输入,发一个错误事件,不起轮。"], refs: ["session/handlers.rs:245"] }
+    ],
+    edges: [
+      { from: "isl", to: "as" },
+      { from: "as", to: "q", label: "submit" },
+      { from: "q", to: "loop" },
+      { from: "loop", to: "h" },
+      { from: "h", to: "dec" },
+      { from: "dec", to: "steer", ox: -30, label: "能" },
+      { from: "dec", to: "spawn", ox: 30, label: "没有活动轮" },
+      { from: "dec", to: "err", label: "其余拒绝" }
+    ],
+    steps: [
+      { text: "岛发 `turn/start`,app-server 折成 `Op::UserInput` 投进提交通道。", nodes: ["isl", "as", "q"], key: "as" },
+      { text: "提交环取出这一件,交给用户输入的处理函数。", nodes: ["q", "loop", "h"], key: "loop" },
+      { text: "先应用随带的设置,再建本轮的 `TurnContext`。", nodes: ["h", "dec"], key: "h" },
+      { text: "有可插话的活动轮:并进它的待办输入,不起第二轮。", nodes: ["dec", "steer"], key: "steer" },
+      { text: "没有活动轮:起一个 `RegularTask`。", nodes: ["dec", "spawn"], key: "spawn" },
+      { text: "其余拒绝理由发错误事件。", nodes: ["dec", "err"], key: "err" }
+    ]
+  },
+
+  turn: {
+    title: "活动轮的生命周期",
+    kinds: { store: "内存状态" },
+    start: "idle",
+    nodes: [
+      { id: "idle", c: 0, r: 0.3, kind: "store", label: "空闲", sub: "active_turn = None",
+        what: ["没有活动轮。用户输入、带 `trigger_turn` 的来信或扩展的空闲工作可以起轮。"], refs: ["session/session.rs:36"] },
+      { id: "res", c: 0, r: 1.3, kind: "store", label: "占位", sub: "ActiveTurn 无任务",
+        what: ["空闲唤醒先放一个空的 `ActiveTurn` 占住位子,再建 `TurnContext`。", "复检失败就退位,不留下有活动轮却没任务的僵态。"], refs: ["tasks/mod.rs:390", "session/inject.rs:107"] },
+      { id: "run", c: 1, r: 1.3, kind: "kernel", label: "运行中", sub: "RunningTask",
+        what: ["`start_task` 打计时起点、记开轮 token、搬入待办输入、发开轮钩子,再 spawn 任务体。", "句柄是 `AbortOnDropHandle`。"], refs: ["tasks/mod.rs:257", "tasks/mod.rs:364"] },
+      { id: "loop", c: 1, r: 2.3, kind: "model", label: "轮层循环", sub: "run_turn",
+        what: ["抽干待办输入、采样、执行工具,直到不需要再续。", "到预算且要续时轮内压缩。"], refs: ["session/turn.rs:129", "session/turn.rs:196"] },
+      { id: "done", c: 2, r: 1.3, kind: "kernel", label: "正常收尾", sub: "on_task_finished",
+        what: ["摘下任务并 detach,消化残留待办输入,算本轮 token 差值,发 `TurnComplete`。"], refs: ["tasks/mod.rs:484", "tasks/mod.rs:599"] },
+      { id: "abort", c: 2, r: 2.3, kind: "kernel", label: "中止", sub: "handle_task_abort",
+        what: ["被中断或被顶掉:取消、等 100 毫秒、硬砍、写标记、发 `TurnAborted`。"], refs: ["tasks/mod.rs:643", "tasks/mod.rs:705"] }
+    ],
+    edges: [
+      { from: "idle", to: "res", ox: -30, ix: -30, label: "空闲唤醒", lx: 62, anchor: "end", ly: 137 },
+      { from: "res", to: "idle", ox: 30, ix: 30, style: "dotted", label: "复检失败退位" },
+      { from: "idle", to: "run", route: "h", label: "用户输入起轮" },
+      { from: "res", to: "run", label: "start_task" },
+      { from: "run", to: "loop", ox: -30, ix: -30 },
+      { from: "loop", to: "run", ox: 30, ix: 30, style: "dashed", label: "要续" },
+      { from: "run", to: "done", ox: -10, ix: -10, label: "run 返回" },
+      { from: "run", to: "abort", out: "r", in: "l", ox: 14, label: "中断或抢占", lx: 400, ly: 300, anchor: "start" },
+      { from: "done", to: "idle", pts: [[538, 157.2], [538, 30], [98, 30], [98, 53.2]], style: "dashed", label: "清空活动轮,触发空闲钩子", lx: 318, ly: 24 },
+      { from: "abort", to: "idle", pts: [[538, 317.2], [538, 344], [8, 344], [8, 81.2], [20, 81.2]], style: "dashed", label: "摘下活动轮", lx: 318, ly: 338 }
+    ],
+    steps: [
+      { text: "空闲:`active_turn` 为空。", nodes: ["idle"], key: "idle" },
+      { text: "用户输入落到空闲会话,`spawn_task` 起一个 `RegularTask`。", nodes: ["idle", "run"], key: "run" },
+      { text: "空闲唤醒先占位,复检通过再 `start_task`;失败就退位。", nodes: ["idle", "res", "run"], key: "res" },
+      { text: "任务体里转轮层循环,直到不需要再续。", nodes: ["run", "loop"], key: "loop" },
+      { text: "正常结束:`on_task_finished` 发 `TurnComplete`。", nodes: ["run", "done"], key: "done" },
+      { text: "被中断或被新工作顶掉:发 `TurnAborted`。", nodes: ["run", "abort"], key: "abort" },
+      { text: "两条路都回到空闲。", nodes: ["done", "abort", "idle"], key: "idle" }
+    ]
+  },
+
+  finish: {
+    type: "seq",
+    title: "正常收尾的时序",
+    colW: 200,
+    actors: [
+      { id: "task", kind: "kernel", label: "任务体", sub: "tokio 任务", what: ["`start_task` spawn 出来的任务,跑 `SessionTask::run`。"], refs: ["tasks/mod.rs:329"] },
+      { id: "sess", kind: "kernel", label: "Session", sub: "on_task_finished", what: ["摘任务、消化残留输入、算 token、发 `TurnComplete`、清活动轮。"], refs: ["tasks/mod.rs:484"] },
+      { id: "as", kind: "ext", label: "app-server", sub: "事件映射", what: ["把 `TurnComplete` 映射成 `turn/completed`,有错误时状态为 failed。"], refs: ["bespoke_event_handling.rs:174"] },
+      { id: "isl", kind: "island", label: "岛", sub: "SessionCenter", what: ["收到结束信号 `endTurn`,回到不忙。"], refs: ["SessionCenter+Turn.swift:181"] }
+    ],
+    msgs: [
+      { from: "task", to: "task", label: "run 返回末条消息", note: "任务体的 `run()` 返回本轮最后一条助手消息。" },
+      { from: "task", to: "sess", label: "flush_rollout", note: "先 flush rollout;失败只发 Warning,不中断收尾。" },
+      { from: "task", to: "sess", label: "on_task_finished", note: "只有没被取消的任务才走这一步,所以它和 `TurnAborted` 互斥。" },
+      { from: "sess", to: "sess", label: "摘下任务并 detach", note: "从活动轮里摘下 `RunningTask` 并 detach,免得丢弃句柄时把自己 abort 掉。" },
+      { from: "sess", to: "sess", label: "消化残留待办输入", note: "残留的待办输入过一遍钩子后记进历史,不再起新轮。" },
+      { from: "sess", to: "sess", label: "本轮 token 差值", note: "本轮 token 等于现在的累计减开轮时的累计。" },
+      { from: "sess", to: "as", label: "TurnComplete", note: "发 `TurnComplete`:turn id、末条消息、时长、首 token 延迟。" },
+      { from: "as", to: "isl", label: "turn/completed", note: "app-server 映射成 `turn/completed`,岛的读取端结束本轮事件流。" },
+      { from: "isl", to: "isl", label: "endTurn", note: "岛的会话层 `endTurn`,交还本轮回调。" },
+      { from: "sess", to: "sess", label: "清空活动轮", note: "活动轮还是这一轮时清空它,触发线程空闲钩子。" }
+    ]
+  },
+
+  inputs: {
+    title: "进入会话的三条输入",
+    kinds: { store: "内存状态" },
+    start: "user",
+    nodes: [
+      { id: "user", c: 0, r: 0, kind: "user", label: "用户插话", sub: "turn/steer",
+        what: ["岛带 `expectedTurnId` 发 `turn/steer`;轮已换会被拒。"], refs: ["AppServerBridge.swift:2431"] },
+      { id: "steer", c: 1, r: 0, kind: "det", label: "steer_input", sub: "四条拒绝理由",
+        what: ["检查活动轮、轮 id、轮类型和输入是否为空,通过才排进待办输入。"], refs: ["session/mod.rs:3180"] },
+      { id: "pend", c: 2, r: 0, kind: "store", label: "待办输入", sub: "TurnState 轮级",
+        what: ["`TurnInputQueue`,装用户输入和附加上下文条目。", "中断时随等待器一起清空。"], refs: ["state/turn.rs:89", "session/input_queue.rs:98"] },
+      { id: "child", c: 0, r: 1, kind: "ext", label: "别的线程来信", sub: "Op 投进 mailbox",
+        what: ["`Op::InterAgentCommunication`,子线程回执和多智能体工具都走它。"], refs: ["session/handlers.rs:258"] },
+      { id: "mb", c: 1, r: 1, kind: "store", label: "mailbox", sub: "InputQueue 会话级",
+        what: ["来信按到达顺序排队,入队即通知订阅者。", "没有活动轮时也留着。"], refs: ["session/input_queue.rs:50"] },
+      { id: "drain", c: 2, r: 1, kind: "det", label: "抽干并入", sub: "get_pending_input",
+        what: ["先取待办输入;相位允许时把 mailbox 也抽干接在后面。", "来信转成 `ResponseItem`。"], refs: ["session/input_queue.rs:172", "session/input_queue.rs:78"] },
+      { id: "req", c: 3, r: 1, kind: "model", label: "下一次请求", sub: "写进历史",
+        what: ["轮层每次请求前抽干,本轮刚开始且自带输入时、压缩后要续时例外。"], refs: ["session/turn.rs:200"] },
+      { id: "ext", c: 0, r: 2, kind: "ext", label: "扩展空闲工作", sub: "try_start_turn_if_idle",
+        what: ["线程空闲钩子里发起;Plan 模式、已排着 trigger 来信、已有活动轮时拒绝。"], refs: ["session/inject.rs:45"] },
+      { id: "wake", c: 1, r: 2, kind: "decide", label: "要叫醒吗?", sub: "trigger_turn 且空闲",
+        what: ["只有带 `trigger_turn` 的来信会让空闲会话起一轮。"], refs: ["session/handlers.rs:268", "tasks/mod.rs:394"] },
+      { id: "new", c: 2, r: 2, kind: "kernel", label: "起一轮", sub: "start_task",
+        what: ["新轮开轮时把待办输入和 mailbox 一并搬进来。"], refs: ["tasks/mod.rs:285"] }
+    ],
+    edges: [
+      { from: "user", to: "steer" },
+      { from: "steer", to: "pend", label: "通过" },
+      { from: "child", to: "mb", label: "入队" },
+      { from: "pend", to: "drain" },
+      { from: "mb", to: "drain", label: "相位允许" },
+      { from: "drain", to: "req" },
+      { from: "mb", to: "wake" },
+      { from: "wake", to: "new", label: "是" },
+      { from: "ext", to: "new", out: "b", in: "b", label: "占位后复检" },
+      { from: "new", to: "drain", ox: 30, ix: 30, label: "开轮抽干" }
+    ],
+    steps: [
+      { text: "用户插话经 `turn/steer` 进来,通过检查后排进当前轮的待办输入。", nodes: ["user", "steer", "pend"], key: "steer" },
+      { text: "别的线程来信进会话级的 mailbox。", nodes: ["child", "mb"], key: "mb" },
+      { text: "每次请求前抽干待办输入,相位允许时连 mailbox 一起。", nodes: ["pend", "mb", "drain", "req"], key: "drain" },
+      { text: "带 `trigger_turn` 的来信遇到空闲会话,直接起一轮。", nodes: ["mb", "wake", "new"], key: "wake" },
+      { text: "扩展的空闲工作先占位,复检通过才起一轮。", nodes: ["ext", "new"], key: "ext" },
+      { text: "新轮开轮时把排着的输入一并搬进来。", nodes: ["new", "drain"], key: "new" }
+    ]
+  },
+
+  mailbox: {
+    title: "mailbox 相位的两态",
+    kinds: { store: "内存状态" },
+    start: "cur",
+    nodes: [
+      { id: "start", c: 0, r: 1, kind: "det", label: "新轮开始", sub: "TurnState 默认值",
+        what: ["每个 `TurnState` 的相位默认是 `CurrentTurn`。"], refs: ["state/turn.rs:46"] },
+      { id: "cur", c: 0, r: 0, kind: "store", label: "CurrentTurn", sub: "来信可并进本轮",
+        what: ["抽干待办输入时把 mailbox 也一起抽进下一次请求。"], refs: ["session/input_queue.rs:189"] },
+      { id: "nxt", c: 2, r: 0, kind: "store", label: "NextTurn", sub: "来信留到下一轮",
+        what: ["本轮已经吐出用户可见的最终答复,而且没有待办输入时切过来。"], refs: ["session/input_queue.rs:104", "stream_events_utils.rs:222"] }
+    ],
+    edges: [
+      { from: "start", to: "cur" },
+      { from: "cur", to: "nxt", ox: -12, ix: -12, label: "最终答复已出" },
+      { from: "nxt", to: "cur", ox: 12, ix: 12, label: "插话或工具调用", ly: 80 }
+    ],
+    steps: [
+      { text: "新轮从 `CurrentTurn` 开始。", nodes: ["start", "cur"], key: "cur" },
+      { text: "最终答复已经展示、又没有待办输入:切到 `NextTurn`,晚到的来信留着。", nodes: ["cur", "nxt"], key: "nxt" },
+      { text: "同一轮又有插话或工具调用:掰回 `CurrentTurn`,排着的来信跟着这次续写一起送进去。", nodes: ["nxt", "cur"], key: "cur" }
+    ]
+  },
+
+  approval: {
+    type: "seq",
+    title: "一次命令审批的往返",
+    kinds: { store: "内存状态" },
+    colW: 190,
+    actors: [
+      { id: "tool", kind: "kernel", label: "工具执行器", sub: "shell 或补丁", what: ["需要裁决时调 `request_command_approval`,然后等接收端。"], refs: ["session/mod.rs:1913"] },
+      { id: "sess", kind: "kernel", label: "Session", sub: "等待器入口", what: ["建 oneshot,把发送端挂进当前轮,发审批事件。"], refs: ["session/mod.rs:1936"] },
+      { id: "ts", kind: "store", label: "TurnState", sub: "pending_approvals", what: ["按 `call_id` 存发送端;同键再挂会覆盖并打 warn。"], refs: ["state/turn.rs:84"] },
+      { id: "as", kind: "ext", label: "app-server", sub: "服务端请求", what: ["把审批事件变成发给岛的 `requestApproval` 请求,把应答变回 Op。"], refs: ["bespoke_event_handling.rs:372"] },
+      { id: "isl", kind: "island", label: "岛", sub: "审批卡", what: ["弹审批卡;观察信号轮上本线程的审批直接回拒。"], refs: ["AppServerBridge.swift:1331"] }
+    ],
+    msgs: [
+      { from: "tool", to: "sess", label: "request_command_approval", note: "工具执行器请求裁决,键是 `call_id`,execve 拦截的子命令用 `approval_id`。" },
+      { from: "sess", to: "ts", label: "挂上发送端", note: "建 oneshot,把发送端挂进当前轮的 `pending_approvals`。" },
+      { from: "sess", to: "as", label: "ExecApprovalRequest", note: "发审批事件,带本轮 turn id。" },
+      { from: "as", to: "isl", label: "requestApproval", note: "app-server 发服务端请求,岛弹审批卡。" },
+      { from: "isl", to: "as", label: "用户裁决", note: "用户在卡上作答。" },
+      { from: "as", to: "sess", label: "Op::ExecApproval", note: "应答变成 `Op::ExecApproval` 进提交环;裁决为 `Abort` 时直接中断整轮。" },
+      { from: "sess", to: "ts", label: "取出发送端", note: "取出即消费;第二条裁决找不到发送端,只打 warn。" },
+      { from: "sess", to: "tool", label: "rx 收到裁决", style: "dashed", note: "接收端拿到裁决;发送端被清掉时等价于 `Abort`。" }
+    ]
+  },
+
+  interrupt: {
+    title: "按下停止之后",
+    start: "op",
+    nodes: [
+      { id: "op", c: 0, r: 0, kind: "island", label: "turn/interrupt", sub: "岛按停止",
+        what: ["岛按活动轮的 turn id 发 `turn/interrupt`,app-server 提交 `Op::Interrupt`。", "app-server 等 `TurnAborted` 到了才应答。"], refs: ["request_processors/turn_processor.rs:1028"] },
+      { id: "dec", c: 1, r: 0, kind: "decide", label: "有活动轮?", sub: "interrupt_task",
+        what: ["先记下有没有活动轮,再以 `Interrupted` 调 `abort_all_tasks`。"], refs: ["session/mod.rs:3266"] },
+      { id: "mcp", c: 2, r: 0, kind: "det", label: "取消 MCP 启动", sub: "cancel_mcp_startup",
+        what: ["没有活动轮时,中断的含义是取消还在进行的 MCP 启动。"], refs: ["session/mod.rs:3271"] },
+      { id: "take", c: 1, r: 1, kind: "kernel", label: "摘下活动轮", sub: "take_active_turn",
+        what: ["把 `ActiveTurn` 从会话里拿出来,再取出它的任务。"], refs: ["tasks/mod.rs:413"] },
+      { id: "cancel", c: 2, r: 1, kind: "det", label: "发取消令牌", sub: "cancel()",
+        what: ["任务体和它的子令牌看到取消,开始收手。"], refs: ["tasks/mod.rs:650"] },
+      { id: "wait", c: 3, r: 1, kind: "decide", label: "等 100 毫秒", sub: "done 或超时",
+        what: ["等完成通知或 100 毫秒超时,超时只打日志。"], refs: ["tasks/mod.rs:659"] },
+      { id: "hard", c: 3, r: 2, kind: "det", label: "硬 abort 句柄", sub: "handle.abort()",
+        what: ["不论任务是否已收手,都 abort 句柄。"], refs: ["tasks/mod.rs:664"] },
+      { id: "hook", c: 2, r: 2, kind: "det", label: "任务 abort 钩子", sub: "评审:退出评审模式",
+        what: ["调任务自己的 `abort`;评审任务在这里退出评审模式。"], refs: ["tasks/mod.rs:671", "tasks/review.rs:85"] },
+      { id: "mark", c: 1, r: 2, kind: "store", label: "写中断标记", sub: "落盘后再发事件",
+        what: ["只有 `Interrupted` 写标记,写完立刻 flush。", "标记默认开启,V2 线程写成 developer 消息。"], refs: ["tasks/mod.rs:675", "tasks/mod.rs:689"] },
+      { id: "ev", c: 1, r: 3, kind: "kernel", label: "发 TurnAborted", sub: "带中止原因",
+        what: ["事件带 turn id、原因、完成时间和时长。", "app-server 同时作废这条线程挂着的服务端请求。"], refs: ["tasks/mod.rs:705", "bespoke_event_handling.rs:978"] },
+      { id: "clr", c: 2, r: 3, kind: "det", label: "清等待器", sub: "clear_pending",
+        what: ["先发中止的生命周期钩子,再清空等待器和待办输入。"], refs: ["tasks/mod.rs:436"] },
+      { id: "wake", c: 3, r: 3, kind: "decide", label: "有叫醒来信?", sub: "trigger_turn",
+        what: ["`Interrupted` 而且真的中止了一轮,才看 mailbox 里有没有带 `trigger_turn` 的来信,有就立刻起新轮。"], refs: ["tasks/mod.rs:438"] }
+    ],
+    edges: [
+      { from: "op", to: "dec" },
+      { from: "dec", to: "mcp", label: "没有" },
+      { from: "dec", to: "take", label: "有" },
+      { from: "take", to: "cancel" },
+      { from: "cancel", to: "wait" },
+      { from: "wait", to: "hard", label: "收手或超时" },
+      { from: "hard", to: "hook" },
+      { from: "hook", to: "mark" },
+      { from: "mark", to: "ev" },
+      { from: "ev", to: "clr" },
+      { from: "clr", to: "wake" }
+    ],
+    steps: [
+      { text: "岛按停止,`Op::Interrupt` 进提交环。", nodes: ["op", "dec"], key: "dec" },
+      { text: "没有活动轮:中断的含义是取消 MCP 启动。", nodes: ["dec", "mcp"], key: "mcp" },
+      { text: "有活动轮:摘下它,发取消令牌。", nodes: ["dec", "take", "cancel"], key: "take" },
+      { text: "最多等 100 毫秒,然后硬 abort 句柄。", nodes: ["cancel", "wait", "hard"], key: "wait" },
+      { text: "调任务自己的 abort 钩子,写中断标记并落盘。", nodes: ["hard", "hook", "mark"], key: "mark" },
+      { text: "发 `TurnAborted`,再清等待器。", nodes: ["mark", "ev", "clr"], key: "ev" },
+      { text: "mailbox 里有带 `trigger_turn` 的来信,立刻起新轮。", nodes: ["clr", "wake"], key: "wake" }
+    ]
+  },
+
+  settings: {
+    title: "turn/start 带来的设置往哪落",
+    kinds: { store: "内存状态" },
+    start: "tp",
+    nodes: [
+      { id: "tp", c: 0, r: 0, kind: "island", label: "turn/start 参数", sub: "姿态 模型 effort",
+        what: ["切档后的第一轮带审批策略和权限;观察信号轮带 `readOnlyTools`。"], refs: ["AppServerBridge.swift:2322", "AppServerBridge.swift:2334"] },
+      { id: "ov", c: 1, r: 0, kind: "ext", label: "设置覆盖", sub: "thread_settings",
+        what: ["app-server 把参数折成 `ThreadSettingsOverrides`,只读开关单独塞进去。"], refs: ["request_processors/turn_processor.rs:359", "request_processors/turn_processor.rs:379"] },
+      { id: "up", c: 2, r: 0, kind: "det", label: "设置更新", sub: "SessionSettingsUpdate",
+        what: ["合上本轮的环境选择和输出 schema。"], refs: ["session/handlers.rs:183", "session/session.rs:397"] },
+      { id: "sc", c: 1, r: 1, kind: "store", label: "会话配置", sub: "SessionConfiguration",
+        what: ["`apply` 产出新配置并写回会话:模型、effort、审批、权限档、cwd 等之后每轮沿用。"], refs: ["session/session.rs:191", "session/turn_context.rs:592"] },
+      { id: "tl", c: 3, r: 1, kind: "det", label: "只管这一轮", sub: "环境 schema 只读",
+        what: ["环境选择、输出 schema、只读开关不写回会话。"], refs: ["session/turn_context.rs:567", "session/session.rs:415"] },
+      { id: "tc", c: 2, r: 2, kind: "kernel", label: "TurnContext", sub: "本轮只读快照",
+        what: ["`new_turn_from_configuration` 合成本轮快照,之后才决定起新轮还是插话。"], refs: ["session/turn_context.rs:667"] }
+    ],
+    edges: [
+      { from: "tp", to: "ov" },
+      { from: "ov", to: "up" },
+      { from: "up", to: "sc", label: "apply 写回" },
+      { from: "up", to: "tl", route: "h", label: "不写回" },
+      { from: "sc", to: "tc", ix: -30 },
+      { from: "tl", to: "tc", ix: 30 }
+    ],
+    steps: [
+      { text: "岛把姿态、模型、effort 塞进 `turn/start`,app-server 折成设置覆盖。", nodes: ["tp", "ov", "up"], key: "ov" },
+      { text: "黏性的部分 `apply` 进会话配置,之后每轮沿用。", nodes: ["up", "sc"], key: "sc" },
+      { text: "环境选择、输出 schema、只读开关只管这一轮。", nodes: ["up", "tl"], key: "tl" },
+      { text: "两路合成本轮的 `TurnContext`。", nodes: ["sc", "tl", "tc"], key: "tc" }
+    ]
+  },
+
+  subagent: {
+    title: "V2 子线程的回执怎么回到父会话",
+    kinds: { store: "内存状态" },
+    start: "parent",
+    nodes: [
+      { id: "parent", c: 0, r: 0, kind: "main", label: "父会话", sub: "通常是主会话",
+        what: ["模型调 `spawn_agent` 派出子线程;观察信号轮不派。"], refs: ["tools/spec_plan.rs:860"] },
+      { id: "spawn", c: 1, r: 0, kind: "kernel", label: "AgentControl", sub: "spawn_agent",
+        what: ["先预留名额,V2 每会话至多 3 个未关闭的子线程。", "经 `ThreadManager` 起线程,共用父的 MCP 连接。"], refs: ["core/src/config/mod.rs:1240", "agent/registry.rs:80", "core/src/thread_manager.rs:1263"] },
+      { id: "child", c: 2, r: 0, kind: "kernel", label: "子线程", sub: "完整 Session",
+        what: ["有自己的历史、rollout、工具面和轮次循环。"], refs: ["session/mod.rs:437"] },
+      { id: "done", c: 2, r: 1, kind: "decide", label: "进终态了?", sub: "完成或被顶掉",
+        what: ["只看 `TurnComplete` 与 `TurnAborted`。", "`TurnComplete` 一律算完成;中止里只有被中断不算终态。"], refs: ["session/mod.rs:1615", "agent/status.rs:23"] },
+      { id: "fwd", c: 1, r: 1, kind: "kernel", label: "回执父线程", sub: "trigger_turn=false",
+        what: ["格式化一条子智能体通知,以 `Op::InterAgentCommunication` 投给直接父线程。"], refs: ["session/mod.rs:1654", "session/mod.rs:1682"] },
+      { id: "mb", c: 0, r: 1, kind: "store", label: "父 mailbox", sub: "排队不叫醒",
+        what: ["回执不带 `trigger_turn`,内核不替父起轮。", "`wait_agent` 订阅的就是它。"], refs: ["session/handlers.rs:258", "multi_agents_v2/wait.rs:63"] },
+      { id: "fold", c: 0, r: 2, kind: "main", label: "父消化回执", sub: "下一次请求带上",
+        what: ["父正在跑一轮且相位允许:回执并进下一次请求。", "父空闲:等到下一次开轮时一并搬进来。"], refs: ["session/input_queue.rs:172", "tasks/mod.rs:285"] },
+      { id: "isl", c: 2, r: 2, kind: "island", label: "岛收到终态", sub: "子线程 turn/completed",
+        what: ["子线程的事件走同一条连接,岛按 threadId 认出是子线程。"], refs: ["AppServerBridge.swift:1124"] },
+      { id: "notice", c: 1, r: 2, kind: "island", label: "postToMain", sub: "只给主会话",
+        what: ["主会话的子智能体完成或失败,岛投一条通知;主会话空闲时立即起一轮静默通知轮。"], refs: ["SessionCenter+Background.swift:74", "SessionCenter+Sessions.swift:79"] }
+    ],
+    edges: [
+      { from: "parent", to: "spawn" },
+      { from: "spawn", to: "child" },
+      { from: "child", to: "done" },
+      { from: "done", to: "fwd", label: "是" },
+      { from: "fwd", to: "mb" },
+      { from: "mb", to: "fold", label: "父在跑" },
+      { from: "done", to: "isl", style: "dashed", label: "同一连接" },
+      { from: "isl", to: "notice", label: "主会话" },
+      { from: "notice", to: "fold", label: "开轮抽干" }
+    ],
+    steps: [
+      { text: "父会话用 `spawn_agent` 派出子线程,V2 下每会话至多 3 个未关闭的子线程。", nodes: ["parent", "spawn", "child"], key: "spawn" },
+      { text: "子线程的一轮走到 `TurnComplete` 或被顶掉,算进终态;被中断不算。", nodes: ["child", "done"], key: "done" },
+      { text: "内核把回执投进父 mailbox,`trigger_turn` 为 false,不叫醒父。", nodes: ["done", "fwd", "mb"], key: "fwd" },
+      { text: "父正在跑一轮:回执并进下一次请求。", nodes: ["mb", "fold"], key: "fold" },
+      { text: "岛在同一连接上看到子线程的 `turn/completed`。", nodes: ["done", "isl"], key: "isl" },
+      { text: "主会话:岛投通知轮叫醒它,开轮时把排着的回执一并带进去。", nodes: ["isl", "notice", "fold"], key: "notice" }
+    ]
+  },
+
+  island: {
+    title: "岛的会话阶段与内核轮次",
+    start: "idle",
+    kinds: { island: "岛的阶段" },
+    nodes: [
+      { id: "idle", c: 0, r: 0, kind: "island", label: "idle", sub: "可回收可替换",
+        what: ["没在跑、没在重配置、也没挂着卡。主会话只在这时接收岛的通知轮。"], refs: ["ChatSession.swift:196"] },
+      { id: "run", c: 1, r: 0, kind: "island", label: "running", sub: "isBusy",
+        what: ["`beginTurn` 置忙,代际加一;手动压缩同样走它。"], refs: ["ChatSession.swift:250"] },
+      { id: "wait", c: 2, r: 0, kind: "island", label: "awaitingUser", sub: "挂着审批或问答卡",
+        what: ["优先级最高:挂着 `pendingApproval` 或 `pendingUserInput` 就是它。"], refs: ["ChatSession.swift:188"] },
+      { id: "dorm", c: 0, r: 1, kind: "island", label: "dormant", sub: "进程已停,线程留着",
+        what: ["侧聊和工单空闲且没有后台工作时休眠:掐断进程,线程 id 留着。", "唤醒时后台起进程并 `thread/resume`。主会话不休眠。"], refs: ["ChatSession.swift:20", "SessionCenter+Sessions.swift:150", "SessionCenter+Sessions.swift:160"] },
+      { id: "reconf", c: 2, r: 1, kind: "island", label: "reconfiguring", sub: "换提供商或模型",
+        what: ["内核重启中;旧进程完整退出后才起新进程。"], refs: ["ChatSession.swift:18", "AppServerBridge.swift:654"] },
+      { id: "kern", c: 1, r: 1, kind: "ext", label: "turn/completed", sub: "三种状态",
+        what: ["`TurnComplete` 映射成 completed 或 failed,`TurnAborted` 映射成 interrupted。", "岛的读取端在这里结束本轮事件流。"], refs: ["bespoke_event_handling.rs:976", "AppServerBridge.swift:1214"] }
+    ],
+    edges: [
+      { from: "idle", to: "run", ox: -10, ix: -10, label: "beginTurn" },
+      { from: "run", to: "idle", ox: 10, ix: 10, style: "dashed", label: "endTurn", ly: 82 },
+      { from: "run", to: "wait", ox: -10, ix: -10, label: "审批或提问" },
+      { from: "wait", to: "run", ox: 10, ix: 10, style: "dashed", label: "应答", ly: 82 },
+      { from: "kern", to: "run", label: "推 .done" },
+      { from: "idle", to: "dorm", label: "休眠" }
+    ],
+    steps: [
+      { text: "岛发 `turn/start` 之前先 `beginTurn`:代际加一,置忙。", nodes: ["idle", "run"], key: "run" },
+      { text: "内核发审批或提问请求,阶段变成 `awaitingUser`。", nodes: ["run", "wait"], key: "wait" },
+      { text: "用户应答,请求回到内核,阶段回到 `running`。", nodes: ["wait", "run"], key: "run" },
+      { text: "内核的完成或中止都到 `turn/completed`,读取端推出结束信号。", nodes: ["kern", "run"], key: "kern" },
+      { text: "会话层 `endTurn`,回到 `idle`。", nodes: ["run", "idle"], key: "idle" },
+      { text: "侧聊和工单空闲且没有后台工作时休眠成 `dormant`,主会话不休眠。", nodes: ["idle", "dorm"], key: "dorm" },
+      { text: "换提供商或模型时进入 `reconfiguring`。", nodes: ["reconf"], key: "reconf" }
+    ]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>

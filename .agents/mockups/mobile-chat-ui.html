@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>手机端聊天界面 · 四版方案（待筛选）</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.86);
+    --muted: rgba(255,255,255,0.45);
+    --faint: rgba(255,255,255,0.28);
+    --border: rgba(255,255,255,0.09);
+    --card: #141414;
+    --card2: #1b1b1b;
+    --accent: #7c6cf0;      /* 主色（实际跟随系统动态取色） */
+    --run: #4da6ff;
+    --wait: #ffa53d;
+    --done: #2ee66b;
+    --err: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(ellipse 80% 50% at 50% 0%, #191919 0%, #050505 60%);
+    color: var(--text); padding: 36px 28px 80px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 44px 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 880px; }
+  .sub strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+  .tag { display:inline-block; font-size:10.5px; padding:2px 8px; border-radius:20px;
+         border:1px solid var(--border); color:var(--muted); margin-left:8px; vertical-align:2px; }
+  .tag.rec { color:#7fd0ff; border-color:#7fd0ff44; }
+  .row { display:flex; gap:22px; flex-wrap:wrap; margin-top:18px; }
+  .cap { font-size:11.5px; color:var(--faint); margin-top:8px; text-align:center; }
+
+  /* ── 手机外框 ── */
+  .phone { width:300px; height:640px; background:#0c0c0c; border-radius:30px;
+           border:1px solid rgba(255,255,255,0.10); overflow:hidden;
+           display:flex; flex-direction:column; position:relative; }
+  .status { height:26px; display:flex; align-items:center; justify-content:space-between;
+            padding:0 14px; font-size:10px; color:var(--faint); flex:none; }
+  .appbar { height:44px; display:flex; align-items:center; gap:10px; padding:0 12px;
+            border-bottom:1px solid var(--border); flex:none; }
+  .appbar .title { font-size:14px; font-weight:600; }
+  .appbar .spacer { flex:1; }
+  .icon { width:22px; height:22px; border-radius:6px; border:1px solid var(--border);
+          display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted); }
+  .body { flex:1; overflow:hidden; padding:10px 12px; display:flex; flex-direction:column; gap:9px; }
+  .composer { flex:none; border-top:1px solid var(--border); padding:9px 12px;
+              display:flex; gap:8px; align-items:center; }
+  .field { flex:1; height:32px; border-radius:16px; background:#181818;
+           border:1px solid var(--border); display:flex; align-items:center;
+           padding:0 12px; font-size:11.5px; color:var(--faint); }
+  .send { width:32px; height:32px; border-radius:16px; background:var(--accent);
+          display:flex; align-items:center; justify-content:center; font-size:13px; color:#fff; }
+
+  /* ── 会话行 ── */
+  .srow { display:flex; gap:10px; align-items:flex-start; padding:9px 8px; border-radius:10px; }
+  .srow.sel { background:rgba(255,255,255,0.05); }
+  .dot { width:7px; height:7px; border-radius:50%; margin-top:5px; flex:none; }
+  .sname { font-size:12.5px; font-weight:600; }
+  .sprev { font-size:11px; color:var(--muted); margin-top:2px;
+           overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:190px; }
+  .stime { font-size:10px; color:var(--faint); margin-left:auto; flex:none; }
+
+  /* ── 气泡 ── */
+  .bub { max-width:78%; padding:8px 11px; border-radius:13px; font-size:11.5px; line-height:1.55; }
+  .me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .ai { align-self:flex-start; background:var(--card2); border-bottom-left-radius:4px; }
+  .sys { align-self:center; font-size:10px; color:var(--faint); }
+  .think { align-self:flex-start; font-size:10.5px; color:var(--run); display:flex; gap:5px; align-items:center; }
+  .think::before { content:''; width:5px; height:5px; border-radius:50%; background:var(--run); }
+
+  /* ── 审批卡（本 app 的特色元素，四版都要有） ── */
+  .appr { border:1px solid rgba(255,165,61,0.35); background:rgba(255,165,61,0.07);
+          border-radius:12px; padding:9px 10px; }
+  .appr .h { font-size:11px; font-weight:600; color:var(--wait); }
+  .appr .cmd { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10.5px;
+               margin:6px 0; color:rgba(255,255,255,0.8); word-break:break-all; }
+  .appr .btns { display:flex; gap:7px; margin-top:7px; }
+  .btn { flex:1; height:26px; border-radius:13px; font-size:11px;
+         display:flex; align-items:center; justify-content:center; }
+  .btn.ok { background:var(--accent); color:#fff; }
+  .btn.no { border:1px solid var(--border); color:var(--muted); }
+
+  /* ── 抽屉 ── */
+  .drawer { position:absolute; inset:0 26% 0 0; background:#101010;
+            border-right:1px solid var(--border); padding:10px; display:flex;
+            flex-direction:column; gap:4px; z-index:5; }
+  .scrim { position:absolute; inset:0; background:rgba(0,0,0,0.5); z-index:4; }
+  .newbtn { margin-top:auto; height:32px; border-radius:16px; border:1px dashed var(--border);
+            display:flex; align-items:center; justify-content:center; font-size:11.5px; color:var(--muted); }
+  .chip { padding:4px 10px; border-radius:14px; border:1px solid var(--border);
+          font-size:10.5px; color:var(--muted); white-space:nowrap; }
+  .chip.on { background:rgba(124,108,240,0.18); border-color:transparent; color:#cfc6ff; }
+  .chips { display:flex; gap:6px; overflow:hidden; padding:6px 12px; border-bottom:1px solid var(--border); flex:none; }
+  .verdict { font-size:12px; color:var(--muted); line-height:1.7; margin-top:10px; }
+  .verdict b { color:rgba(255,255,255,0.8); }
+</style>
+</head>
+<body>
+
+<h1>手机端聊天界面 · 四版方案</h1>
+<p class="sub">
+  当前 app 是<strong>遥控器形态</strong>（审批卡 + 会话动态），没有消息列表——所以从手机发出的消息无处显示。
+  下面四版把它改造成<strong>正常的 agent 聊天客户端</strong>：有历史会话、能新建对话。<br>
+  四版共用同一个特色元素：<strong>审批卡直接长在对话流里</strong>（橙色框）——这是本 app 区别于普通聊天软件的地方，
+  远程批准必须能在读上下文的同时完成，而不是跳去另一个页面。<br>
+  配色按深色示意，实际跟随系统动态取色（你手机上是浅紫）。
+</p>
+
+<!-- ══════════════ A ══════════════ -->
+<h2>A · 会话列表 → 对话页<span class="tag rec">最稳妥</span></h2>
+<p class="sub">两层导航，和微信/ChatGPT 一致，零学习成本。<strong>首页一眼看到所有会话的状态</strong>（跑动/等确认/完成），
+适合多会话并行——你本来就常开 2–3 个会话。代价是发消息永远多一次点击。</p>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="appbar"><div class="title">Waisland</div><div class="spacer"></div>
+        <div class="icon">⌕</div><div class="icon">＋</div></div>
+      <div class="body" style="gap:2px;">
+        <div class="srow sel"><div class="dot" style="background:var(--wait)"></div>
+          <div><div class="sname">重构桥接层</div><div class="sprev">等待批准：rm -rf /tmp/build</div></div>
+          <div class="stime">刚刚</div></div>
+        <div class="srow"><div class="dot" style="background:var(--run)"></div>
+          <div><div class="sname">查日志</div><div class="sprev">正在执行命令…</div></div>
+          <div class="stime">2 分钟</div></div>
+        <div class="srow"><div class="dot" style="background:var(--done)"></div>
+          <div><div class="sname">周报草稿</div><div class="sprev">已经整理好了，你看看…</div></div>
+          <div class="stime">14:20</div></div>
+        <div class="srow"><div class="dot" style="background:var(--faint)"></div>
+          <div><div class="sname">未命名会话</div><div class="sprev">（空）</div></div>
+          <div class="stime">昨天</div></div>
+      </div>
+    </div>
+    <div class="cap">A-1 会话列表（状态点一眼看全）</div>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="appbar"><div class="icon">‹</div><div class="title">重构桥接层</div>
+        <div class="spacer"></div><div class="icon">⋮</div></div>
+      <div class="body">
+        <div class="bub me">帮我把 relay 的重连退避改成指数的</div>
+        <div class="think">执行命令…</div>
+        <div class="bub ai">我看了下 transport，退避在发起处就被清零了，等于没有退避。</div>
+        <div class="appr">
+          <div class="h">执行命令　等待批准</div>
+          <div class="cmd">rm -rf /tmp/build && swift build</div>
+          <div class="btns"><div class="btn no">拒绝</div><div class="btn ok">批准</div></div>
+        </div>
+        <div class="sys">你在手机上批准了</div>
+      </div>
+      <div class="composer"><div class="field">说点什么…</div><div class="send">↑</div></div>
+    </div>
+    <div class="cap">A-2 对话页（审批卡长在流里）</div>
+  </div>
+</div>
+
+<!-- ══════════════ B ══════════════ -->
+<h2>B · 单对话 + 侧栏抽屉<span class="tag">最省点击</span></h2>
+<p class="sub">打开即上次的对话，切换靠左划抽屉。<strong>把"说话"放在最短路径上</strong>，符合"临时想起一件事就让它去做"的用法。
+代价是多会话的整体状态被折进抽屉，不划开就看不到别的会话在干嘛。</p>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="appbar"><div class="icon">☰</div><div class="title">重构桥接层</div>
+        <div class="spacer"></div><div class="dot" style="background:var(--run);margin:0"></div></div>
+      <div class="body">
+        <div class="bub ai">退避在发起处被清零了，等于没退避。我改成只在连上之后清零。</div>
+        <div class="bub me">顺便把旧连接 cancel 掉</div>
+        <div class="think">编辑文件…</div>
+        <div class="appr">
+          <div class="h">修改文件　等待批准</div>
+          <div class="cmd">MobileBridgeWebSocketTransport.swift（+18 −6）</div>
+          <div class="btns"><div class="btn no">拒绝</div><div class="btn ok">批准</div></div>
+        </div>
+      </div>
+      <div class="composer"><div class="field">说点什么…</div><div class="send">↑</div></div>
+    </div>
+    <div class="cap">B-1 打开即对话</div>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="scrim"></div>
+      <div class="drawer">
+        <div style="font-size:11px;color:var(--faint);padding:4px 6px 8px;">会话</div>
+        <div class="srow sel" style="padding:7px 6px;"><div class="dot" style="background:var(--wait)"></div>
+          <div><div class="sname">重构桥接层</div></div></div>
+        <div class="srow" style="padding:7px 6px;"><div class="dot" style="background:var(--run)"></div>
+          <div><div class="sname">查日志</div></div></div>
+        <div class="srow" style="padding:7px 6px;"><div class="dot" style="background:var(--done)"></div>
+          <div><div class="sname">周报草稿</div></div></div>
+        <div class="newbtn">＋ 新建对话</div>
+      </div>
+    </div>
+    <div class="cap">B-2 左划抽屉切换 / 新建</div>
+  </div>
+</div>
+
+<!-- ══════════════ C ══════════════ -->
+<h2>C · 监督台优先<span class="tag">保留遥控器基因</span></h2>
+<p class="sub">首页不是会话列表而是<strong>「现在需要你」</strong>：待批准置顶，其次是正在跑的会话，最后才是安静的历史。
+最贴合"人不在电脑前"的原始诉求——打开就知道该处理什么。代价是当成聊天软件用时，多一层结构。</p>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="appbar"><div class="title">现在需要你</div><div class="spacer"></div><div class="icon">＋</div></div>
+      <div class="body">
+        <div class="appr">
+          <div class="h">执行命令　·　重构桥接层</div>
+          <div class="cmd">rm -rf /tmp/build && swift build</div>
+          <div class="btns"><div class="btn no">拒绝</div><div class="btn ok">批准</div></div>
+        </div>
+        <div style="font-size:10.5px;color:var(--faint);margin-top:6px;">正在进行</div>
+        <div class="srow" style="background:var(--card);border-radius:10px;">
+          <div class="dot" style="background:var(--run)"></div>
+          <div><div class="sname">查日志</div><div class="sprev">正在执行命令…</div></div></div>
+        <div style="font-size:10.5px;color:var(--faint);margin-top:6px;">最近</div>
+        <div class="srow"><div class="dot" style="background:var(--done)"></div>
+          <div><div class="sname">周报草稿</div><div class="sprev">已经整理好了…</div></div>
+          <div class="stime">14:20</div></div>
+      </div>
+    </div>
+    <div class="cap">C-1 待办优先的首页</div>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="appbar"><div class="icon">‹</div><div class="title">查日志</div>
+        <div class="spacer"></div><div class="icon">⋮</div></div>
+      <div class="body">
+        <div class="bub me">看看今天 relay 有没有报错</div>
+        <div class="think">执行命令…</div>
+        <div class="bub ai">有 20 条 token 不符，都来自同一个来源，是手机侧地址拼错了。</div>
+      </div>
+      <div class="composer"><div class="field">说点什么…</div><div class="send">↑</div></div>
+    </div>
+    <div class="cap">C-2 点进去仍是标准对话</div>
+  </div>
+</div>
+
+<!-- ══════════════ D ══════════════ -->
+<h2>D · 顶部横滑切会话<span class="tag">最少层级</span></h2>
+<p class="sub">全程单页，会话做成顶部一排 chip，横滑切换，最右边一个「＋」。<strong>没有列表页，永远在对话里</strong>。
+会话少（2–4 个）时最快；多了 chip 会挤，历史会话不好找。</p>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="status"><span>7:31</span><span>5G ▮</span></div>
+      <div class="chips">
+        <div class="chip on">重构桥接层</div><div class="chip">查日志</div>
+        <div class="chip">周报</div><div class="chip">＋</div>
+      </div>
+      <div class="body">
+        <div class="bub me">帮我把退避改成指数的</div>
+        <div class="think">编辑文件…</div>
+        <div class="bub ai">改好了，退避只在连上之后清零，旧连接也会显式 cancel。</div>
+        <div class="appr">
+          <div class="h">执行命令　等待批准</div>
+          <div class="cmd">swift test --filter MobileBridge</div>
+          <div class="btns"><div class="btn no">拒绝</div><div class="btn ok">批准</div></div>
+        </div>
+      </div>
+      <div class="composer"><div class="field">说点什么…</div><div class="send">↑</div></div>
+    </div>
+    <div class="cap">D 单页 + 顶部 chip</div>
+  </div>
+</div>
+
+<h2>选型参考</h2>
+<div class="verdict">
+  <b>要多会话一眼可见</b>，选 A —— 你常开 2–3 个会话，首页状态点是它最大的价值。<br>
+  <b>要最快说上话</b>，选 B —— 打开即对话，切换才需要划一下。<br>
+  <b>手机主要用来"盯着"而不是"聊"</b>，选 C —— 它诚实地承认这个 app 的原始定位是远程监督。<br>
+  <b>会话就两三个、讨厌层级</b>，选 D。<br><br>
+  A 与 B 可以合并：<b>A 的列表页 + B 的抽屉</b>，即列表作为首页、对话页内仍可左划快速切换，代价是多一套导航状态。
+</div>
+
+<h2>无论选哪版，都要补的后端能力</h2>
+<div class="verdict">
+  当前岛只向手机推「活动 / 正文 / 结束」三类事件，<b>没有历史</b>。四版都需要新增：<br>
+  · <b>历史消息拉取</b>：手机进入会话时向岛要最近 N 条（岛侧 transcript 已有，加一条 <code>history</code> 消息即可）；<br>
+  · <b>自己发的消息回显</b>：手机发出后本地先上屏（乐观更新），岛侧确认后不重复插入 —— 这正是你刚遇到的"发了看不到"；<br>
+  · <b>新建会话</b>：手机发起 <code>newSession</code>，岛后台建会话但<b>不抢前台</b>（沿用现在投递消息的做法）。
+</div>
+
+</body>
+</html>

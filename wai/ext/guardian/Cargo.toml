@@ -1,0 +1,20 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-guardian"
+version.workspace = true
+
+[lib]
+name = "wai_guardian"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+wai-core = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-protocol = { workspace = true }

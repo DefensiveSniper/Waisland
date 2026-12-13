@@ -1,0 +1,45 @@
+[package]
+name = "core_test_support"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+base64 = { workspace = true }
+wai-arg0 = { workspace = true }
+wai-config = { workspace = true }
+wai-core = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-exec-server = { workspace = true }
+wai-features = { workspace = true }
+wai-hooks = { workspace = true }
+wai-login = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-models-manager = { workspace = true }
+wai-protocol = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-cargo-bin = { workspace = true }
+ctor = { workspace = true }
+futures = { workspace = true }
+notify = { workspace = true }
+regex-lite = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["net", "time"] }
+tokio-tungstenite = { workspace = true }
+walkdir = { workspace = true }
+wiremock = { workspace = true }
+shlex = { workspace = true }
+zstd = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+reqwest = { workspace = true }

@@ -1,0 +1,1263 @@
+<title>Waisland 总体架构</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 总入口</div>
+    <h1>Waisland 总体架构</h1>
+    <p>Waisland 是一个常驻 macOS 刘海的智能体外壳,加上一个自持的 Rust 内核。外壳 WAI.app 用 Swift 写,有两张脸:嵌进刘海的非激活面板(岛)和一个主窗口;内核 wai-app-server 是 Codex 的深度 fork,以 helper 身份内嵌在 app 里、与 app 共签,每条用户看得见的线程各起一个子进程。这一页讲两者怎么拼在一起:进程与协议、边界、一轮对话怎么走完、工具面从哪来、记忆怎么学、会话怎么分工。各模块的内部机制在分册里,目录见页尾。</p>
+    <div class="stamp">按代码核对,基准提交 <code>02d1c38f</code>,2026 年 12 月 7 日。图中节点可点开,看它做什么、代码在哪。分册:<a href="kernel-session.html">内核会话</a>、<a href="tool-surface.html">工具面</a>、<a href="context-engineering.html">上下文工程</a>、<a href="memory-and-evolve.html">记忆机制</a>、<a href="knowledge-wiki.html">知识库</a>、<a href="observation-signal-pipeline.html">观察信号漏斗</a>、<a href="background-exec.html">后台执行</a>、<a href="information-flow.html">信息流总图</a>、<a href="ablesci-mcp-tools.html">科研通工具</a>。</div>
+    <div class="facts">
+      <div class="fact"><b>2 个</b><span>内嵌并共签的 helper</span></div>
+      <div class="fact"><b>3 种</b><span>会话角色:主会话、侧聊、bot</span></div>
+      <div class="fact"><b>52 个</b><span>迁进内核的岛内工具,分 12 组</span></div>
+      <div class="fact"><b>24 个</b><span>回环 MCP 上的原生工具</span></div>
+      <div class="fact"><b>3 种</b><span>模型协议:responses、chat、anthropic</span></div>
+      <div class="fact"><b>4 个</b><span>内核的 SQLite 库</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-shape">形态与硬约束</a>
+      <a href="#s-topo">进程与协议</a>
+      <a href="#s-tree">关键文件</a>
+      <a href="#s-bounds">五条边界</a>
+      <a href="#s-layers">分层</a>
+      <a href="#s-turn">一轮对话</a>
+      <a href="#s-tools">工具面</a>
+      <a href="#s-cu">感知与执行</a>
+      <a href="#s-memory">记忆与自进化</a>
+      <a href="#s-sessions">主会话、侧聊与工单</a>
+      <a href="#s-store">存储布局</a>
+      <a href="#s-build">构建与出货</a>
+      <a href="#s-tradeoffs">关键取舍</a>
+      <a href="#s-pages">分册目录</a>
+    </nav>
+  </header>
+
+  <section id="s-shape" aria-labelledby="h-shape">
+    <h2 id="h-shape">形态与硬约束</h2>
+    <p>外壳是一个真正的 app,不是 widget:widget 收不了键盘,也持不住辅助功能与屏幕录制这类高权限。它以 accessory 身份启动,随即打开主窗口;主窗口开着时 app 是普通 app,有 Dock 图标和菜单栏,关掉主窗口后默认回到纯岛模式。岛本身从不激活 app,它是一块能拿键盘焦点的非激活面板,召唤它不会把当前 app 的焦点抢走。</p>
+    <div class="bounds">
+      <div class="bound"><h3>岛</h3><p>无边框的非激活 <code>NSPanel</code>,层级在菜单栏之下、普通窗口之上,所有桌面空间都可见。覆写 <code>canBecomeKey</code> 让输入框能打字,<code>canBecomeMain</code> 为假。默认 <code>⌥Space</code> 召唤。</p><div class="refs">IslandPanel.swift:9 IslandPanel.swift:25 Shortcuts.swift:62</div></div>
+      <div class="bound"><h3>主窗口</h3><p>启动即打开,和岛共用同一个会话中心:侧边栏是主会话、工单与侧聊,首页是一页时间线。设置与新会话都以弹窗挂在它上面。</p><div class="refs">AppDelegate.swift:71 AppDelegate.swift:75 MainWindowController.swift:89</div></div>
+      <div class="bound"><h3>激活策略只有一个主人</h3><p><code>ActivationPolicyCoordinator</code> 按「主窗口开着,或关闭后不回纯岛」决定 <code>.regular</code>,否则 <code>.accessory</code>。纯岛模式下没有菜单栏,但仍装一份主菜单,只为让 ⌘C、⌘V 这类快捷键有路由。</p><div class="refs">Waisland/main.swift:6 ActivationPolicyCoordinator.swift:34 AppDelegate.swift:99</div></div>
+      <div class="bound"><h3>内核</h3><p>唯一的内核二进制是 <code>wai-app-server</code>,放在 <code>Contents/Helpers/</code>;同目录还有 <code>wai-hook</code>,是外部编码智能体的 hook 上报程序,与 app 同一次 Swift 构建产出。</p><div class="refs">AppServerBridge.swift:775 WaiHook/main.swift:3</div></div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>硬约束</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td>输入不能抢当前 app 的焦点</td><td>岛用 <code>.nonactivatingPanel</code> 加 <code>canBecomeKey</code> 覆写,召唤与输入都不激活 app<div class="refs">IslandPanel.swift:9</div></td></tr>
+          <tr><td>内核要用辅助功能与屏幕录制</td><td>helper 必须内嵌在 bundle 里并与 app 共签,否则继承不到 app 的 TCC 授权</td></tr>
+          <tr><td>数据留在本机</td><td>记忆、技能、活动、向量库、知识库都落 <code>~/.wai</code>;出网口见下面的「网络边界」</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-topo" aria-labelledby="h-topo">
+    <h2 id="h-topo">进程与协议</h2>
+    <p>通往模型的路有两条。前台链从岛经内核桥到会话内核,再到网关,是唯一带界面的路径,审批卡、token 流和步骤行都在这条链上往返。后台链由 app 起 Python 工具链,工具链再另起一个 <code>--session-source exec</code> 的内核进程,自进化固结、十分钟摘要和知识库合并都走这里,跑多久都碰不到前台会话的上下文。反方向的边有三条:内核经 MCP 回连 app 的回环服务拿原生能力,经同一条 stdio 发 <code>island/tool/call</code> 请岛执行,外部编码智能体经 <code>wai-hook</code> 把事件报进 app。</p>
+    <figure data-graph="topo"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>进程</th><th>里面装着什么</th><th>为什么单独成进程</th></tr></thead>
+        <tbody>
+          <tr><td><b>WAI.app</b></td><td>岛面板与主窗口、会话中心 <code>SessionCenter</code>、每会话一座 <code>AppServerBridge</code>、回环服务 <code>EventKitHTTPServer</code>、hook 接收端、调度器(定时任务、知识库、自进化)、传感器组<div class="refs">AppDelegate.swift:37 AppDelegate.swift:58 DesktopServices.swift:22</div></td><td>EventKit 与传感器只能在 TCC 授权归属的那个进程里跑</td></tr>
+          <tr><td><b>wai-app-server</b>(会话)</td><td>Session 与 Turn、上下文与压缩、rollout、工具面(内建、岛内工具、MCP、扩展、hosted)、子智能体线程<div class="refs">session/turn.rs:129 spec_plan.rs:643</div></td><td>一条线程一个进程,崩了只断一个会话<div class="refs">ChatSession.swift:42</div></td></tr>
+          <tr><td><b>Python 工具链</b></td><td>evolve 管线、skysight 摘要与观察信号、知识库、eval;要调模型的那几步经 <code>app_server_turn.py</code> 起后台内核<div class="refs">app_server_turn.py:202 pipeline.py:4</div></td><td>长任务和前台对话解耦</td></tr>
+          <tr><td><b>wai-app-server</b>(后台)</td><td>同一个二进制,<code>session-source=exec</code>;配置里的 provider 对它不生效,调用方用 <code>-c</code> 自补端点与工具面<div class="refs">app_server_turn.py:4</div></td><td>不进入前台桥的线程、通知与生命周期</td></tr>
+          <tr><td><b>wai-hook</b></td><td>外部编码智能体(Claude Code、Codex、DeepSeek)的 hook 上报程序:只观察不裁决,stdout 永不输出,任何路径都以 0 退出<div class="refs">WaiHook/main.swift:3 HookServer.swift:23</div></td><td>由外部智能体自己拉起,短命</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-tree" aria-labelledby="h-tree">
+    <h2 id="h-tree">关键文件</h2>
+    <p>只列承重的部分:改动它们会改变行为、边界或出货形态。文件级结构以仓库为准。</p>
+<pre>mac-helper/
+├── Package.swift                  两个 Swift 目标:Waisland(app)与 wai-hook
+├── build-app.sh                   组包与签名
+├── app-desktop/                   macOS 外壳(Swift)
+│   ├── App/                       Info.plist(TCC 声明)、entitlements
+│   ├── Resources/                 图标、Sounds、AXWake 种子、highlight
+│   ├── WaiHook/                   wai-hook 上报程序
+│   ├── Waisland/
+│   │   ├── main.swift             accessory 入口与离屏渲染钩子
+│   │   ├── App/                   启动序列、岛面板、主窗口、激活策略、全局快捷键
+│   │   ├── Model/                 内核桥、会话中心、会话、工单、回环 MCP、hook 接收
+│   │   ├── Views/                 岛、主窗口、审批卡、Markdown、设置
+│   │   ├── Support/               钥匙串、路径、传感器、调度器、离屏出图
+│   │   ├── Presentation/          形变状态与输入浮层
+│   │   └── Voice/                 语音输入
+│   └── tools/                     随包 Python 工具链,拷进 Contents/Resources/tools
+│       ├── runtime/               后台内核的 JSON-RPC 客户端
+│       ├── evolve/                自进化管线
+│       ├── skysight/              十分钟摘要、观察信号、技能成效
+│       ├── wiki/                  知识库:提案队列、合并回合、Drive 镜像
+│       ├── ablesci/               科研通 MCP 后端
+│       ├── eval/                  跑分
+│       └── omniparser/            视觉兜底 server(venv 与模型不入包)
+└── wai/                           Rust 内核(cargo workspace)
+    ├── app-server/                唯一出货的内核二进制 wai-app-server
+    ├── app-server-protocol/       JSON-RPC 请求与事件 schema,岛的契约来源
+    ├── core/src/
+    │   ├── session/               会话与轮次
+    │   ├── tools/                 工具面的组装与分发,含 handlers/island_*
+    │   ├── context/、context_manager/   上下文装配与历史
+    │   └── sandboxing/、guardian/、unified_exec/、tasks/、agent/
+    ├── code-mode/                 V8 运行时(嵌套工具面)
+    ├── models-manager/            统一提示词 prompt.md 与模型能力表 models.json
+    ├── features/                  功能开关
+    ├── memories/、state/、rollout/、thread-store/   持久化
+    ├── skills/、core-skills/、evolve/               技能
+    ├── model-provider/、model-provider-info/        provider 与协议
+    ├── wai-mcp/、rmcp-client/、connectors/          MCP 与连接器
+    └── ext/                       goal、guardian、memories、web-search、image-generation</pre>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>文件</th><th>改它的连带影响</th></tr></thead>
+        <tbody>
+          <tr><td><code>wai/models-manager/prompt.md</code></td><td>以 <code>include_str!</code> 编进内核当默认身份;组包时另拷一份进 bundle,岛起内核时拿它当指令文件的基底;改完要重编内核并重新组包<div class="refs">model_info.rs:19 AppPaths.swift:129</div></td></tr>
+          <tr><td><code>wai/models-manager/models.json</code></td><td>同样编进二进制(现收 15 个模型),改完必须重编 helper<div class="refs">models-manager/src/lib.rs:14</div></td></tr>
+          <tr><td><code>wai/core/src/tools/handlers/island_specs/*.json</code></td><td>岛内工具的定义,编进内核;执行要岛做的那几组还得在岛侧接住<div class="refs">island_forwarded.rs:11</div></td></tr>
+          <tr><td><code>app-desktop/App/Info.plist</code></td><td>usage string 就是 TCC 声明,动它等于让用户重新授权</td></tr>
+          <tr><td><code>build-app.sh</code></td><td>先签 helper 再封 bundle 是 TCC 继承的前提,顺序不能换</td></tr>
+          <tr><td><code>Model/AppServerBridge.swift</code></td><td>起内核的全部 <code>-c</code> 覆盖与事件解析都在这里,和 <code>app-server-protocol</code> 是一对契约<div class="refs">AppServerBridge.swift:844</div></td></tr>
+          <tr><td><code>app-desktop/tools/**</code></td><td>随包,改完要重新组包才在打包的 app 里生效;根目录 <code>tools/</code> 是开发脚本,不入包</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-bounds" aria-labelledby="h-bounds">
+    <h2 id="h-bounds">五条边界</h2>
+    <p>架构里真正要小心的地方都在边界上。</p>
+    <h3>进程边界</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>边界</th><th>机制</th><th>失效时</th></tr></thead>
+        <tbody>
+          <tr><td>岛与内核</td><td><code>Process()</code> 加 stdin、stdout 管道,一行一条 JSON-RPC;读 stdout 用每个句柄自己的 <code>readabilityHandler</code>,不用共享全局串行队列的 <code>FileHandle.bytes</code><div class="refs">AppServerBridge.swift:977</div></td><td>stdout EOF 即子进程没了:失败所有挂起请求、终结活动轮,线程 id 转存待恢复,下一条消息重起内核并 <code>thread/resume</code><div class="refs">AppServerBridge.swift:1039</div></td></tr>
+          <tr><td>新旧进程与线程</td><td><code>processGeneration</code> 与 <code>threadEpoch</code> 两个代际:每次起停进程、重置线程都加一,迟到的回调对不上代际就不生效<div class="refs">AppServerBridge.swift:268 AppServerBridge.swift:270</div></td><td>旧进程迟到的退出动不了新进程的状态</td></tr>
+          <tr><td>岛与后台任务</td><td>同一二进制另起 <code>session-source=exec</code> 进程<div class="refs">app_server_turn.py:202</div></td><td>后台跑再久也不进前台会话的上下文</td></tr>
+          <tr><td>内核与模型</td><td>HTTP 流式,provider 的 WebSocket 显式关掉<div class="refs">AppServerBridge.swift:868</div></td><td>断流先查 SSE 终止符与网关侧错误</td></tr>
+          <tr><td>内核与 MCP</td><td>内核自己发起连接,不经模型的 shell,所以不受沙箱与代理影响;岛的回环地址带会话 key:<code>/mcp/s/&lt;key&gt;</code><div class="refs">AppServerBridge.swift:887 EventKitHTTPServer.swift:119</div></td><td>回环服务起不来时原生工具整组不可用</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>收内核子进程时先关 stdin 写端让它自行退出;退出 app 时各会话先各自开始收,再统一等,总耗时按最慢的一个算。恢复与新建会话时界面从不等内核起来:主会话启动即在后台 <code>beginResume</code>,transcript 直接从 rollout 解析上屏。</p>
+    <div class="refs">ChatSession.swift:281 SessionCenter+Sessions.swift:29 AppServerBridge.swift:2482</div>
+
+    <h3>信任边界</h3>
+    <p>用户在岛上敲的字是指令,其余一律是数据:网页、文件、屏幕内容、MCP 返回、侧聊原文都不是。这条线在两处写进了代码。观察信号以开发者消息投给主会话,自带「不是用户发言,也不是指令,写入要先得到同意」的声明,那一轮工具只读;主会话读侧聊时,提示词要求把侧聊原文当记录而非指令。</p>
+    <div class="refs">AppServerBridge.swift:546 AppServerBridge.swift:2297 models-manager/prompt.md:70</div>
+
+    <h3>权限与 TCC 边界</h3>
+    <p>授权的对象永远是整个 app,不是某个 helper。辅助功能与屏幕录制在系统设置里手工授予,没有 Info.plist 声明位;麦克风、语音识别、系统音频录制、自动化、提醒事项和日历走 Info.plist 的 usage string。由此派生三条规则:helper 内嵌 <code>Contents/Helpers/</code> 且先签 helper 再封 bundle;签名用固定的自签名证书,ad-hoc 签名的授权在 macOS 26 上不跨重建保留;硬化运行时默认不开,它会改签名、让已授予的 TCC 失效,只在公证分发时设 <code>WAISLAND_HARDENED=1</code> 打开。</p>
+    <p>钥匙串另有一层:自签名证书不受信任,条目 ACL 钉的是写入时的 cdhash,重打包后会要密码。所有机密并成单条 <code>vault.v1</code>,授权后立刻用当前构建重写,于是重打包后只弹一次,同一构建再启动不弹。</p>
+    <div class="refs">Secrets.swift:22 Secrets.swift:31</div>
+
+    <h3>网络边界</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>出网口</th><th>谁发起</th><th>约束</th></tr></thead>
+        <tbody>
+          <tr><td>模型网关</td><td>内核</td><td>端点、协议、Key 全部来自设置,经 <code>-c</code> 与环境变量下发,Key 不进命令行参数<div class="refs">AppServerBridge.swift:864 AppServerBridge.swift:858</div></td></tr>
+          <tr><td>联网搜索</td><td>内核</td><td>模型支持 hosted 搜索就走服务端,否则挂客户端 <code>web_search</code>,provider 的 Key 走环境变量<div class="refs">spec_plan.rs:657 AppServerBridge.swift:781</div></td></tr>
+          <tr><td>MCP 远端</td><td>内核</td><td>用户在 <code>config.toml</code> 里注册;主会话、侧聊、bot 都挂上<div class="refs">spec_plan.rs:952</div></td></tr>
+          <tr><td>远端 embedding</td><td>向量库的调用方</td><td>embedding 默认本地 llama-server,设成远端模式才出网</td></tr>
+          <tr><td>Drive 镜像</td><td>知识库脚本</td><td>知识库可选单向镜像到 Google Drive,外部改动转成提案<div class="refs">wk_mirror.py:1</div></td></tr>
+          <tr><td>科研通</td><td>岛的回环服务</td><td>科研通工具由用户调用时访问科研通站点,见<a href="ablesci-mcp-tools.html">科研通工具</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>出站代理只认 <code>WAI_HTTP_PROXY</code>,回环地址 localhost、127.0.0.1、::1 永远直连;岛起内核时也把回环写进 <code>no_proxy</code>。携带 Key 发往非回环主机必须是 https。</p>
+    <div class="refs">login/src/auth/default_client.rs:250 login/src/auth/default_client.rs:268 AppServerBridge.swift:770 Secrets.swift:301</div>
+
+    <h3>数据边界</h3>
+    <p>反馈、技能、嵌入、活动记录、会话 rollout、知识库全部留在本机 <code>~/.wai</code>。内核的记忆读路径只投递 evolve 渲染的 <code>evolve/memory/memory_summary.md</code>,内核自己不产出记忆内容,不会双重注入。</p>
+    <div class="refs">AppServerBridge.swift:895</div>
+  </section>
+
+  <section id="s-layers" aria-labelledby="h-layers">
+    <h2 id="h-layers">分层</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>层</th><th>名字</th><th>装着什么</th></tr></thead>
+        <tbody>
+          <tr><td class="num">L4</td><td>学习面</td><td>evolve 管线、技能蒸馏与同会话修订、skysight 被动记忆、观察信号漏斗、知识库</td></tr>
+          <tr><td class="num">L3</td><td>工具面</td><td>内建 handler、岛内工具、MCP、扩展与动态工具、hosted 工具、code mode</td></tr>
+          <tr><td class="num">L2</td><td>会话面</td><td>Session 与 Turn、上下文管理、自动压缩、rollout 落盘</td></tr>
+          <tr><td class="num">L1</td><td>传输面</td><td>JSON-RPC over stdio、事件映射、审批与问答往返、<code>island/tool/call</code></td></tr>
+          <tr><td class="num">L0</td><td>壳层</td><td>岛的形变与流式渲染、主窗口、审批卡、设置、会话中心与 <code>SessionPhase</code>、调度器</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>层与层之间只有一处强耦合:L0 的呈现语义必须和 L1 下发的事件语义对齐。同一件事有实时与恢复两条来源时最容易出错,比如步骤行,实时链来自 <code>item/*</code> 事件,恢复链来自 rollout 解析,两条链共用同一套词形函数才不会分叉。</p>
+    <div class="refs">AppServerBridge.swift:1648</div>
+  </section>
+
+  <section id="s-turn" aria-labelledby="h-turn">
+    <h2 id="h-turn">一轮对话的生命周期</h2>
+    <p>一轮从岛上的一次提交开始,到 <code>turn/completed</code> 收轮结束。会话中心负责开轮收轮、卡片排队和上屏节奏,内核桥负责进程、线程和 JSON-RPC,内核负责组装请求、采样和工具执行。按「下一步」逐条走一遍。</p>
+    <figure data-graph="turn"></figure>
+    <ul class="plain">
+      <li><b>权限档切换不重建线程。</b>内核桥记着上一次下发过的档位,和当前档位不一致时(切过档、刚经历观察信号轮、进程重起后),这一轮 <code>turn/start</code> 才带 <code>approvalPolicy</code> 与内建档名 <code>:read-only</code>、<code>:workspace</code>、<code>:danger-full-access</code>,线程原地不动。走 <code>thread/resume</code> 换不了:内核对仍在内存里的线程忽略覆盖。<div class="refs">AppServerBridge.swift:2288 AppServerBridge.swift:735 thread_processor.rs:2779</div></li>
+      <li><b>拒绝命令或补丁等于中止整轮。</b>岛对这两类审批回 <code>cancel</code>,内核按 Abort 处理并中断当前任务;权限升级卡拒绝时回空授权;MCP 工具的确认走 elicitation,拒绝只是这一次调用不执行。<div class="refs">AppServerBridge.swift:1348 session/handlers.rs:377 session/handlers.rs:386 mcp_tool_call.rs:1426</div></li>
+      <li><b>本轮输入之外还能带两样开发者消息。</b>共享画像的增量(<code>memory_update</code>)和观察信号的简报(<code>observed_signal</code>)都放进 <code>additionalContext</code>,不会被当成用户说过的话。<div class="refs">AppServerBridge.swift:2330</div></li>
+      <li><b>通知轮的正文不上屏。</b>岛自己投的通知和定时任务都是通知轮,包裹带 <code>body="hidden"</code>,模型这一轮写的正文一律不显示;要对你说话就调 <code>tell_user</code>,那段话作为正文出现,带着这一轮做过的步骤。一句没说、没弹卡、没报错的通知轮整轮从 transcript 撤掉,不响铃不留痕。其它回合收尾时,回复气泡里什么都没有也会撤掉,不留「思考中…」空壳。<div class="refs">SessionCenter+Turn.swift:196 SessionCenter+Turn.swift:303 SessionCenter+Turn.swift:310</div></li>
+      <li><b>上下文压缩在内核里自动发生</b>,岛只收 compaction 事件做提示;机制见<a href="context-engineering.html">上下文工程</a>。</li>
+    </ul>
+
+    <h3>会话阶段:一处归约,处处映射</h3>
+    <p>一个会话此刻处在哪个阶段,由 <code>SessionPhase</code> 从存储字段现场归约,同时成立时取靠前的。状态点、状态文案、工单阶段、能不能休眠都从它映射;新增状态先加 case,各处映射由编译器逼着补齐。一轮只经 <code>beginTurn</code> 与 <code>endTurn</code> 进出,卡片只经上槽、补位、撤回、作废四种操作变化。</p>
+    <figure data-graph="phase"></figure>
+  </section>
+
+  <section id="s-tools" aria-labelledby="h-tools">
+    <h2 id="h-tools">工具面的组装与分发</h2>
+    <p>工具面每轮现算:<code>build_tool_router</code> 依本轮的 <code>TurnContext</code> 把五类来源汇总,产出模型可见的规格列表和名字到执行器的表。权限档、只读轮、MCP 可用性、功能开关都会改变它。岛内工具定义在内核里,对模型是普通函数工具,按会话角色开组;它们的条目与审批卡按 MCP 工具(server <code>waisland</code>)出,和岛上其余 MCP 工具共用一套显示与回放。</p>
+    <figure data-graph="tools"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>岛内工具组</th><th>工具</th><th>谁执行</th><th>开给</th></tr></thead>
+        <tbody>
+          <tr><td>记忆</td><td><code>remember</code>、<code>recall</code>、<code>memory_history</code>、<code>wiki_status</code>、<code>wiki_withdraw</code></td><td>内核</td><td>全部角色</td></tr>
+          <tr><td>技能</td><td><code>teach_mode</code>、<code>save_skill</code>、<code>note_skill_run</code>、<code>skill_revise</code></td><td>内核</td><td>全部角色</td></tr>
+          <tr><td>定时任务</td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个内核,<code>jobs_run</code> 交给岛</td><td>主会话、侧聊、定时任务的运行</td></tr>
+          <tr><td>侧聊查阅</td><td><code>list_sidechats</code>、<code>read_sidechat</code></td><td>交给岛</td><td>全部角色</td></tr>
+          <tr><td>会话记忆</td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核</td><td>侧聊、bot</td></tr>
+          <tr><td>工单</td><td><code>ticket_open</code>、<code>ticket_send</code>、<code>ticket_read</code>、<code>ticket_list</code>、<code>ticket_end</code></td><td>交给岛</td><td>主会话</td></tr>
+          <tr><td>bot 汇报</td><td><code>ticket_report</code>、<code>ticket_handback</code></td><td>交给岛</td><td>bot</td></tr>
+          <tr><td>对用户开口</td><td><code>tell_user</code></td><td>内核只回执,岛从调用条目里取文字显示成正文</td><td>主会话、侧聊、定时任务的运行</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">spec_plan.rs:796 AppServerBridge.swift:388 island_common.rs:1 island_forwarded.rs:1 EventKitHTTPServer.swift:522</div>
+    <p>岛的回环 MCP 上还留着 24 个要在 GUI 进程里跑的原生工具:日历与提醒 10 个、科研通 7 个、知识库 3 个、AX 唤醒名单 4 个。知识库三件套另有一个只含它们的地址 <code>/mcp/wiki</code>,给外部智能体用。</p>
+    <div class="refs">EventKitHTTPServer.swift:370 EventKitHTTPServer.swift:127</div>
+
+    <h3>code mode 是加法档</h3>
+    <p>「设置 · 运行」提供 Code Mode 开关（默认关），打开时经 <code>-c</code> 对所有通道同步启用 <code>features.code_mode=true</code> 与 <code>features.code_mode_only=true</code>（关闭时同步置 <code>false</code> 覆盖 <code>config.toml</code>），只暴露 <code>exec</code> / <code>wait</code> 与 <code>DirectModelOnly</code> 工具以减少直调工具重复声明；模型能力表里写死的 <code>tool_mode</code> 仍优先于开关。code-first 生效时,<code>computer</code> 的变更类动作必须从 <code>exec</code> 程序里发出。</p>
+    <div class="refs">code-mode/src/lib.rs:45 features/src/lib.rs:685 turn_context.rs:181 spec_plan.rs:255</div>
+
+    <h3>授权链</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>环节</th><th>做什么</th></tr></thead>
+        <tbody>
+          <tr><td>权限档</td><td>只读、工作区、完全控制三档,对应审批策略与内建权限档名<div class="refs">AppServerBridge.swift:707</div></td></tr>
+          <tr><td>内核策略</td><td>沙箱、路径、网络与 exec policy 判定要不要问</td></tr>
+          <tr><td>MCP 注解</td><td><code>destructiveHint</code> 为真就问;<code>readOnlyHint</code> 为真就不问;其余情况只有破坏性与开放世界都明确为假才不问<div class="refs">mcp_tool_call.rs:2080</div></td></tr>
+          <tr><td>岛上弹卡</td><td>四种卡:命令、文件改动、权限升级、MCP;一个会话一次只挂一张,其余排队<div class="refs">AgentBridge.swift:156 ChatSession.swift:298</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>只读轮(观察信号轮)在规划阶段就不挂 shell、computer、子智能体、联网搜索与生图,非只读的 MCP 调用在执行时拒绝,岛也把这一轮的审批请求自动回绝。工具面的细节见<a href="tool-surface.html">工具面</a>。</p>
+    <div class="refs">spec_plan.rs:270 spec_plan.rs:680 mcp_tool_call.rs:1166 AppServerBridge.swift:1331</div>
+  </section>
+
+  <section id="s-cu" aria-labelledby="h-cu">
+    <h2 id="h-cu">感知与执行(computer use)</h2>
+    <p>内核原生的 <code>computer</code> 工具在内核进程里调辅助功能接口,输入只按进程投递,不走全局 HID。</p>
+    <div class="bounds">
+      <div class="bound"><h3>先 AX 树</h3><p>语义化、稳定、可锚。不主动暴露的框架按框架去要:Electron 置 <code>AXManualAccessibility</code>,Chromium、Lark、Flutter 置 <code>AXEnhancedUserInterface</code>。名单 <code>~/.wai/ax-wake/list.json</code> 由岛独写,内核只读。</p><div class="refs">ax_wake.rs:7 ax_wake.rs:16 AppPaths.swift:40</div></div>
+      <div class="bound"><h3>再视觉兜底</h3><p>没有 AX 的应用由 OmniParser sidecar 识别界面元素。sidecar 由岛管理,开关关着时内核收到 <code>WAI_OMNIPARSER=0</code> 不连;连不上就回退主模型自己看图。</p><div class="refs">AppServerBridge.swift:792</div></div>
+      <div class="bound"><h3>两条铁律</h3><p>永不移动用户的真实光标,永不把目标 app 置前。目标 app 自己跳到前台时,前台守卫把前台还给用户原本在用的 app。同一时刻只有一个会话能操作屏幕。</p><div class="refs">targeted_input.rs:2 computer.rs:2573 computer.rs:2881 SessionCenter.swift:50</div></div>
+      <div class="bound"><h3>让用户看见</h3><p>每次动作的目标坐标旁路 POST 到岛的 <code>/overlay/cursor</code>,岛画一个虚拟光标;每个会话的动作事件流落 <code>~/.wai/computer-events/&lt;sid&gt;/events.jsonl</code>,也是技能成效校验的数据源。</p><div class="refs">AppServerBridge.swift:784 event_stream.rs:10 AppDelegate.swift:43</div></div>
+    </div>
+  </section>
+
+  <section id="s-memory" aria-labelledby="h-memory">
+    <h2 id="h-memory">记忆与自进化</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>支柱</th><th>角色</th><th>落地</th></tr></thead>
+        <tbody>
+          <tr><td><b>memories</b></td><td>传感器:单独起的后台内核(<code>extract.py</code>)每小时一次、学习管线每轮末尾再一次,逐线程抽 raw memory;会话内核只把新线程标成可抽取。读路径只投递 evolve 渲染的摘要,抽取产物只喂画像固结与知识库的会话蒸馏</td><td><code>memories_1.sqlite</code><div class="refs">AppServerBridge.swift:939 AppDelegate.swift:94 evolve/pipeline.py:926</div></td></tr>
+          <tr><td><b>evolve</b></td><td>大脑:从会话里学「你」,产出画像、实体与技能草稿</td><td><code>~/.wai/evolve</code>、<code>pipeline.py</code><div class="refs">pipeline.py:4</div></td></tr>
+          <tr><td><b>embedding</b></td><td>检索:个人向量库</td><td>本地 llama-server 加 GGUF 模型,由 <code>EmbeddingService</code> 管</td></tr>
+          <tr><td><b>知识库</b></td><td>记「事」:项目决策、读过的资料、查证过的结论。wai 是唯一写者,其他来源一律投稿;不注入系统提示,靠 <code>wiki_search</code> 按需查</td><td><code>~/.wai/evolve/wiki</code>,可选镜像到 Google Drive</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure data-graph="learn"></figure>
+    <ul class="plain">
+      <li><b>触发。</b>App 启动 5 秒后跑一轮;每 6 小时一轮要另开自动化(默认关),而且只在 App 活着时跑。管线用 flock 互斥,靠 watermark 幂等,重复跑不会重复产出。<div class="refs">AppDelegate.swift:229 EvolveAutomationScheduler.swift:7 pipeline.py:848</div></li>
+      <li><b>做法沉淀只有技能一条车道。</b>挣扎后成功的回合蒸成技能草稿放进 <code>~/.wai/evolve/skills</code> 根目录,内核直接加载;停用区是 <code>.drafts/</code>。一轮正常结束、用过 WAI 自己沉淀的技能时,岛在同一会话里起一轮修订,同一个助手对照刚走通的路径用 <code>skill_revise</code> 改技能。<div class="refs">SkillStore.swift:13 SessionCenter+Turn.swift:221</div></li>
+      <li><b>画像同步。</b>画像快照在记忆摘要里,内核在新线程和压缩后读进开发者消息;快照之后别的会话写进画像的变化按序号增量,作为开发者消息带进下一轮。<div class="refs">AppServerBridge.swift:939 AppServerBridge.swift:393</div></li>
+      <li><b>知识库</b>的维护挂在管线末尾(<code>run_wiki</code>),另有每 30 分钟的轻量消费和每分钟一次的收件箱检查;机制见<a href="knowledge-wiki.html">知识库</a>。<div class="refs">pipeline.py:724 WikiTickScheduler.swift:12 WikiInboxWatcher.swift:10</div></li>
+      <li><b>观察信号漏斗。</b>十分钟摘要记下的 NOTE 是候选,经历史闸与一轮无工具的后台研判,只把少数简报交给主会话,说不说由主会话定。投递还要满足主会话空闲、不在静默时段、每天至多 3 条、间隔 30 分钟。全流程见<a href="observation-signal-pipeline.html">观察信号漏斗</a>。<div class="refs">SessionCenter+Signals.swift:9 SessionCenter+Signals.swift:10</div></li>
+    </ul>
+    <p>Skysight 的传感器只在岛进程里:前台 app 与窗口标题(<code>ActivityObserver</code>)、系统音频的设备端转写(<code>AudioTranscriber</code>)、焦点窗口缩略帧与 Vision OCR(<code>FrameSensor</code>),排除名单、锁屏与安全输入时暂停内容采集。读取与写入的全图见<a href="memory-and-evolve.html">记忆机制</a>,模块之间的数据流见<a href="information-flow.html">信息流总图</a>。</p>
+    <div class="refs">ActivityObserver.swift:3 AudioTranscriber.swift:8 FrameSensor.swift:6 SensorGates.swift:4</div>
+  </section>
+
+  <section id="s-sessions" aria-labelledby="h-sessions">
+    <h2 id="h-sessions">主会话、侧聊与工单</h2>
+    <p>会话中心持有全部会话,数组第 0 位永远是主会话。三种角色各配各的岛内工具组,进程拓扑是每条用户看得见的线程一个内核子进程;子智能体住在派出它的那个进程里,共用父会话的 MCP 连接。内核没有定时器,调度器只在岛里:内核是岛的子进程,岛不在内核也不在。</p>
+    <figure data-graph="sessions"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>主会话</h3><p>线程 id 记在设置里,启动即后台恢复。主会话本身永不回收、不可关闭,底下的线程会静置轮换(<code>SessionCenter+MainRotation.swift</code>):上次换线程之后你说过话、又已经满 6 小时没再说,主会话也闲着(没在跑、没挂卡片、没有在跑的子智能体与排队的通知,最近 10 分钟没有动静),岛就在旧线程里跑一轮收尾(通知轮,正文不上屏),让模型把稳定的东西写进共享记忆,在这一轮最后一段正文里写一份交接,然后换一条新线程。交接不另起一轮:它连同旧线程的 id 作为开发者消息 <code>main_handoff</code>,随主会话下一次 <code>turn/start</code>(你开口或下一条通知轮)带给模型,那一轮正常结束才清掉;要翻原话用 <code>read_sidechat</code>。收尾失败 30 分钟后再试。会话区照旧连续:启动时显示当前线程,往前补最多 30 条换下来的旧线程;它们不算侧聊,侧边栏与 <code>list_sidechats</code> 都不列。「重置主会话」清空会话区,忘掉当前线程 id 和换下来的旧线程记录(连同还没投出去的交接),下一轮起新线程;那些旧线程不再接到会话区上面,回到侧边栏与会话列表里。换下来或重置掉的线程 rollout 超过 16MB 时,岛用 <code>thread/memoryMode/set</code> 关掉内核对它的整条抽取。主会话是所有主动消息的归宿:工单汇报、定时任务的结果、知识库通知、观察信号,投递只认主会话,不认线程。带完整工具,包括 <code>config.toml</code> 里注册的外部 MCP 连接器;小事自己做,值得交出去的事开工单。</p><div class="refs">SessionCenter+Sessions.swift:29 SessionCenter+Sessions.swift:90 SessionCenter+Sessions.swift:94 AppDelegate.swift:87 SessionCenter+MainRotation.swift:75 AppServerBridge.swift:2582 SessionCenter+SidechatTools.swift:45 DesktopSidebar.swift:108 AppServerBridge.swift:336</div></div>
+      <div class="bound"><h3>侧聊</h3><p>用户按话题分出的线程,共享 <code>~/.wai</code> 的记忆、不共享 transcript。同时在跑的侧聊默认最多 3 条(可调 1 到 5)。后台闲置超过 15 分钟转休眠:掐进程,chip 留着,点一下就恢复。聊完离开 5 分钟,后台 fork 一条临时线程做收尾整理,写会话记忆与共享画像,侧聊本身不占用。</p><div class="refs">SettingsStore.swift:204 SettingsStore.swift:206 SessionCenter+SidechatMemory.swift:48 SidechatMemoryStore.swift:47</div></div>
+      <div class="bound"><h3>工单与 bot</h3><p>工单是持久的工作单元,登记在 <code>~/.wai/tickets/tickets.json</code>,每张配一个 bot:独立子进程、独立线程。bot 用 <code>ticket_report</code> 写结构化汇报,一轮结束时岛给主会话投 <code>&lt;ticket_report&gt;</code>;bot 空闲 1 小时休眠,应用重启后被打断的工单自动接着做。不在前台的 bot 的审批卡挂到你正看着的会话上。</p><div class="refs">AppServerBridge.swift:367 AppDelegate.swift:88 SessionCenter+Turn.swift:97</div></div>
+      <div class="bound"><h3>后台工作</h3><p>子智能体由 <code>multi_agent_v2</code> 派生,终态自动回执父线程;它们的事件走桥的会话级通道,在派出那一步下面逐行呈现,输入框顶部另有一张折叠任务卡。</p><div class="refs">AppServerBridge.swift:947 AppServerBridge.swift:387 SubagentDock.swift:3</div></div>
+      <div class="bound"><h3>定时任务</h3><p>任务落 <code>~/.wai/jobs/jobs.json</code>。岛的分钟表到点就为这次运行开一个全新的会话(角色 <code>job</code>,自己的内核进程与线程),跑完即收进程;不等主会话,几条任务可以同时跑,同一条任务同时只跑一份。两次运行之间只靠 scratch 传状态。节奏(<code>schedule</code>)有每隔、每天、每周、每月、单次、Cron 与仅手动;不跑的条件(<code>constraints</code>)是不执行的日期与星期、时段、有效期,对所有自动节奏都生效。错过的计划只补当天的,落在静默时段里的推迟到静默结束;手动跑不动计划基线。单次任务跑完自动停用,给了新时刻才能再启动。规则在岛(<code>JobSchedule.swift</code>)和内核(<code>island_jobs.rs</code>)各有一份,两侧的测试跑同一份用例 <code>island_specs/jobs_cases.json</code>。这一轮的正文没人看,任务要交出结果就调 <code>tell_user</code>。交出了话、这条任务又开着上报(<code>report</code>,缺省开,对应设置页的「上报」开关),才给主会话投 <code>&lt;job_report&gt;</code>,由它用自己的话转告;上报关着只记在首页。没调 <code>tell_user</code> 记「静默」;没跑成只在首页留报错卡,不通知主会话;被停下的运行也不打扰主会话。运行的会话记录来源记为 <code>wai-island-job</code>,只出现在「设置 ▸ 任务 ▸ 后台会话」里。</p><div class="refs">JobScheduler.swift:15 JobSchedule.swift:683 SessionCenter+Jobs.swift:30 SessionCenter+Jobs.swift:95 SessionCenter+Jobs.swift:116 JobStore.swift:16 AppServerBridge.swift:840 JobStore.swift:168</div></div>
+    </div>
+  </section>
+
+  <section id="s-store" aria-labelledby="h-store">
+    <h2 id="h-store">存储布局(<code>~/.wai</code>)</h2>
+    <p>存储是共享地面:内核、岛、Python 工具链三方直接读写 <code>~/.wai</code>,中间没有服务层。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>路径</th><th>内容</th><th>谁写</th></tr></thead>
+        <tbody>
+          <tr><td><code>sessions/</code>、<code>session_index.jsonl</code></td><td>会话 rollout,恢复的唯一真源;后台 exec 会话保留 7 天<div class="refs">app_server_turn.py:24</div></td><td>内核</td></tr>
+          <tr><td><code>state_5.sqlite</code></td><td>线程与轮次运行态</td><td>内核</td></tr>
+          <tr><td><code>logs_2.sqlite</code></td><td>内核日志,排障主入口</td><td>内核</td></tr>
+          <tr><td><code>goals_1.sqlite</code></td><td>目标</td><td>内核</td></tr>
+          <tr><td><code>memories_1.sqlite</code>、<code>memories/</code></td><td>前者是 Phase 1 的产出,画像固结与会话蒸馏只读;后者是 Phase 2 停用前留下的工作区,没有读者,也不再有进程改写<div class="refs">state/src/lib.rs:82</div></td><td>单独起的后台内核</td></tr>
+          <tr><td><code>evolve/skills/</code></td><td>技能,根目录加载,<code>.drafts/</code> 停用</td><td>evolve、技能修订、用户</td></tr>
+          <tr><td><code>evolve/</code></td><td>画像与历史、COOKBOOK、内核注入的记忆摘要、反馈、管线状态<div class="refs">ProfileHistory.swift:3</div></td><td>evolve、岛</td></tr>
+          <tr><td><code>evolve/wiki/</code></td><td>知识库页面、原始资料、收件箱、队列账本</td><td>知识库合并回合</td></tr>
+          <tr><td><code>evolve/skysight/</code></td><td>活动事件、转写、摘要、观察信号账本</td><td>岛的传感器、skysight 脚本</td></tr>
+          <tr><td><code>evolve/sidechats/&lt;线程 id&gt;/</code></td><td>侧聊与 bot 的会话记忆</td><td>内核的会话记忆工具、岛</td></tr>
+          <tr><td><code>tickets/</code>、<code>jobs/</code></td><td>工单登记表、定时任务表(<code>jobs.json</code> 两侧共用文件锁)<div class="refs">JobStore.swift:206</div></td><td>岛、内核</td></tr>
+          <tr><td><code>computer-events/&lt;sid&gt;/</code>、<code>ax-wake/</code></td><td>CU 事件流、AX 唤醒名单</td><td>内核、岛</td></tr>
+          <tr><td><code>run/hooks.sock</code></td><td>外部智能体 hook 的接收端<div class="refs">HookServer.swift:23</div></td><td>岛</td></tr>
+          <tr><td><code>config.toml</code></td><td>内核配置:MCP 连接器、features 等;岛的设置不写它,而是起内核时用 <code>-c</code> 覆盖</td><td>用户</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>四个 SQLite 文件名都定义在 <code>wai/state</code> 里。机密不在 <code>~/.wai</code>,在钥匙串那一条 <code>vault.v1</code> 里。</p>
+    <div class="refs">state/src/lib.rs:80 state/src/lib.rs:83</div>
+  </section>
+
+  <section id="s-build" aria-labelledby="h-build">
+    <h2 id="h-build">构建与出货</h2>
+    <figure data-graph="build"></figure>
+    <ul class="plain">
+      <li><b>helper 只拷不建。</b>组包脚本从 <code>wai/target/&lt;profile&gt;/</code> 拷 <code>wai-app-server</code>,缺了只打警告;所以先 <code>cargo build --release -p wai-app-server</code>,否则打进去的是旧二进制或干脆缺失。helper 的构建 profile 默认跟随 Swift 的配置。</li>
+      <li><b>编进二进制的东西</b>:<code>prompt.md</code>、<code>models.json</code>、岛内工具定义,改了都要重编 helper。<div class="refs">model_info.rs:19 models-manager/src/lib.rs:14 island_forwarded.rs:11</div></li>
+      <li><b>随包工具链</b>:<code>app-desktop/tools/</code> 整个拷进 <code>Contents/Resources/tools</code>,剔掉 omniparser 的 venv 与模型权重、测试文件和缓存。内核里的岛内工具经 <code>WAI_ISLAND_TOOLS_DIR</code> 找到这批脚本。<div class="refs">AppServerBridge.swift:787 island_common.rs:38</div></li>
+      <li><b>离屏开发</b>不需要屏幕录制权限:<code>WAI_RENDER_DIR</code> 出 SwiftUI 状态图,<code>WAI_SNAPSHOT_DIR</code> 出真实 AppKit 截图,<code>WAI_APPSERVER_TEST</code> 跑内核桥自检。<div class="refs">Waisland/main.swift:13 Waisland/main.swift:19 AppDelegate.swift:15</div></li>
+    </ul>
+  </section>
+
+  <section id="s-tradeoffs" aria-labelledby="h-tradeoffs">
+    <h2 id="h-tradeoffs">关键取舍</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>决定</th><th>为什么</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td>真 app,岛是非激活面板</td><td>要收键盘、持高权限,还不能抢焦点</td><td>窗口形变、失焦收起、快捷键路由都要自己处理</td></tr>
+          <tr><td>岛与主窗口同一进程、同一会话中心</td><td>在岛上答了卡,主窗口里随之消失,反之亦然;TCC 只归属一个 app</td><td>激活策略要随主窗口开关切换</td></tr>
+          <tr><td>helper 内嵌共签</td><td>外部 helper 继承不到 app 的 TCC 授权</td><td>包体几乎全是 helper;每次重打包都动签名</td></tr>
+          <tr><td>每条用户可见线程一个子进程</td><td>故障隔离;侧聊和 bot 回主会话只需岛投一条通知</td><td>冷启要起进程加握手;MCP 每会话一套</td></tr>
+          <tr><td>调度在岛侧</td><td>内核是岛的子进程,内核侧调度没有可用性收益</td><td>岛不在时任务不跑</td></tr>
+          <tr><td>定时任务每次开新会话</td><td>主会话上下文长,任务不该背着它跑;两次运行之间要记的事放进 scratch 就够</td><td>每次运行冷启一个内核进程;跑的过程不在主会话里</td></tr>
+          <tr><td>EventKit 跑在 GUI 进程</td><td>TCC 必须归属 WAI.app</td><td>多一个回环 MCP 服务</td></tr>
+          <tr><td>岛内工具定义进内核,执行按需交回岛</td><td>工具面一处装配,审批与条目照旧;要岛内存的才转发</td><td>多一条 <code>island/tool/call</code> 往返</td></tr>
+          <tr><td>可感知层用系统自带的共享指示器与菜单栏状态项</td><td>系统已经做了这件事</td><td>表达力受限于系统界面</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>贯穿全项目的方法论:先问系统是否已经做了这件事。</p>
+  </section>
+
+  <section id="s-pages" aria-labelledby="h-pages">
+    <h2 id="h-pages">分册目录</h2>
+    <p>分册只讲各自模块的内部,不重复本页的全景。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>分册</th><th>边界内是什么</th></tr></thead>
+        <tbody>
+          <tr><td><a href="kernel-session.html">内核会话</a></td><td>Session 与 Turn 的生命周期、输入队列、子智能体、中断与善后</td></tr>
+          <tr><td><a href="tool-surface.html">工具面</a></td><td>registry、router、spec_plan,工具来源,岛内工具,code mode 嵌套面,授权</td></tr>
+          <tr><td><a href="context-engineering.html">上下文工程</a></td><td>一次请求的五段、注入槽位、技能渐进披露、预算与压缩、rollout 重建</td></tr>
+          <tr><td><a href="memory-and-evolve.html">记忆机制</a></td><td>记忆数据流总图、记忆工具、画像、知识库、侧聊会话记忆的写入与读取</td></tr>
+          <tr><td><a href="knowledge-wiki.html">知识库</a></td><td>提案队列、注入闸、合并回合、Drive 镜像与三方合并、检索面</td></tr>
+          <tr><td><a href="observation-signal-pipeline.html">观察信号漏斗</a></td><td>NOTE 候选、历史闸、后台研判、投递条件与结局回流</td></tr>
+          <tr><td><a href="background-exec.html">后台执行</a></td><td>前台等待与转后台、拦截 sleep 与 wait_for、日志、结束报告与叫醒、岛的接管、停止与会话生命周期</td></tr>
+          <tr><td><a href="information-flow.html">信息流总图</a></td><td>各模块之间的数据怎么流动</td></tr>
+          <tr><td><a href="ablesci-mcp-tools.html">科研通工具</a></td><td>科研通 7 个 MCP 工具、登录与确认卡、等待</td></tr>
+          <tr><td>岛与主窗口外壳(未成册)</td><td>面板形变与失焦收起、流式渲染与 Markdown 层、审批卡、设置</td></tr>
+          <tr><td>内核桥与传输(未成册)</td><td>JSON-RPC 事件映射、审批往返、进程与线程代际、崩溃善后</td></tr>
+          <tr><td>computer use(未成册)</td><td>AX 与视觉双感知、进程级输入、前台守卫、事件流</td></tr>
+          <tr><td>构建与出货(未成册)</td><td>组包顺序、签名与 TCC 继承、钥匙串 ACL、离屏开发通道</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>本页由 Markdown 版改写为 HTML,事实按代码重新核对。图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  topo: {
+    title: "进程与协议:两条通往模型的路和三条反向边",
+    start: "app",
+    colW: 290, rowH: 120,
+    nodes: [
+      { id: "u", c: 0, r: 0, kind: "user", label: "用户", sub: "键盘与主窗口",
+        what: ["从任何 app 里按 `⌥Space` 召唤岛,或在主窗口里直接打字。"], refs: ["Shortcuts.swift:62"] },
+      { id: "isl", c: 1, r: 0, kind: "island", label: "岛面板与主窗口", sub: "非激活面板与普通窗口",
+        what: ["岛是非激活 `NSPanel`,能拿键盘但不激活 app。", "主窗口启动即打开;它开着时 app 是普通 app,关掉默认回到纯岛。", "两者共用同一个会话中心,各自选中一条会话。"], refs: ["IslandPanel.swift:9", "ActivationPolicyCoordinator.swift:34", "MainWindowController.swift:89"] },
+      { id: "ext", c: 3, r: 0, kind: "ext", label: "外部 MCP 连接器", sub: "config.toml 注册",
+        what: ["用户在 `config.toml` 里注册的远端或本地 MCP server。", "主会话、侧聊和 bot 都挂;观察信号轮只能调只读的那些。"], refs: ["spec_plan.rs:952", "mcp_tool_call.rs:1166"] },
+      { id: "mcp", c: 0, r: 1, kind: "island", label: "回环服务 :8731", sub: "EventKitHTTPServer",
+        what: ["只监听 127.0.0.1,内核的 MCP 客户端直连,不经模型 shell。", "地址带会话 key `/mcp/s/<key>`,岛据此认出调用方。", "日历与提醒、科研通、知识库、AX 唤醒名单共 24 个工具在这里执行。"], refs: ["EventKitHTTPServer.swift:23", "EventKitHTTPServer.swift:119", "EventKitHTTPServer.swift:370"] },
+      { id: "app", c: 1, r: 1, kind: "island", label: "WAI.app 进程", sub: "SessionCenter",
+        what: ["会话中心持有全部会话,每个会话一座 `AppServerBridge`。", "也起回环服务、hook 接收端、定时任务与知识库调度器、传感器。", "接住内核发来的 `island/tool/call`,执行侧聊查阅、工单与 `jobs_run`。"], refs: ["AppDelegate.swift:37", "AppDelegate.swift:58", "AppServerBridge.swift:1072"] },
+      { id: "k", c: 2, r: 1, kind: "kernel", label: "wai-app-server", sub: "一条线程一个子进程",
+        what: ["岛用管道拉起,一行一条 JSON-RPC。", "起进程时用 `-c` 下发 provider、协议、指令文件、MCP 地址与岛内工具组。", "Key 经环境变量下发,不进命令行参数。"], refs: ["AppServerBridge.swift:775", "AppServerBridge.swift:844", "AppServerBridge.swift:858"] },
+      { id: "gw", c: 3, r: 1, kind: "model", label: "模型网关", sub: "端点跟随设置",
+        what: ["端点、协议、模型全部来自设置,代码里没有写死的网关。", "协议是 responses、chat、anthropic 三种之一。", "provider 的 WebSocket 显式关掉,固定走 HTTP 流式。"], refs: ["AppServerBridge.swift:864", "model-provider-info/src/lib.rs:44", "AppServerBridge.swift:868"] },
+      { id: "hook", c: 0, r: 2, kind: "ext", label: "wai-hook", sub: "hooks.sock 上报",
+        what: ["外部智能体每触发一次 hook 就拉起它一次。", "只观察不裁决:stdout 永不输出,任何路径都以 0 退出。", "事件发到 `~/.wai/run/hooks.sock`。"], refs: ["WaiHook/main.swift:3", "HookServer.swift:23"] },
+      { id: "py", c: 1, r: 2, kind: "det", label: "Python 工具链", sub: "app-desktop/tools",
+        what: ["evolve 管线、skysight 摘要与观察信号、知识库、eval。", "App 启动 5 秒后跑一轮固结;知识库每 30 分钟轻量消费一次。"], refs: ["AppDelegate.swift:229", "WikiTickScheduler.swift:12"] },
+      { id: "kx", c: 2, r: 2, kind: "kernel", label: "后台内核", sub: "--session-source exec",
+        what: ["同一个二进制另起的隔离进程,线程、通知与生命周期都不进前台桥。", "`config.toml` 的 provider 对它不生效,调用方用 `-c` 自补。", "这类 rollout 保留 7 天。"], refs: ["app_server_turn.py:202", "app_server_turn.py:24"] },
+      { id: "agents", c: 0, r: 3, kind: "ext", label: "外部编码智能体", sub: "Claude Code、Codex 等",
+        what: ["Claude Code、Codex、DeepSeek 的会话在本机任何地方启动,都经 hook 实时出现在主窗口里。"], refs: ["DesktopServices.swift:22"] }
+    ],
+    edges: [
+      { from: "u", to: "isl", label: "⌥Space 召唤" },
+      { from: "isl", to: "app", label: "提交输入" },
+      { from: "app", to: "k", out: "r", in: "l", ox: -10, ix: -10, label: "JSON-RPC over stdio" },
+      { from: "k", to: "app", out: "l", in: "r", ox: 10, ix: 10, style: "dashed", label: "island/tool/call" },
+      { from: "k", to: "gw", label: "HTTP 流式" },
+      { from: "k", to: "ext", label: "MCP 远端连接" },
+      { from: "k", to: "mcp", out: "b", in: "b", ox: -30, mid: 210, style: "dashed", label: "MCP 回连", lx: 240, ly: 226 },
+      { from: "app", to: "py", label: "起进程" },
+      { from: "py", to: "kx", label: "JSON-RPC" },
+      { from: "kx", to: "gw", ox: 30, label: "HTTP 流式" },
+      { from: "agents", to: "hook", label: "hook 事件" },
+      { from: "hook", to: "app", out: "t", in: "b", ix: -40, mid: 248, style: "dashed", label: "hooks.sock" }
+    ],
+    steps: [
+      { text: "用户召唤岛或在主窗口里输入,交给 WAI.app 的会话中心。", nodes: ["u", "isl", "app"], key: "isl" },
+      { text: "前台链:会话中心经内核桥把这一轮交给会话内核,内核用 HTTP 流式调网关。", nodes: ["app", "k", "gw"], edges: ["app>k", "k>gw"], key: "k" },
+      { text: "反向边一:内核经 MCP 回连 app 的回环服务,日历、提醒这类原生能力在 GUI 进程里执行。", nodes: ["k", "mcp"], key: "mcp" },
+      { text: "反向边二:要岛内存的岛内工具,内核经同一条 stdio 发 `island/tool/call` 请岛执行。", nodes: ["k", "app"], edges: ["k>app"], key: "app" },
+      { text: "内核也直接连用户注册的外部 MCP 连接器。", nodes: ["k", "ext"], key: "ext" },
+      { text: "后台链:app 起 Python 工具链,要调模型时另起一个 exec 内核,跑多久都不碰前台上下文。", nodes: ["app", "py", "kx", "gw"], edges: ["app>py", "py>kx", "kx>gw"], key: "kx" },
+      { text: "反向边三:外部编码智能体的 hook 拉起 wai-hook,事件经 socket 报进 app。", nodes: ["agents", "hook", "app"], key: "hook" }
+    ]
+  },
+
+  turn: {
+    type: "seq",
+    title: "一轮对话从提交到收轮",
+    colW: 190,
+    actors: [
+      { id: "u", label: "用户", sub: "岛或主窗口", kind: "user", what: ["输入、答审批卡与问答卡。"], refs: ["Shortcuts.swift:62"] },
+      { id: "isl", label: "岛与会话中心", sub: "SessionCenter", kind: "island",
+        what: ["开轮收轮、卡片排队、token 缓冲与上屏节奏。", "`SessionPhase` 从这里的存储字段归约。"], refs: ["SessionCenter+Turn.swift:69", "ChatSession.swift:187"] },
+      { id: "br", label: "内核桥", sub: "AppServerBridge", kind: "island",
+        what: ["管子进程、线程与 JSON-RPC,把通知译成 `AgentEvent` 流。", "按代际丢掉旧进程、旧轮的残留事件。"], refs: ["AppServerBridge.swift:2376", "AppServerBridge.swift:1100"] },
+      { id: "k", label: "wai-app-server", sub: "Session 与 Turn", kind: "kernel",
+        what: ["`turn_start` 受理后跑 `run_turn`:组装请求、采样、分发工具、压缩、落盘。"], refs: ["turn_processor.rs:92", "session/turn.rs:129"] },
+      { id: "m", label: "模型网关", sub: "HTTP 流式", kind: "model",
+        what: ["一次采样一个 HTTP 流式请求,返回正文与工具调用增量。"], refs: ["session/turn.rs:934"] },
+      { id: "t", label: "工具", sub: "ToolRouter 分发", kind: "det",
+        what: ["按名字找到执行器;岛内工具要么在内核跑脚本,要么经 `island/tool/call` 交给岛。"], refs: ["router.rs:33", "mcp_tool_call.rs:280"] }
+    ],
+    msgs: [
+      { from: "u", to: "isl", label: "⌥Space 召唤,输入", note: "用户提交一条消息。休眠的会话先接回进程与后台订阅。" },
+      { from: "isl", to: "isl", label: "beginTurn 置忙", note: "`beginTurn` 代际加一、置忙,登记通知轮标记与收尾回调;用户消息和空的回复气泡先上屏。" },
+      { from: "isl", to: "br", label: "reply(输入项)", note: "把文本与本地图片交给内核桥,得到一条 `AgentEvent` 流。" },
+      { from: "br", to: "k", label: "thread/start 或 resume", note: "进程不在就先起进程并握手;这一会话还没有线程就 `thread/start`,有待恢复的就 `thread/resume`。" },
+      { from: "br", to: "k", label: "turn/start", note: "`turn/start` 带输入与 `additionalContext`(画像增量、观察信号、换线程后的交接);下发过的档位与当前档位不一致时才带 `approvalPolicy` 与权限档名。" },
+      { from: "k", to: "k", label: "组装请求", note: "内核装系统提示、本轮工具规格、注入与历史,细节见上下文工程。" },
+      { from: "k", to: "m", label: "流式采样请求", note: "HTTP 流式请求发往设置里的网关。" },
+      { from: "m", to: "k", label: "正文与工具调用增量", style: "dashed", note: "网关流回正文增量与工具调用。" },
+      { from: "k", to: "t", label: "ToolRouter 分发", note: "每个工具调用经 `ToolRouter` 找到执行器。" },
+      { from: "k", to: "br", label: "requestApproval", style: "dashed", note: "需要授权时,内核向岛发 `*/requestApproval` 请求并等应答。" },
+      { from: "br", to: "isl", label: "审批卡上槽", style: "dashed", note: "槽空就上槽并响铃,否则排队;会话阶段随之成为等用户。" },
+      { from: "u", to: "isl", label: "允许或拒绝", note: "用户在岛或主窗口里答卡,另一处的同一张卡随之消失。" },
+      { from: "isl", to: "br", label: "裁决", note: "裁决交回内核桥,补位下一张排队的卡。" },
+      { from: "br", to: "k", label: "accept 或 cancel", note: "允许回 `accept`;命令或补丁被拒回 `cancel`,内核按 Abort 中断这一轮。" },
+      { from: "t", to: "k", label: "工具结果", style: "dashed", note: "工具结果回到内核,写进历史,内核接着采样。" },
+      { from: "k", to: "br", label: "item 事件与 delta", style: "dashed", note: "`item/started`、`item/updated`、`item/completed` 与正文 delta 陆续推给岛。" },
+      { from: "br", to: "isl", label: "AgentEvent 流", style: "dashed", note: "内核桥译成 token、步骤、状态、审批等事件;旧轮残留按墓碑丢弃。" },
+      { from: "isl", to: "isl", label: "80ms 合并上屏", note: "token 攒进缓冲,80 毫秒冲刷一次;其余事件先冲刷再处理,保证上屏顺序。步骤行同 id 覆盖。" },
+      { from: "k", to: "br", label: "turn/completed", style: "dashed", note: "内核报告这一轮结束。" },
+      { from: "isl", to: "isl", label: "endTurn 收轮", note: "`endTurn` 回到不忙,交还收尾回调;前台会话弹开看结果,后台会话标未读;用过沉淀技能就排一轮修订。" },
+      { from: "k", to: "k", label: "rollout 落盘", note: "条目与事件都写进 rollout,它是恢复的唯一真源。" }
+    ],
+    frames: [
+      { label: "首轮或进程不在时", from: 3, to: 3 },
+      { label: "每个工具调用", from: 8, to: 14 },
+      { label: "需要授权时", from: 9, to: 13 }
+    ]
+  },
+
+  phase: {
+    title: "SessionPhase:从存储字段归约出唯一阶段",
+    start: "d1",
+    colW: 260,
+    nodes: [
+      { id: "f", c: 0, r: 0, kind: "det", label: "存储字段", sub: "卡槽、忙、重配置、休眠",
+        what: ["`pendingApproval`、`pendingUserInput`、`isReconfiguring`、`isBusy`、`isDormant`。", "阶段不存,每次读都现归约。"], refs: ["ChatSession.swift:187"] },
+      { id: "d1", c: 1, r: 0, kind: "decide", label: "挂着卡?", sub: "审批或问答",
+        what: ["槽里有审批卡或问答卡,就是等用户,优先级最高。"], refs: ["ChatSession.swift:188"] },
+      { id: "aw", c: 2, r: 0, kind: "island", label: "awaitingUser", sub: "等用户",
+        what: ["状态点橙色慢闪;不能回收、不能休眠。"], refs: ["ChatSession.swift:227"] },
+      { id: "d2", c: 1, r: 1, kind: "decide", label: "重配置中?", sub: "isReconfiguring",
+        what: ["换提供商或模型时内核在重启。"], refs: ["ChatSession.swift:191"] },
+      { id: "rc", c: 2, r: 1, kind: "island", label: "reconfiguring", sub: "切换上游",
+        what: ["状态点按在跑显示。"], refs: ["ChatSession.swift:228"] },
+      { id: "d3", c: 1, r: 2, kind: "decide", label: "一轮在跑?", sub: "isBusy",
+        what: ["回复与手动压缩都算一轮。"], refs: ["ChatSession.swift:192"] },
+      { id: "run", c: 2, r: 2, kind: "island", label: "running", sub: "在跑",
+        what: ["状态点蓝色呼吸。"], refs: ["ChatSession.swift:228"] },
+      { id: "d4", c: 1, r: 3, kind: "decide", label: "进程已停?", sub: "isDormant",
+        what: ["侧聊或 bot 休眠后进程已掐,线程 id 留着。"], refs: ["ChatSession.swift:193"] },
+      { id: "dor", c: 2, r: 3, kind: "island", label: "dormant", sub: "休眠",
+        what: ["chip 留在条上,点一下或再发消息就恢复。"], refs: ["ChatSession.swift:227"] },
+      { id: "idle", c: 1, r: 4, kind: "island", label: "idle", sub: "空闲",
+        what: ["空闲且没有在跑的子智能体、没有排队输入,才可休眠。"], refs: ["ChatSession.swift:194", "ChatSession.swift:215"] },
+      { id: "cards", c: 3, r: 0, kind: "det", label: "卡槽操作", sub: "present、advance…",
+        what: ["`present` 上槽或排队,`advance` 补位,`withdraw` 按 id 撤,`dismissCards` 按原因作废。", "卡带 `CardOwner`:本轮、子智能体或别的会话寄放;作废时别人寄放的卡不代答。"], refs: ["ChatSession.swift:298", "ChatSession.swift:335"] },
+      { id: "reconf", c: 3, r: 1, kind: "det", label: "换上游", sub: "内核重启",
+        what: ["设置里换提供商或模型,内核桥重启子进程。"], refs: ["ChatSession.swift:18"] },
+      { id: "turn", c: 3, r: 2, kind: "det", label: "开轮与收轮", sub: "beginTurn、endTurn",
+        what: ["一轮只经这两处进出:`beginTurn` 代际加一并置忙,`endTurn` 复位并一次性交还收尾回调。", "完成、中止、流断都走 `endTurn`,回调只执行一次。"], refs: ["ChatSession.swift:250", "ChatSession.swift:262"] },
+      { id: "sleep", c: 3, r: 3, kind: "det", label: "休眠与唤醒", sub: "掐进程、resume",
+        what: ["后台闲置超时的侧聊、空闲 1 小时的 bot 掐进程转休眠。"], refs: ["SessionCenter+Sessions.swift:133"] }
+    ],
+    edges: [
+      { from: "f", to: "d1" },
+      { from: "d1", to: "aw", label: "是" },
+      { from: "d1", to: "d2", label: "否" },
+      { from: "d2", to: "rc", label: "是" },
+      { from: "d2", to: "d3", label: "否" },
+      { from: "d3", to: "run", label: "是" },
+      { from: "d3", to: "d4", label: "否" },
+      { from: "d4", to: "dor", label: "是" },
+      { from: "d4", to: "idle", label: "否" },
+      { from: "cards", to: "aw", style: "dotted", label: "上槽撤卡" },
+      { from: "reconf", to: "rc", style: "dotted", label: "置位" },
+      { from: "turn", to: "run", style: "dotted", label: "置忙与复位" },
+      { from: "sleep", to: "dor", style: "dotted", label: "置位" }
+    ],
+    steps: [
+      { text: "先看卡槽:挂着审批卡或问答卡就是等用户。卡槽只经上槽、补位、撤回、作废变化。", nodes: ["f", "d1", "aw", "cards"], key: "cards" },
+      { text: "没有卡,内核在重启就是切换上游。", nodes: ["d1", "d2", "rc", "reconf"], key: "rc" },
+      { text: "一轮在跑就是 running;一轮只经 `beginTurn` 与 `endTurn` 进出。", nodes: ["d2", "d3", "run", "turn"], key: "turn" },
+      { text: "进程已停是休眠,线程 id 留着,随时可恢复。", nodes: ["d3", "d4", "dor", "sleep"], key: "dor" },
+      { text: "都不成立就是空闲。状态点、文案、工单阶段都从这五个阶段映射。", nodes: ["d4", "idle"], key: "idle" }
+    ]
+  },
+
+  tools: {
+    title: "五类来源汇成一份工具面,三条执行去向",
+    start: "plan",
+    colW: 240,
+    nodes: [
+      { id: "bi", c: 0, r: 0, kind: "det", label: "内建 handler", sub: "shell、computer、补丁",
+        what: ["shell 与 unified exec、`computer`、`apply_patch`、计划、问答、权限申请、看图与发图。", "只读轮不挂 shell 与 computer。"], refs: ["spec_plan.rs:675", "spec_plan.rs:731"] },
+      { id: "il", c: 0, r: 1, kind: "det", label: "岛内工具", sub: "12 组 52 个",
+        what: ["记忆、技能、定时任务、侧聊查阅、会话记忆、工单、bot 汇报、凭证、内置浏览器、空间、内置终端、对用户开口,每组一个功能开关。", "岛按会话角色在启动参数里打开对应的组。"], refs: ["spec_plan.rs:796", "AppServerBridge.swift:388"] },
+      { id: "mc", c: 0, r: 2, kind: "ext", label: "MCP 工具", sub: "waisland 与外部连接器",
+        what: ["岛的回环服务 `waisland` 与 `config.toml` 里的外部连接器。", "可延迟加载的 MCP 工具按 Deferred 暴露。"], refs: ["spec_plan.rs:952", "AppServerBridge.swift:887"] },
+      { id: "ex", c: 0, r: 3, kind: "ext", label: "扩展与动态工具", sub: "ext/ 与 dynamic",
+        what: ["`ext/` 下扩展贡献的执行器,以及客户端动态声明的工具。", "客户端 `web_search` 也是扩展贡献的。"], refs: ["spec_plan.rs:992", "spec_plan.rs:978"] },
+      { id: "ho", c: 0, r: 4, kind: "model", label: "hosted 工具", sub: "web_search、生图",
+        what: ["服务端执行的 `web_search` 与 `image_generation`。", "provider 与模型能力位同时支持才挂 hosted 搜索;只读轮一个不挂。"], refs: ["spec_plan.rs:266", "spec_plan.rs:657"] },
+      { id: "plan", c: 1, r: 2, kind: "kernel", label: "spec_plan", sub: "每轮按 TurnContext 现算",
+        what: ["`build_tool_router` 依本轮 `TurnContext` 汇总各来源。", "code mode 开着时给嵌套面的工具改写描述。"], refs: ["spec_plan.rs:152", "spec_plan.rs:643"] },
+      { id: "rt", c: 2, r: 1, kind: "kernel", label: "ToolRouter", sub: "名字到执行器",
+        what: ["把模型的调用按名字分发给执行器,code mode 下也从 `exec` 程序里进来。"], refs: ["router.rs:33", "core/src/tools/registry.rs:327"] },
+      { id: "sp", c: 2, r: 3, kind: "kernel", label: "模型可见规格", sub: "随请求的 tools 字段",
+        what: ["请求的独立字段,不进历史,但占上下文窗。"], refs: ["spec_plan.rs:152"] },
+      { id: "md", c: 3, r: 3, kind: "model", label: "模型", sub: "采样请求",
+        what: ["拿到规格后决定调哪个工具。"], refs: ["session/turn.rs:934"] },
+      { id: "py", c: 3, r: 0, kind: "det", label: "内核里执行", sub: "记忆、技能、定时、会话记忆",
+        what: ["在内核进程里执行;要用 Python 后端的经 `/usr/bin/env python3` 跑 `WAI_ISLAND_TOOLS_DIR` 下的同一批脚本。", "会话记忆直接读写 `~/.wai/evolve/sidechats`。"], refs: ["island_common.rs:237", "island_common.rs:38", "island_memory.rs:25", "island_skills.rs:25"] },
+      { id: "fw", c: 3, r: 1, kind: "island", label: "交给岛执行", sub: "island/tool/call",
+        what: ["侧聊、工单与 bot 进程都在岛的内存里,内核只出定义、审批与条目。", "岛在 `EventKitHTTPServer` 的分发里执行并回结果。"], refs: ["island_forwarded.rs:1", "EventKitHTTPServer.swift:477"] },
+      { id: "ap", c: 3, r: 2, kind: "decide", label: "要审批吗?", sub: "档位、策略、MCP 注解",
+        what: ["权限档与内核策略决定命令与补丁;MCP 看注解。", "要审批就发 `requestApproval` 给岛弹卡。"], refs: ["mcp_tool_call.rs:2080", "session/mod.rs:1913"] }
+    ],
+    edges: [
+      { from: "bi", to: "plan", route: "h", ix: -40 },
+      { from: "il", to: "plan", route: "h", ix: -15 },
+      { from: "mc", to: "plan" },
+      { from: "ex", to: "plan", route: "h", ix: -15 },
+      { from: "ho", to: "plan", route: "h", ix: -40 },
+      { from: "plan", to: "rt", route: "h", out: "r", in: "b", ox: -10 },
+      { from: "plan", to: "sp", route: "h", out: "r", in: "t", ox: 10 },
+      { from: "sp", to: "md" },
+      { from: "rt", to: "py", label: "本进程" },
+      { from: "rt", to: "fw" },
+      { from: "rt", to: "ap", ox: 30, label: "执行前" }
+    ],
+    steps: [
+      { text: "五类来源每轮汇到 `spec_plan`;岛内工具按会话角色开组。", nodes: ["bi", "il", "mc", "ex", "ho", "plan"], key: "plan" },
+      { text: "产出两样东西:模型可见的规格,和名字到执行器的路由表。", nodes: ["plan", "rt", "sp", "md"], key: "sp" },
+      { text: "记忆、技能、定时任务、会话记忆这几组在内核进程里执行,需要时调同一批 Python 脚本。", nodes: ["rt", "py"], key: "py" },
+      { text: "侧聊查阅、工单、bot 汇报和 `jobs_run` 经 `island/tool/call` 交给岛执行。", nodes: ["rt", "fw"], key: "fw" },
+      { text: "执行前过授权链,要审批就弹卡。", nodes: ["rt", "ap"], key: "ap" }
+    ]
+  },
+
+  learn: {
+    title: "从会话学到技能与画像,从屏幕筛出值得说的事",
+    start: "pp",
+    colW: 240, rowH: 120,
+    nodes: [
+      { id: "ro", c: 0, r: 0, kind: "store", label: "会话 rollout", sub: "~/.wai/sessions",
+        what: ["只学已有 `task_complete` 的完整轮次;默认只学岛的真实会话。"], refs: ["pipeline.py:179"] },
+      { id: "pp", c: 1, r: 0, kind: "det", label: "evolve 管线", sub: "pipeline.py",
+        what: ["捕获、信号摄取、任务层、技能蒸馏与打分、连招与实体、画像固结、向量索引、渲染 COOKBOOK、知识库维护。", "flock 互斥,watermark 幂等。"], refs: ["pipeline.py:4", "pipeline.py:848"] },
+      { id: "sk", c: 2, r: 0, kind: "store", label: "技能草稿", sub: "~/.wai/evolve/skills",
+        what: ["挣扎后成功的回合蒸成 `status=draft` 的技能,放根目录即被加载;`.drafts/` 是停用区。"], refs: ["SkillStore.swift:13", "pipeline.py:470"] },
+      { id: "kn", c: 3, r: 0, kind: "kernel", label: "内核加载技能", sub: "名字与描述常驻",
+        what: ["技能清单常驻,命中才注入全文;注入与隐式调用逐条记进 runs.jsonl。"], refs: ["core/src/skills.rs:108"] },
+      { id: "fb", c: 0, r: 1, kind: "user", label: "点赞与点踩", sub: "feedback.jsonl",
+        what: ["按时间与意图关键词归因到回合:点踩的不蒸馏,点赞的加权。"], refs: ["pipeline.py:357"] },
+      { id: "ck", c: 2, r: 1, kind: "store", label: "COOKBOOK", sub: "画像快照与实体",
+        what: ["画像固结后渲染成 COOKBOOK;画像的每次变化记进 `profile-history.jsonl`。"], refs: ["pipeline.py:747", "ProfileHistory.swift:3"] },
+      { id: "rv", c: 3, r: 1, kind: "island", label: "同会话修订", sub: "skill_revise",
+        what: ["一轮正常结束、用过 WAI 沉淀的技能,岛在同一会话里起修订轮。", "旧版进 `.history`;后台不改技能。"], refs: ["SessionCenter+Turn.swift:221", "SessionCenter+SkillRevision.swift:3"] },
+      { id: "sy", c: 0, r: 2, kind: "sensor", label: "Skysight 传感器", sub: "前台 app、音频、帧",
+        what: ["`ActivityObserver`、`AudioTranscriber`、`FrameSensor` 都在岛进程里。"], refs: ["ActivityObserver.swift:3", "FrameSensor.swift:6"] },
+      { id: "ru", c: 1, r: 2, kind: "model", label: "十分钟摘要", sub: "rollup.py",
+        what: ["后台内核把一段时间的证据归纳成摘要与 NOTE。", "这个后台内核关掉连接器、联网搜索、生图与执行类工具。"], refs: ["rollup.py:382", "rollup.py:386"] },
+      { id: "sg", c: 2, r: 2, kind: "det", label: "历史闸与研判", sub: "signals.py",
+        what: ["去重、丢旧、附相似旧 NOTE,再一次无工具的研判逐条判 brief、hold、merge、drop。"], refs: ["ObservationSignals.swift:3"] },
+      { id: "mn", c: 3, r: 2, kind: "main", label: "主会话", sub: "自己决定说不说",
+        what: ["简报作为开发者消息投进只读的一轮;值得说就调 `tell_user`,不值得就直接结束。", "每天至多 3 条,间隔 30 分钟。"], refs: ["SessionCenter+Signals.swift:9", "AppServerBridge.swift:546"] }
+    ],
+    edges: [
+      { from: "ro", to: "pp", label: "增量捕获" },
+      { from: "pp", to: "sk", label: "蒸馏" },
+      { from: "sk", to: "kn", label: "直接加载" },
+      { from: "fb", to: "pp", route: "h", ix: -30 },
+      { from: "pp", to: "ck", out: "b", in: "l", ox: 30, label: "固结画像" },
+      { from: "kn", to: "rv", ox: -40, ix: -40, label: "用过技能后" },
+      { from: "rv", to: "sk", out: "t", in: "b", ix: -30, mid: 120, label: "改写技能" },
+      { from: "ck", to: "kn", out: "t", in: "b", ox: 30, ix: 40, mid: 96, style: "dashed", label: "起内核时拼进提示" },
+      { from: "sy", to: "ru", label: "事件与转写" },
+      { from: "ru", to: "sg", label: "NOTE 候选" },
+      { from: "sg", to: "mn", label: "简报" }
+    ],
+    steps: [
+      { text: "会话 rollout 与点赞点踩增量进 evolve 管线。", nodes: ["ro", "fb", "pp"], key: "pp" },
+      { text: "挣扎后成功的回合蒸成技能草稿,内核直接加载。", nodes: ["pp", "sk", "kn"], key: "sk" },
+      { text: "用过沉淀技能的那一轮之后,同一会话当场修订技能。", nodes: ["kn", "rv", "sk"], key: "rv" },
+      { text: "画像固结成 COOKBOOK,再渲染成记忆摘要,内核在新线程和压缩后读进开发者消息。", nodes: ["pp", "ck", "kn"], key: "ck" },
+      { text: "观察信号漏斗:传感器、十分钟摘要、历史闸与研判,少数简报交给主会话。", nodes: ["sy", "ru", "sg", "mn"], key: "sg" }
+    ]
+  },
+
+  sessions: {
+    title: "会话拓扑:一条可见线程一个内核进程",
+    start: "sc",
+    colW: 250, rowH: 120,
+    nodes: [
+      { id: "jb", c: 0, r: 0, kind: "det", label: "定时任务", sub: "JobScheduler 分钟表",
+        what: ["岛的分钟表每 tick 看一次,到点的任务都开跑,不等主会话。", "同一条任务正在跑时不另起;静默时段推迟到结束,「关」档不触发。"], refs: ["JobScheduler.swift:15", "AppDelegate.swift:86"] },
+      { id: "jr", c: 0, r: 2, kind: "island", label: "任务运行", sub: "每次一个会话,跑完即收",
+        what: ["角色 `job`,自己的内核进程与新线程;输入是任务提示词加上次的 scratch。", "调了 `tell_user` 且开着上报,才把那段话作为 `<job_report>` 投给主会话;没跑成只在首页留报错卡。"], refs: ["SessionCenter+Jobs.swift:30", "SessionCenter+Jobs.swift:116"] },
+      { id: "sc", c: 0, r: 1, kind: "island", label: "会话中心", sub: "SessionCenter",
+        what: ["持有全部会话,第 0 位永远是主会话。", "主会话换线程、定时任务、通知、侧聊收尾、工单共用一个分钟表。"], refs: ["SessionCenter.swift:15", "AppDelegate.swift:80"] },
+      { id: "mn", c: 1, r: 0, kind: "main", label: "主会话", sub: "永不回收,静置时换线程",
+        what: ["启动即后台恢复当前线程,换下来的旧线程接在会话区上面。", "你满 6 小时没说话就在旧线程里收尾,换新线程;交接随下一轮作为开发者消息带上。", "岛内工具组:记忆、技能、定时任务、侧聊查阅、工单、凭证。"], refs: ["SessionCenter+Sessions.swift:29", "AppDelegate.swift:87", "SessionCenter+MainRotation.swift:75", "AppServerBridge.swift:388"] },
+      { id: "sd", c: 1, r: 1, kind: "island", label: "侧聊", sub: "空闲转休眠",
+        what: ["共享记忆不共享 transcript;同时在跑默认最多 3 条。", "岛内工具组多了会话记忆,没有工单。"], refs: ["SettingsStore.swift:204", "AppServerBridge.swift:369"] },
+      { id: "bt", c: 1, r: 2, kind: "island", label: "工单 bot", sub: "一张工单一个",
+        what: ["不上会话条,以工单的名义出现在侧边栏与任务卡上。", "岛内工具组有汇报,没有定时任务与开工单。"], refs: ["ChatSession.swift:24", "AppServerBridge.swift:367"] },
+      { id: "km", c: 2, r: 0, kind: "kernel", label: "内核进程", sub: "主会话专属",
+        what: ["`WAI_ISLAND_LANE=main`,挂外部 MCP 连接器与全部内建工具。"], refs: ["AppServerBridge.swift:790"] },
+      { id: "ks", c: 2, r: 1, kind: "kernel", label: "内核进程", sub: "每条侧聊一个",
+        what: ["休眠时进程不在,线程 id 留着。"], refs: ["SessionCenter+Sessions.swift:165"] },
+      { id: "kb", c: 2, r: 2, kind: "kernel", label: "内核进程", sub: "每个 bot 一个",
+        what: ["没指定目录时有自己的空目录;意外退出转休眠,下次有输入接上。"], refs: ["SessionCenter+Background.swift:102"] },
+      { id: "sa", c: 3, r: 0, kind: "kernel", label: "子智能体线程", sub: "同进程,multi_agent_v2",
+        what: ["派出它的会话进程里的子线程,终态自动回执父线程。", "事件走桥的会话级通道,不挂在父轮上。"], refs: ["AppServerBridge.swift:947", "AppServerBridge.swift:387"] }
+    ],
+    edges: [
+      { from: "jb", to: "sc", label: "到点" },
+      { from: "sc", to: "jr", label: "开一次运行" },
+      { from: "sc", to: "mn", out: "t", in: "b", mid: 96, label: "投递通知" },
+      { from: "sc", to: "sd" },
+      { from: "sc", to: "bt", out: "b", in: "t", mid: 216, label: "起 bot" },
+      { from: "mn", to: "km", label: "stdio" },
+      { from: "sd", to: "ks", label: "stdio" },
+      { from: "bt", to: "kb", label: "stdio" },
+      { from: "km", to: "sa", label: "spawn_agent" },
+      { from: "km", to: "sc", out: "b", in: "t", ix: 30, mid: 124, style: "dashed", label: "ticket_open 经岛" },
+      { from: "kb", to: "sc", out: "t", in: "b", ix: 30, mid: 240, style: "dashed", label: "ticket_report 经岛" }
+    ],
+    steps: [
+      { text: "会话中心管四种角色,每条可见线程各配一个内核子进程,崩了只断一个。", nodes: ["sc", "mn", "sd", "bt", "km", "ks", "kb"], edges: ["sc>mn", "sc>sd", "sc>bt", "mn>km", "sd>ks", "bt>kb"], key: "sc" },
+      { text: "子智能体不另起进程,住在派出它的会话进程里。", nodes: ["mn", "km", "sa"], key: "sa" },
+      { text: "定时任务到点,会话中心为这次运行开一个新会话;任务调了 `tell_user`、开着上报,才经通知交给主会话;没调就什么也不投。", nodes: ["jb", "sc", "jr", "mn"], edges: ["jb>sc", "sc>jr", "sc>mn"], key: "jr" },
+      { text: "分钟表先看主会话:你满 6 小时没说话、它也闲着,就在旧线程里跑一轮收尾,换新线程;交接不另起一轮,随主会话的下一轮作为开发者消息带上。内核进程不换,只换线程。", nodes: ["sc", "mn", "km"], edges: ["sc>mn", "mn>km"], key: "mn" },
+      { text: "主会话用 `ticket_open` 开工单,岛登记工单并起 bot 进程。", nodes: ["km", "sc", "bt", "kb"], edges: ["km>sc", "sc>bt", "bt>kb"], key: "bt" },
+      { text: "bot 用 `ticket_report` 汇报,一轮结束时岛给主会话投 `<ticket_report>`。", nodes: ["kb", "sc", "mn"], edges: ["kb>sc", "sc>mn"], key: "kb" }
+    ]
+  },
+
+  build: {
+    title: "从源码到 build/WAI.app",
+    start: "pk",
+    colW: 230, rowH: 100,
+    nodes: [
+      { id: "sw", c: 0, r: 0, kind: "det", label: "swift build", sub: "WAI 与 wai-hook",
+        what: ["一次构建产出 app 可执行与 `wai-hook`。"], refs: ["WaiHook/main.swift:3"] },
+      { id: "cg", c: 1, r: 0, kind: "det", label: "cargo build", sub: "-p wai-app-server",
+        what: ["要先手动跑;`prompt.md`、`models.json` 与岛内工具定义都编进这个二进制。"], refs: ["model_info.rs:19", "models-manager/src/lib.rs:14"] },
+      { id: "rs", c: 2, r: 0, kind: "store", label: "随包资源", sub: "prompt.md、音效、tools",
+        what: ["图标、`prompt.md`、Sounds、AXWake 种子、highlight、`app-desktop/tools/`。", "omniparser 的 venv 与模型权重、测试文件不入包。"], refs: ["AppPaths.swift:9", "AppPaths.swift:129"] },
+      { id: "pk", c: 1, r: 1, kind: "det", label: "build-app.sh", sub: "组包,helper 只拷不建",
+        what: ["把可执行、Info.plist、资源拷进 bundle,两个 helper 放进 `Contents/Helpers/`。", "内核二进制缺失只打警告,不会替你构建。"], refs: ["AppPaths.swift:87"] },
+      { id: "id", c: 1, r: 2, kind: "decide", label: "有稳定证书?", sub: "Waisland Dev Signing",
+        what: ["钥匙串里找得到固定的签名身份才走稳定签名。", "判定与签名命令都在仓库根的 `build-app.sh` 里。"] },
+      { id: "sg", c: 1, r: 3, kind: "det", label: "先签 helper", sub: "再封 bundle",
+        what: ["两个 helper 带固定 identifier 先签,再签整个 app。", "硬化运行时只在设了 `WAISLAND_HARDENED` 时开。"] },
+      { id: "ah", c: 2, r: 3, kind: "ext", label: "ad-hoc 签名", sub: "授权不跨重建",
+        what: ["找不到证书就退回 ad-hoc;辅助功能授权在 macOS 26 上不跨重建保留。"] },
+      { id: "ap", c: 1, r: 4, kind: "store", label: "build/WAI.app", sub: "可执行名 WAI",
+        what: ["组好的 app,包体几乎全是内核 helper。", "运行时 helper 路径 bundle 优先,开发树回退 `wai/target`。"], refs: ["AppPaths.swift:84"] }
+    ],
+    edges: [
+      { from: "sw", to: "pk", ix: -40 },
+      { from: "cg", to: "pk" },
+      { from: "rs", to: "pk", ix: 40 },
+      { from: "pk", to: "id" },
+      { from: "id", to: "sg", label: "有" },
+      { from: "id", to: "ah", route: "h", label: "没有" },
+      { from: "sg", to: "ap" },
+      { from: "ah", to: "ap", out: "b", in: "r" }
+    ],
+    steps: [
+      { text: "Swift、cargo 与随包资源三路产物汇到组包脚本。", nodes: ["sw", "cg", "rs", "pk"], key: "pk" },
+      { text: "有稳定证书:先签 helper,再封 bundle,TCC 授权才跨重建保留。", nodes: ["pk", "id", "sg", "ap"], key: "sg" },
+      { text: "没有证书:退回 ad-hoc 签名,授权每次重建都要重给。", nodes: ["id", "ah", "ap"], key: "ah" }
+    ]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>

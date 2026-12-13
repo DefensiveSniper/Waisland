@@ -1,0 +1,4 @@
+ZDOTDIR="$WAI_USER_ZDOTDIR"
+[[ -f "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"
+WAI_USER_ZDOTDIR="$ZDOTDIR"
+ZDOTDIR="$WAI_SHIM"

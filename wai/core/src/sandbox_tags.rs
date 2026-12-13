@@ -1,0 +1,34 @@
+use wai_protocol::models::PermissionProfile;
+use wai_sandboxing::SandboxType;
+use wai_sandboxing::get_platform_sandbox;
+use wai_sandboxing::policy_transforms::should_require_platform_sandbox;
+
+pub(crate) fn permission_profile_sandbox_tag(
+    profile: &PermissionProfile,
+    enforce_managed_network: bool,
+) -> &'static str {
+    match profile {
+        PermissionProfile::Disabled => return "none",
+        PermissionProfile::External { .. } => return "external",
+        PermissionProfile::Managed {
+            file_system,
+            network,
+        } => {
+            let file_system_policy = file_system.to_sandbox_policy();
+            if !should_require_platform_sandbox(
+                &file_system_policy,
+                *network,
+                enforce_managed_network,
+            ) {
+                return "none";
+            }
+        }
+    }
+    get_platform_sandbox()
+        .map(SandboxType::as_metric_tag)
+        .unwrap_or("none")
+}
+
+#[cfg(test)]
+#[path = "sandbox_tags_tests.rs"]
+mod tests;

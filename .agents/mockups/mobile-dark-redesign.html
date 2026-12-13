@@ -1,0 +1,631 @@
+<title>Waisland 手机端 · 黑色系改版效果图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: #08090D;
+    color: #E9ECF2;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "JetBrains Mono", monospace; }
+
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 56px 28px 96px; }
+
+  /* ---------- page chrome ---------- */
+  .phead h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.6px; }
+  .phead p { color: #8B93A3; font-size: 14px; margin-top: 8px; max-width: 62ch; }
+  .jump { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  .jump a {
+    color: #C6CBD6; text-decoration: none; font-size: 13px;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 7px 16px;
+  }
+  .jump a:hover, .jump a:focus-visible { border-color: rgba(255,255,255,.35); outline: none; }
+
+  .variant { margin-top: 84px; }
+  .vhead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .vhead .tag {
+    font-size: 12px; font-weight: 700; letter-spacing: 1.5px;
+    color: #08090D; background: #E9ECF2; border-radius: 6px; padding: 3px 9px;
+  }
+  .vhead h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }
+  .vdesc { color: #8B93A3; font-size: 13.5px; margin-top: 10px; max-width: 78ch; }
+  .vdesc b { color: #C6CBD6; font-weight: 600; }
+  .chips { display: flex; gap: 18px; margin-top: 14px; flex-wrap: wrap; }
+  .chip { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8B93A3; }
+  .chip i { width: 16px; height: 16px; border-radius: 5px; display: inline-block; border: 1px solid rgba(255,255,255,.14); }
+
+  .strip { display: flex; gap: 26px; overflow-x: auto; padding: 26px 4px 10px; scrollbar-width: thin; }
+  .shot { flex: 0 0 auto; }
+  .shot figcaption { text-align: center; color: #6E7686; font-size: 12.5px; margin-top: 12px; }
+
+  /* ---------- phone frame ---------- */
+  .phone {
+    width: 340px; height: 716px; border-radius: 38px; overflow: hidden; position: relative;
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 30px 70px -30px rgba(0,0,0,.9);
+  }
+  .cam {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #000; box-shadow: 0 0 0 1.5px rgba(255,255,255,.09); z-index: 5;
+  }
+  .gesture {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 118px; height: 4px; border-radius: 2px; background: var(--tx3); opacity: .55; z-index: 5;
+  }
+
+  .screen {
+    height: 100%; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--tx);
+    font-size: 13.5px; line-height: 1.55; position: relative;
+  }
+  .vc .screen {
+    background: radial-gradient(130% 55% at 50% -8%, rgba(65,143,222,.14), transparent 62%), var(--bg);
+  }
+
+  .sb {
+    height: 42px; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 24px 0; font-size: 12.5px; font-weight: 600; color: var(--tx);
+  }
+  .sbr { display: flex; align-items: center; gap: 7px; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+  .bars span { width: 2.5px; background: currentColor; border-radius: 1px; }
+  .bars span:nth-child(1) { height: 4px; } .bars span:nth-child(2) { height: 6px; }
+  .bars span:nth-child(3) { height: 8px; } .bars span:nth-child(4) { height: 10px; }
+  .batt { width: 21px; height: 10.5px; border: 1px solid currentColor; border-radius: 3px; position: relative; opacity: .95; }
+  .batt::after { content: ""; position: absolute; inset: 1.5px; right: 30%; background: currentColor; border-radius: 1px; }
+
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: 0 20px; display: flex; flex-direction: column; }
+
+  /* ---------- variant tokens ---------- */
+  .va {
+    --bg: #0D1219; --surface: #161D28; --surface2: #202A38;
+    --line: rgba(255,255,255,.06); --line2: rgba(255,255,255,.10);
+    --tx: #F2F4F9; --tx2: #A2AAAD; --tx3: #7C878E;
+    --accent: #9063CD; --on-accent: #FFFFFF; --link: #C5B4E3;
+    --ok: #26D07C; --warn: #FFA300; --err: #FF585D; --info: #418FDE;
+    --r-card: 20px; --r-field: 16px; --r-btn: 999px; --r-bubble: 20px;
+  }
+  .vb {
+    --bg: #000000; --surface: #0A0A0A; --surface2: #141414;
+    --line: #232323; --line2: #2E2E2E;
+    --tx: #EDEDED; --tx2: #97999B; --tx3: #75787B;
+    --accent: #53565A; --on-accent: #FFFFFF; --link: #418FDE;
+    --bubble: #222223; --bubble-tx: #EDEDED;
+    --ok: #26D07C; --warn: #FFA300; --err: #FF585D; --info: #418FDE;
+    --r-card: 12px; --r-field: 9px; --r-btn: 9px; --r-bubble: 12px;
+  }
+  .vc {
+    --bg: #04070C; --surface: rgba(255,255,255,.05); --surface2: rgba(255,255,255,.09);
+    --line: rgba(255,255,255,.10); --line2: rgba(255,255,255,.16);
+    --tx: #EFF3F8; --tx2: #A2AAAD; --tx3: #7C878E;
+    --accent: #418FDE; --on-accent: #FFFFFF; --link: #99D6EA;
+    --ok: #26D07C; --warn: #FFA300; --err: #FF585D; --info: #418FDE;
+    --r-card: 24px; --r-field: 18px; --r-btn: 999px; --r-bubble: 22px;
+  }
+
+  /* ---------- shared in-screen components ---------- */
+  .h1 { font-size: 25px; font-weight: 700; letter-spacing: -0.4px; margin-top: 34px; }
+  .sub { color: var(--tx2); font-size: 13px; margin-top: 10px; }
+  .note { color: var(--tx3); font-size: 11.5px; margin-top: 16px; line-height: 1.6; }
+
+  .field {
+    background: var(--surface); border-radius: var(--r-field);
+    padding: 10px 16px 11px; display: flex; flex-direction: column; gap: 1px; margin-top: 14px;
+  }
+  .vb .field { border: 1px solid var(--line2); background: #050505; }
+  .vc .field { border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03)); }
+  .flabel { font-size: 10.5px; color: var(--tx3); letter-spacing: .5px; }
+  .vb .flabel { font-family: ui-monospace, "SF Mono", Menlo, monospace; text-transform: uppercase; }
+  .fvalue { font-size: 14.5px; color: var(--tx); }
+  .fvalue.ph { color: var(--tx3); }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center;
+    height: 48px; border-radius: var(--r-btn); font-weight: 600; font-size: 14.5px; flex: 0 0 auto;
+  }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.primary.disabled { background: var(--surface2); color: var(--tx3); }
+  .btn.ghost { background: transparent; color: var(--tx); border: 1px solid var(--line2); }
+  .va .btn.ghost { background: var(--surface); border: none; }
+  .vc .btn.ghost { background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03)); border: 1px solid var(--line); }
+
+  .fp {
+    margin-top: 20px; padding: 24px 12px; text-align: center;
+    background: var(--surface); border-radius: var(--r-card);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 21px; letter-spacing: 2.5px; color: var(--tx); font-weight: 500;
+  }
+  .vb .fp { border: 1px solid var(--line2); background: #050505; }
+  .vc .fp { border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03)); color: var(--link); }
+
+  /* list screens */
+  .lhead { display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 0 2px; }
+  .brand { font-size: 25px; font-weight: 700; letter-spacing: -0.5px; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ok); margin-top: 3px; }
+  .vb .conn { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; }
+  .conn i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .lacts { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+  .unpair { color: var(--tx3); font-size: 12px; }
+  .newbtn {
+    background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 600;
+    border-radius: var(--r-btn); padding: 8px 15px;
+  }
+
+  .seg { display: flex; background: var(--surface); border-radius: 999px; padding: 3px; margin-top: 16px; }
+  .vc .seg { border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+  .seg .t { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; color: var(--tx2); font-size: 13px; }
+  .seg .t.on { background: var(--surface2); color: var(--tx); font-weight: 600; }
+  .vc .seg .t.on { background: rgba(255,255,255,.12); }
+  .vb .tabs { display: flex; margin-top: 16px; border-bottom: 1px solid var(--line); }
+  .vb .tabs .t { flex: 1; text-align: center; padding: 10px 0 11px; color: var(--tx3); font-size: 13px; position: relative; }
+  .vb .tabs .t.on { color: var(--tx); font-weight: 600; }
+  .vb .tabs .t.on::after { content: ""; position: absolute; left: 32%; right: 32%; bottom: -1px; height: 2px; background: var(--tx); }
+
+  .lrow { display: flex; gap: 12px; padding: 15px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  .ldot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex: 0 0 auto; }
+  .ldot.run { background: var(--info); box-shadow: 0 0 0 4px rgba(65,143,222,.16); }
+  .ldot.wait { background: var(--warn); box-shadow: 0 0 0 4px rgba(255,163,0,.16); }
+  .lmain { flex: 1; min-width: 0; }
+  .ltitle { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lsnip { color: var(--tx2); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lsnip.warn { color: var(--warn); }
+  .lmeta { color: var(--tx3); font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vb .lmeta { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10px; }
+  .ltime { color: var(--tx3); font-size: 11px; flex: 0 0 auto; margin-top: 2px; }
+  .ltag { color: var(--info); font-size: 11px; margin-top: 3px; }
+
+  /* chat screens */
+  .chead { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+  .back { color: var(--tx2); font-size: 20px; line-height: 1; padding-bottom: 2px; }
+  .cmid { flex: 1; min-width: 0; }
+  .ctitle { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cstatus { font-size: 11px; color: var(--tx2); display: flex; align-items: center; gap: 6px; margin-top: 1px; }
+  .spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--info); flex: 0 0 auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    .spin { animation: rot 1s linear infinite; }
+    .ldot.run, .ldot.wait { animation: pulse 2s ease-in-out infinite; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+    @keyframes pulse { 50% { opacity: .55; } }
+  }
+
+  .msgs { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding: 16px 0 8px; }
+  .mu {
+    align-self: flex-end; max-width: 84%;
+    background: var(--bubble, var(--accent)); color: var(--bubble-tx, var(--on-accent));
+    padding: 10px 14px; font-size: 13px; line-height: 1.55;
+    border-radius: var(--r-bubble) var(--r-bubble) 5px var(--r-bubble);
+  }
+  .vb .mu { border: 1px solid var(--line); }
+  .ma { align-self: flex-start; max-width: 94%; color: var(--tx); font-size: 13px; }
+  .va .ma { background: var(--surface); padding: 11px 14px; border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) 5px; }
+  .ma p + p { margin-top: 9px; }
+  .ma b { font-weight: 650; }
+  .ma a { color: var(--link); text-decoration: none; }
+  .cc { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; background: var(--surface2); border-radius: 6px; padding: 1px 6px; }
+  .vb .cc { border: 1px solid var(--line); background: #0A0A0A; }
+
+  .step { display: flex; gap: 10px; align-items: flex-start; padding: 3px 0; }
+  .sic { width: 16px; flex: 0 0 auto; text-align: center; font-size: 12px; color: var(--ok); line-height: 1.6; }
+  .sic .spin { display: inline-block; vertical-align: -1px; }
+  .sname { font-size: 12.5px; font-weight: 600; }
+  .scmd { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: var(--tx2); word-break: break-all; margin-top: 1px; }
+
+  .apc {
+    background: var(--surface); border-radius: var(--r-card); padding: 15px 16px;
+    display: flex; flex-direction: column; gap: 11px; margin-top: 6px;
+    border: 1px solid rgba(255,163,0,.32);
+  }
+  .vc .apc { background: linear-gradient(180deg, rgba(255,163,0,.06), rgba(255,255,255,.03)); }
+  .aphead { display: flex; align-items: center; justify-content: space-between; }
+  .aplabel { font-weight: 650; font-size: 13.5px; }
+  .badge {
+    font-size: 10.5px; font-weight: 600; color: var(--warn);
+    background: rgba(255,163,0,.13); border-radius: 999px; padding: 3px 10px;
+  }
+  .vb .badge { border-radius: 6px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .apcmd {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; color: var(--tx);
+    background: rgba(0,0,0,.38); border-radius: 10px; padding: 10px 12px; word-break: break-all;
+  }
+  .vb .apcmd { background: #000; border: 1px solid var(--line); border-radius: 7px; }
+  .apmeta { font-size: 11.5px; color: var(--tx2); line-height: 1.65; }
+  .apmeta b { color: var(--tx3); font-weight: 500; margin-right: 6px; }
+  .apbtns { display: flex; gap: 10px; }
+  .apbtns .btn { flex: 1; height: 42px; font-size: 13.5px; }
+  .apbtns .ghost { color: var(--err); }
+
+  .ibar { display: flex; gap: 10px; align-items: center; padding: 10px 0 24px; flex: 0 0 auto; }
+  .ifield { flex: 1; background: var(--surface); border-radius: 999px; padding: 12px 16px; color: var(--tx3); font-size: 13px; }
+  .vb .ifield { border: 1px solid var(--line2); background: #050505; border-radius: 11px; }
+  .vc .ifield { border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03)); }
+  .isend {
+    width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--accent); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600;
+  }
+  .vb .isend { border-radius: 11px; }
+
+  .foot { margin-top: 88px; border-top: 1px solid rgba(255,255,255,.09); padding-top: 26px; color: #8B93A3; font-size: 13.5px; max-width: 82ch; }
+  .foot b { color: #C6CBD6; font-weight: 600; }
+</style>
+
+<div class="wrap">
+  <header class="phead">
+    <h1>Waisland 手机端 · 黑色系改版</h1>
+    <p>三个方向，全部黑色系、配色锚定 Pantone、语义四色（279&nbsp;C 蓝 / 137&nbsp;C 琥珀 / 7479&nbsp;C 绿 / 178&nbsp;C 红）与通知、锁屏体系保持同源。每个方向出全六屏，选定后落地。</p>
+    <nav class="jump">
+      <a href="#va">A · 墨紫 Ink Violet</a>
+      <a href="#vb">B · 碳黑 Carbon Mono</a>
+      <a href="#vc">C · 岛屿玻璃 Island Glass</a>
+    </nav>
+  </header>
+
+  <!-- ============================== A ============================== -->
+  <section class="variant va" id="va">
+    <div class="vhead"><span class="tag">A</span><h2>墨紫 · Ink Violet</h2></div>
+    <p class="vdesc"><b>现有紫色品牌直接入夜。</b>参照 Apple 暗色面法则：层级靠面色差，不靠描边——蓝黑三阶面 + 胶囊按钮 + 气泡对话，圆角大而柔。与现在的浅紫版本认知连续，学习成本最低。</p>
+    <div class="chips">
+      <span class="chip"><i style="background:#0D1219"></i>Black 6 C 底</span>
+      <span class="chip"><i style="background:#161D28"></i>面一</span>
+      <span class="chip"><i style="background:#9063CD"></i>265 C 主紫</span>
+      <span class="chip"><i style="background:#C5B4E3"></i>2635 C 文链</span>
+      <span class="chip"><i style="background:#FFA300"></i>137 C 待批准</span>
+    </div>
+    <div class="strip">
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">连接到 Waisland</div>
+          <p class="sub">在 Mac 的岛上打开「移动设备 → 配对新设备」，把配对码输进来。</p>
+          <div style="margin-top:14px">
+            <div class="field"><span class="flabel">relay 地址</span><span class="fvalue mono" style="font-size:13px">wss://relay.example.com</span></div>
+            <div class="field"><span class="flabel">配对码</span><span class="fvalue ph">20 位字母数字</span></div>
+          </div>
+          <div class="btn primary disabled" style="margin-top:18px">配对</div>
+          <p class="note">配对码 60 秒内有效，一次性。配对后本机与岛之间端到端加密，中转服务器看不到内容。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>配对</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">核对指纹</div>
+          <p class="sub">Mac 设置「移动设备」里的本机指纹应与下面完全一致。一致才说明连上的是你的 Mac，而不是中转链路上的冒充者。</p>
+          <div class="fp">9452&nbsp;&nbsp;E7F3&nbsp;&nbsp;F51C&nbsp;&nbsp;902C</div>
+          <div class="btn primary" style="margin-top:20px">指纹一致，完成配对</div>
+          <div class="btn ghost" style="margin-top:10px">不一致，放弃</div>
+          <p class="note">若不一致：配对码可能已泄露。除了放弃，还应到 Mac 的「移动设备」列表吊销刚出现的设备，再重新生成配对码。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>核对指纹</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>已连接</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="seg"><span class="t on">进行中</span><span class="t">历史</span></div>
+          <div style="margin-top:6px">
+            <div class="lrow"><span class="ldot run"></span><div class="lmain"><div class="ltitle">整理下载文件夹</div><div class="lsnip">执行命令中 · mkdir -p ~/Downloads/…</div></div><span class="ltime">11:38</span></div>
+            <div class="lrow"><span class="ldot wait"></span><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能…</div><div class="lsnip warn">1 张卡等待批准</div></div><span class="ltime">10:32</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 进行中</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>已连接</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="seg"><span class="t">进行中</span><span class="t on">历史</span></div>
+          <div style="margin-top:6px">
+            <div class="lrow"><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能AGI…</div><div class="ltag">已在 Mac 上打开</div></div><span class="ltime">10:32</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">vercel 的 design.md 是什么?</div><div class="lmeta">08-11 18:37 · gpt-5.6-terra · 124 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">如何理解这段话"we performed unc…</div><div class="lmeta">08-11 18:04 · gpt-5.6-terra · 146 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">ai slop 指的是什么意思</div><div class="lmeta">08-11 17:20 · gpt-5.6-terra · 78 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">今天是周一，由于台风，我居家办公…</div><div class="lmeta">08-11 09:13 · gpt-5.6-terra · 217 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">晚上好，小歪</div><div class="lmeta">08-10 23:47 · gpt-5.6-terra · 95 KB</div></div><span class="ltime">8月10日</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 历史</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">先检索近一年对于通用型人工智能…</div></div></div>
+          <div class="msgs">
+            <div class="mu">先检索近一年对于通用型人工智能 AGI 的发展，尤其是"AGI 最终会是一颗芯片"这类说法。</div>
+            <div class="ma">
+              <p>这个判断很有启发性。我先核对近期"把小语言模型固化到芯片"的具体技术路径，再区分它与"AGI 是一颗芯片"之间的关系。</p>
+              <p>你看到的很可能是 <b>Taalas HC1</b>：它把量化后的 <span class="cc">Llama 3.1 8B</span> 硬连线到专用 ASIC 中，官方称单用户解码可达约 <span class="cc">17K tokens/s</span>；但这是一颗高度专用的推理芯片，而不是 AGI 本身。<a>taalas.com</a></p>
+              <p><b>我的判断</b>：AGI 可以"具身"为芯片，但不应简单等同于一颗芯片。完整 AGI 仍需要记忆、工具、传感器/执行器、权限控制和外部环境交互。</p>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话详情</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">整理下载文件夹</div><div class="cstatus"><span class="spin"></span>执行命令中…</div></div></div>
+          <div class="msgs">
+            <div class="mu">帮我把下载文件夹按类型归档，图片、文档、压缩包分开放。</div>
+            <div class="ma"><p>好的。先看一眼下载目录里都有什么，再建归档目录，需要执行命令时会请你批准。</p></div>
+            <div>
+              <div class="step"><span class="sic">✓</span><div><div class="sname">列出目录</div><div class="scmd">ls -la ~/Downloads</div></div></div>
+              <div class="step"><span class="sic"><span class="spin"></span></span><div><div class="sname">执行命令</div><div class="scmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div></div></div>
+            </div>
+            <div class="apc">
+              <div class="aphead"><span class="aplabel">执行命令</span><span class="badge">等待批准</span></div>
+              <div class="apcmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div>
+              <div class="apmeta"><b>目录</b>/Users/you/Downloads<br><b>理由</b>创建归档目标目录，随后按类型移动文件。</div>
+              <div class="apbtns"><span class="btn ghost">拒绝</span><span class="btn primary">批准</span></div>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>审批卡</figcaption></figure>
+
+    </div>
+  </section>
+
+  <!-- ============================== B ============================== -->
+  <section class="variant vb" id="vb">
+    <div class="vhead"><span class="tag">B</span><h2>碳黑 · Carbon Mono</h2></div>
+    <p class="vdesc"><b>Vercel 式工程灰黑。</b>OLED 纯黑 + 发丝线描边分层，品牌色整体退场，只留语义四色说话。主按钮与用户气泡都收进灰阶：按钮 Cool Gray 11 C 白字，气泡 Neutral Black C 深灰加发丝线——全屏无一处高亮色块，注意力只给琥珀审批与蓝色状态。所有技术值——命令、指纹、relay 地址、时间与体积元数据——一律等宽字。最克制、最"开发者"的一版。</p>
+    <div class="chips">
+      <span class="chip"><i style="background:#000"></i>OLED 纯黑底</span>
+      <span class="chip"><i style="background:#2E2E2E"></i>发丝线</span>
+      <span class="chip"><i style="background:#53565A"></i>Cool Gray 11 C 主按钮</span>
+      <span class="chip"><i style="background:#222223"></i>Neutral Black C 气泡</span>
+      <span class="chip"><i style="background:#97999B"></i>Cool Gray 7 C 次文</span>
+      <span class="chip"><i style="background:#418FDE"></i>279 C 链接/进行</span>
+      <span class="chip"><i style="background:#FFA300"></i>137 C 待批准</span>
+    </div>
+    <div class="strip">
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">连接到 Waisland</div>
+          <p class="sub">在 Mac 的岛上打开「移动设备 → 配对新设备」，把配对码输进来。</p>
+          <div style="margin-top:14px">
+            <div class="field"><span class="flabel">Relay</span><span class="fvalue mono" style="font-size:13px">wss://relay.example.com</span></div>
+            <div class="field"><span class="flabel">Pairing Code</span><span class="fvalue ph mono" style="font-size:13px">20 位字母数字</span></div>
+          </div>
+          <div class="btn primary disabled" style="margin-top:18px">配对</div>
+          <p class="note">配对码 60 秒内有效，一次性。配对后本机与岛之间端到端加密，中转服务器看不到内容。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>配对</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">核对指纹</div>
+          <p class="sub">Mac 设置「移动设备」里的本机指纹应与下面完全一致。一致才说明连上的是你的 Mac，而不是中转链路上的冒充者。</p>
+          <div class="fp">9452&nbsp;&nbsp;E7F3&nbsp;&nbsp;F51C&nbsp;&nbsp;902C</div>
+          <div class="btn primary" style="margin-top:20px">指纹一致，完成配对</div>
+          <div class="btn ghost" style="margin-top:10px">不一致，放弃</div>
+          <p class="note">若不一致：配对码可能已泄露。除了放弃，还应到 Mac 的「移动设备」列表吊销刚出现的设备，再重新生成配对码。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>核对指纹</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>CONNECTED</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="tabs"><span class="t on">进行中</span><span class="t">历史</span></div>
+          <div style="margin-top:2px">
+            <div class="lrow"><span class="ldot run"></span><div class="lmain"><div class="ltitle">整理下载文件夹</div><div class="lmeta">执行命令中 · mkdir -p ~/Downloads/…</div></div><span class="ltime mono">11:38</span></div>
+            <div class="lrow"><span class="ldot wait"></span><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能…</div><div class="lsnip warn" style="font-size:11.5px">1 张卡等待批准</div></div><span class="ltime mono">10:32</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 进行中</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>CONNECTED</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="tabs"><span class="t">进行中</span><span class="t on">历史</span></div>
+          <div style="margin-top:2px">
+            <div class="lrow"><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能AGI…</div><div class="ltag">已在 Mac 上打开</div></div><span class="ltime mono">10:32</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">vercel 的 design.md 是什么?</div><div class="lmeta">08-11 18:37 · gpt-5.6-terra · 124 KB</div></div><span class="ltime mono">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">如何理解这段话"we performed unc…</div><div class="lmeta">08-11 18:04 · gpt-5.6-terra · 146 KB</div></div><span class="ltime mono">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">ai slop 指的是什么意思</div><div class="lmeta">08-11 17:20 · gpt-5.6-terra · 78 KB</div></div><span class="ltime mono">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">今天是周一，由于台风，我居家办公…</div><div class="lmeta">08-11 09:13 · gpt-5.6-terra · 217 KB</div></div><span class="ltime mono">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">晚上好，小歪</div><div class="lmeta">08-10 23:47 · gpt-5.6-terra · 95 KB</div></div><span class="ltime mono">8-10</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 历史</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">先检索近一年对于通用型人工智能…</div></div></div>
+          <div class="msgs">
+            <div class="mu">先检索近一年对于通用型人工智能 AGI 的发展，尤其是"AGI 最终会是一颗芯片"这类说法。</div>
+            <div class="ma">
+              <p>这个判断很有启发性。我先核对近期"把小语言模型固化到芯片"的具体技术路径，再区分它与"AGI 是一颗芯片"之间的关系。</p>
+              <p>你看到的很可能是 <b>Taalas HC1</b>：它把量化后的 <span class="cc">Llama 3.1 8B</span> 硬连线到专用 ASIC 中，官方称单用户解码可达约 <span class="cc">17K tokens/s</span>；但这是一颗高度专用的推理芯片，而不是 AGI 本身。<a>taalas.com</a></p>
+              <p><b>我的判断</b>：AGI 可以"具身"为芯片，但不应简单等同于一颗芯片。完整 AGI 仍需要记忆、工具、传感器/执行器、权限控制和外部环境交互。</p>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话详情</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">整理下载文件夹</div><div class="cstatus"><span class="spin"></span>执行命令中…</div></div></div>
+          <div class="msgs">
+            <div class="mu">帮我把下载文件夹按类型归档，图片、文档、压缩包分开放。</div>
+            <div class="ma"><p>好的。先看一眼下载目录里都有什么，再建归档目录，需要执行命令时会请你批准。</p></div>
+            <div>
+              <div class="step"><span class="sic">✓</span><div><div class="sname">列出目录</div><div class="scmd">ls -la ~/Downloads</div></div></div>
+              <div class="step"><span class="sic"><span class="spin"></span></span><div><div class="sname">执行命令</div><div class="scmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div></div></div>
+            </div>
+            <div class="apc">
+              <div class="aphead"><span class="aplabel">执行命令</span><span class="badge">等待批准</span></div>
+              <div class="apcmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div>
+              <div class="apmeta"><b>目录</b><span class="mono" style="font-size:11px">/Users/you/Downloads</span><br><b>理由</b>创建归档目标目录，随后按类型移动文件。</div>
+              <div class="apbtns"><span class="btn ghost">拒绝</span><span class="btn primary">批准</span></div>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>审批卡</figcaption></figure>
+
+    </div>
+  </section>
+
+  <!-- ============================== C ============================== -->
+  <section class="variant vc" id="vc">
+    <div class="vhead"><span class="tag">C</span><h2>岛屿玻璃 · Island Glass</h2></div>
+    <p class="vdesc"><b>把岛搬进手机。</b>深空黑 + 顶部一缕连接蓝微光，卡片做暗玻璃（细白描边 + 顶部高光），一切控件皆胶囊——与灵动岛、通知胶囊的形制同源。唯一主色是通知体系里的「连接蓝」279&nbsp;C，冰蓝 2975&nbsp;C 做文链。产品性格最强的一版。</p>
+    <div class="chips">
+      <span class="chip"><i style="background:#04070C"></i>深空黑底</span>
+      <span class="chip"><i style="background:rgba(255,255,255,.08);"></i>暗玻璃面</span>
+      <span class="chip"><i style="background:#418FDE"></i>279 C 连接蓝</span>
+      <span class="chip"><i style="background:#99D6EA"></i>2975 C 冰蓝文链</span>
+      <span class="chip"><i style="background:#FFA300"></i>137 C 待批准</span>
+    </div>
+    <div class="strip">
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">连接到 Waisland</div>
+          <p class="sub">在 Mac 的岛上打开「移动设备 → 配对新设备」，把配对码输进来。</p>
+          <div style="margin-top:14px">
+            <div class="field"><span class="flabel">relay 地址</span><span class="fvalue mono" style="font-size:13px">wss://relay.example.com</span></div>
+            <div class="field"><span class="flabel">配对码</span><span class="fvalue ph">20 位字母数字</span></div>
+          </div>
+          <div class="btn primary disabled" style="margin-top:18px">配对</div>
+          <p class="note">配对码 60 秒内有效，一次性。配对后本机与岛之间端到端加密，中转服务器看不到内容。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>配对</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="h1">核对指纹</div>
+          <p class="sub">Mac 设置「移动设备」里的本机指纹应与下面完全一致。一致才说明连上的是你的 Mac，而不是中转链路上的冒充者。</p>
+          <div class="fp">9452&nbsp;&nbsp;E7F3&nbsp;&nbsp;F51C&nbsp;&nbsp;902C</div>
+          <div class="btn primary" style="margin-top:20px">指纹一致，完成配对</div>
+          <div class="btn ghost" style="margin-top:10px">不一致，放弃</div>
+          <p class="note">若不一致：配对码可能已泄露。除了放弃，还应到 Mac 的「移动设备」列表吊销刚出现的设备，再重新生成配对码。</p>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>核对指纹</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>已连接</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="seg"><span class="t on">进行中</span><span class="t">历史</span></div>
+          <div style="margin-top:6px">
+            <div class="lrow"><span class="ldot run"></span><div class="lmain"><div class="ltitle">整理下载文件夹</div><div class="lsnip">执行命令中 · mkdir -p ~/Downloads/…</div></div><span class="ltime">11:38</span></div>
+            <div class="lrow"><span class="ldot wait"></span><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能…</div><div class="lsnip warn">1 张卡等待批准</div></div><span class="ltime">10:32</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 进行中</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="lhead">
+            <div><div class="brand">Waisland</div><span class="conn"><i></i>已连接</span></div>
+            <div class="lacts"><span class="unpair">解除配对</span><span class="newbtn">＋ 新建</span></div>
+          </div>
+          <div class="seg"><span class="t">进行中</span><span class="t on">历史</span></div>
+          <div style="margin-top:6px">
+            <div class="lrow"><div class="lmain"><div class="ltitle">先检索近一年对于通用型人工智能AGI…</div><div class="ltag">已在 Mac 上打开</div></div><span class="ltime">10:32</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">vercel 的 design.md 是什么?</div><div class="lmeta">08-11 18:37 · gpt-5.6-terra · 124 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">如何理解这段话"we performed unc…</div><div class="lmeta">08-11 18:04 · gpt-5.6-terra · 146 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">ai slop 指的是什么意思</div><div class="lmeta">08-11 17:20 · gpt-5.6-terra · 78 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">今天是周一，由于台风，我居家办公…</div><div class="lmeta">08-11 09:13 · gpt-5.6-terra · 217 KB</div></div><span class="ltime">昨天</span></div>
+            <div class="lrow"><div class="lmain"><div class="ltitle">晚上好，小歪</div><div class="lmeta">08-10 23:47 · gpt-5.6-terra · 95 KB</div></div><span class="ltime">8月10日</span></div>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话 · 历史</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">先检索近一年对于通用型人工智能…</div></div></div>
+          <div class="msgs">
+            <div class="mu">先检索近一年对于通用型人工智能 AGI 的发展，尤其是"AGI 最终会是一颗芯片"这类说法。</div>
+            <div class="ma">
+              <p>这个判断很有启发性。我先核对近期"把小语言模型固化到芯片"的具体技术路径，再区分它与"AGI 是一颗芯片"之间的关系。</p>
+              <p>你看到的很可能是 <b>Taalas HC1</b>：它把量化后的 <span class="cc">Llama 3.1 8B</span> 硬连线到专用 ASIC 中，官方称单用户解码可达约 <span class="cc">17K tokens/s</span>；但这是一颗高度专用的推理芯片，而不是 AGI 本身。<a>taalas.com</a></p>
+              <p><b>我的判断</b>：AGI 可以"具身"为芯片，但不应简单等同于一颗芯片。完整 AGI 仍需要记忆、工具、传感器/执行器、权限控制和外部环境交互。</p>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>会话详情</figcaption></figure>
+
+      <figure class="shot"><div class="phone"><div class="cam"></div><div class="screen">
+        <div class="sb"><span>11:40</span><span class="sbr"><span class="bars"><span></span><span></span><span></span><span></span></span><span class="batt"></span></span></div>
+        <div class="body">
+          <div class="chead"><span class="back">‹</span><div class="cmid"><div class="ctitle">整理下载文件夹</div><div class="cstatus"><span class="spin"></span>执行命令中…</div></div></div>
+          <div class="msgs">
+            <div class="mu">帮我把下载文件夹按类型归档，图片、文档、压缩包分开放。</div>
+            <div class="ma"><p>好的。先看一眼下载目录里都有什么，再建归档目录，需要执行命令时会请你批准。</p></div>
+            <div>
+              <div class="step"><span class="sic">✓</span><div><div class="sname">列出目录</div><div class="scmd">ls -la ~/Downloads</div></div></div>
+              <div class="step"><span class="sic"><span class="spin"></span></span><div><div class="sname">执行命令</div><div class="scmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div></div></div>
+            </div>
+            <div class="apc">
+              <div class="aphead"><span class="aplabel">执行命令</span><span class="badge">等待批准</span></div>
+              <div class="apcmd">mkdir -p ~/Downloads/{Images,Docs,Archives}</div>
+              <div class="apmeta"><b>目录</b>/Users/you/Downloads<br><b>理由</b>创建归档目标目录，随后按类型移动文件。</div>
+              <div class="apbtns"><span class="btn ghost">拒绝</span><span class="btn primary">批准</span></div>
+            </div>
+          </div>
+          <div class="ibar"><span class="ifield">说点什么…</span><span class="isend">↑</span></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div><figcaption>审批卡</figcaption></figure>
+
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p><b>三个方向共用的裁决：</b>语义四色不动（279&nbsp;C 进行 / 137&nbsp;C 待批准 / 7479&nbsp;C 成功 / 178&nbsp;C 失败），与通知、锁屏、超级岛体系同源；会话列表升级为状态点 + 活动行（进行中最多 3 会话一眼可辨）；会话详情里助手回复渲染 Markdown（粗体 / 行内代码 / 链接），工具调用做成步骤行，审批卡琥珀描边。</p>
+    <p style="margin-top:12px"><b>取舍一句话：</b>A 认知连续、最稳；B 最克制、工程感最强，但放弃了紫色品牌；C 产品性格最强、与岛同构，实现上玻璃面在低端屏上需降级为实色。方向可杂交（例如 A 的紫 + B 的等宽技术层），选定或指定杂交后即落地 Compose 主题。</p>
+  </footer>
+</div>

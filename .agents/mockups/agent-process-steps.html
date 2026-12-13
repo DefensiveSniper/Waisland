@@ -1,0 +1,290 @@
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>岛内处理过程折叠 · 定稿 C</title>
+<style>
+  :root {
+    --page-bg-a: #131316;
+    --page-bg-b: #060607;
+    --ink: rgba(255,255,255,0.86);
+    --ink-2: rgba(255,255,255,0.55);
+    --ink-3: rgba(255,255,255,0.36);
+    --hair: rgba(255,255,255,0.08);
+    --island: #0d0d0e;
+    --viewer: #0e0e11;         /* TurnViewer 实际底色 (0.055,0.055,0.065) */
+    --run: #2ee66b;            /* 与岛现有状态点同源，仅「进行中」使用 */
+    --warn: #e6b33d;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 90% 55% at 50% -5%, var(--page-bg-a) 0%, var(--page-bg-b) 62%);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 40px 32px 80px;
+  }
+  header { max-width: 960px; margin: 0 auto 8px; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.2px; }
+  .sub { color: var(--ink-2); font-size: 13px; line-height: 1.7; margin: 0 0 4px; }
+  .sub strong { color: var(--ink); font-weight: 600; }
+  .rulebox {
+    max-width: 960px; margin: 18px auto 44px;
+    border: 1px solid var(--hair); border-radius: 10px;
+    padding: 14px 18px; font-size: 12.5px; line-height: 1.85; color: var(--ink-2);
+  }
+  .rulebox b { color: var(--ink); font-weight: 600; }
+  .rulebox code { font-family: var(--mono); font-size: 11px; color: var(--ink); background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px; }
+
+  section { max-width: 1180px; margin: 0 auto 60px; }
+  section > h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .thesis { color: var(--ink-2); font-size: 13px; line-height: 1.65; margin: 4px 0 18px; max-width: 880px; }
+  .frames { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .frame { width: 430px; max-width: 100%; }
+  .frame.wide { width: 680px; }
+  .frame-label { font-size: 11.5px; color: var(--ink-3); margin: 0 0 8px 4px; letter-spacing: 0.3px; }
+  .frame-label em { font-style: normal; color: var(--ink-2); }
+
+  /* —— 岛帧（实物：纯黑包裹、22 圆角、顶部刘海、无标题栏） —— */
+  .island {
+    background: var(--island);
+    border-radius: 22px;
+    border: 1px solid rgba(255,255,255,0.07);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    min-height: 372px;
+  }
+  .notch { height: 18px; display: flex; justify-content: center; align-items: flex-start; flex: none; }
+  .notch::before { content: ""; width: 156px; height: 12px; background: #000; border-radius: 0 0 9px 9px; }
+  .chat { flex: 1; padding: 8px 16px 4px; display: flex; flex-direction: column; gap: 12px; }
+  .composer {
+    margin: 10px 12px 12px; height: 40px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.10); background: rgba(255,255,255,0.04);
+    display: flex; align-items: center; padding: 0 12px;
+    color: var(--ink-3); font-size: 12px; flex: none;
+  }
+  .u {
+    align-self: flex-end; max-width: 82%;
+    background: rgba(255,255,255,0.12); border-radius: 12px;
+    padding: 7px 10px; font-size: 13px; color: rgba(255,255,255,0.9); line-height: 1.5;
+  }
+  .a { align-self: stretch; font-size: 13px; color: rgba(255,255,255,0.85); line-height: 1.62; }
+  .a p { margin: 0; padding: 0 10px; display: inline-block; width: 100%; }
+
+  /* —— 处理中：单行轮换（占据原「思考中…」位置，永远一行） —— */
+  .now { display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: rgba(255,255,255,0.8); min-width: 0; }
+  .now .cnt { font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
+  .now .hist { font-size: 10.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spin {
+    width: 9px; height: 9px; border-radius: 50%; flex: none;
+    border: 1.5px solid rgba(46,230,107,0.25); border-top-color: var(--run);
+    animation: rot 0.9s linear infinite;
+  }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* —— 步骤清单：文本下方铺开，⎿ 缩进树、无框 —— */
+  .steps {
+    overflow: hidden; max-height: 0; opacity: 0;
+    margin: 0 10px; padding-left: 14px;
+    transition: max-height 0.28s ease, opacity 0.22s ease, margin 0.28s ease;
+  }
+  .msg.open .steps { max-height: 320px; opacity: 1; margin-top: 5px; }
+  .srow { display: flex; align-items: baseline; gap: 7px; font-size: 12px; color: var(--ink-2); line-height: 1.9; min-width: 0; }
+  .srow .gl { font-family: var(--mono); color: rgba(255,255,255,0.22); font-size: 11px; flex: none; }
+  .srow .det { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .ok { color: var(--ink-3); font-size: 10px; }
+  .srow.bad { color: rgba(255,255,255,0.7); }
+  .warnmark { color: var(--warn); font-size: 10px; flex: none; }
+
+  /* —— 消息 hover：末尾浮出裸箭头（无圈无底） —— */
+  .msg { display: flex; flex-direction: column; }
+  .para { cursor: pointer; border-radius: 8px; transition: background 0.15s ease; }
+  .para:hover { background: rgba(255,255,255,0.045); }
+  .para:focus-visible { outline: 1.5px solid rgba(255,255,255,0.35); outline-offset: 2px; }
+  .endic {
+    display: inline-flex; flex: none;
+    color: rgba(255,255,255,0.5);
+    margin-left: 6px; vertical-align: -1px;
+    opacity: 0; transform: translateY(-2px);
+    transition: opacity 0.15s ease, transform 0.25s ease, color 0.15s ease;
+  }
+  .para:hover .endic { opacity: 1; transform: translateY(0); }
+  .msg.open .endic { opacity: 1; transform: rotate(180deg); color: rgba(255,255,255,0.8); }
+
+  /* —— TurnViewer 放大界面帧（实物：独立只读窗 #0e0e11、顶栏 + 分隔线、你/WAI 小节） —— */
+  .viewer {
+    background: var(--viewer);
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.09);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    overflow: hidden;
+  }
+  .vbar { height: 52px; display: flex; align-items: center; padding: 0 24px 0 20px; gap: 9px; }
+  .lights { display: flex; gap: 8px; margin-right: 34px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .plogo { width: 14px; height: 14px; border-radius: 3px; background: rgba(255,255,255,0.08); position: relative; flex: none; }
+  .plogo::before { content: ""; position: absolute; left: 3px; top: 4px; width: 2px; height: 4px; background: var(--run); box-shadow: 6px 0 0 var(--run); border-radius: 0.5px; }
+  .vtitle { display: flex; flex-direction: column; gap: 1px; }
+  .vtitle b { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.92); }
+  .vtitle span { font-size: 11px; color: rgba(255,255,255,0.45); }
+  .vdiv { height: 1px; background: rgba(255,255,255,0.08); }
+  .vbody { padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 24px; }
+  .rolelabel { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.42); margin: 0 0 8px; letter-spacing: 0.3px; }
+  .viewer .u { align-self: flex-end; }
+  .viewer .usec { display: flex; flex-direction: column; }
+  .viewer .a { font-size: 13px; }
+  .viewer .msg + .msg { margin-top: 14px; }
+
+  .caption { margin: 14px 4px 0; font-size: 12.5px; line-height: 1.75; color: var(--ink-2); max-width: 920px; }
+  .caption b { color: var(--ink); font-weight: 600; }
+  .caption code { font-family: var(--mono); font-size: 11px; }
+
+  footer { max-width: 960px; margin: 24px auto 0; color: var(--ink-3); font-size: 12px; line-height: 1.8; border-top: 1px solid var(--hair); padding-top: 18px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spin { animation: none; }
+    .steps, .para, .endic { transition: none; }
+  }
+</style>
+
+<header>
+  <h1>岛内处理过程折叠 · 定稿 C（单行轮换 + 尾部裸箭头 + ⎿ 缩进树下铺）</h1>
+  <p class="sub">本版修订：<strong>① 末尾图标去掉圆圈</strong>——hover 时只浮出一枚简约向下箭头；<strong>② 过程清单改在文本下方铺开</strong>；<strong>③ 清单不加框</strong>——沿用方案 A 的 ⎿ 缩进树形式，与平铺正文融为一体。处理中仍是单行轮换，turn 放大界面同步支持。</p>
+</header>
+
+<div class="rulebox">
+  <b>定稿规则</b><br />
+  · <b>处理中</b>：占据原「思考中…」的位置，<b>永远只有一行</b>——绿圈 + 当前步骤（沿用现有 statusText 词表）+「第 N 步」计数 + 已完成步骤的灰字滚动摘要。列表不生长，长 circle 不刷屏。<br />
+  · <b>说明文字开始流式输出</b>的瞬间，这一行消失；步骤全量存档到该条 agentMessage 名下。<br />
+  · <b>收起后零残留</b>：段落外观与现在完全一致；hover 该消息 → 末尾浮出<b>裸箭头 ⌄</b>（无圈无底）；点击消息任意处在<b>段落下方</b>以 <b>⎿ 缩进树</b>铺开完整过程（无框），再点收起（箭头翻转 180°）。<br />
+  · <b>中途失败但最终成功</b>（如补丁重试后通过）：收起态<b>不加任何标记</b>——结果没问题就不打扰；重试痕迹只留在展开后的树里（该行 ⚠ 前缀 + 原因），当历史记录看。真正失败的 turn 由报错横幅负责（⚠️ 文字缀在正文结尾），不需要图标系统。<br />
+  · <b>归组粒度</b> = 一个 circle（一条 agentMessage 之前的全部工具 item），事件源 = <code>item/started|updated|completed</code>；点击按消息切换，不按句子拆。展开状态不入库，重启全收起。
+</div>
+
+<!-- ============================== 岛内 ============================== -->
+<section>
+  <h2>岛内</h2>
+  <p class="thesis">左帧：处理中的单行轮换（上一段已收起、外观如常）。右帧可交互：<b>把光标移到 WAI 段落上看末尾箭头，点击在下方铺开</b>。</p>
+  <div class="frames">
+
+    <div class="frame">
+      <p class="frame-label">① 处理中 — 单行轮换，第 3 步进行中</p>
+      <div class="island">
+        <div class="notch"></div>
+        <div class="chat">
+          <div class="u">rollup 的 taint 第 4 条好像没生效，查一下，顺便跑下回归</div>
+          <div class="a msg">
+            <div class="para"><p>taint 第 4 条本身没问题——它只对 ◎ 行生效，你样例里全是普通行，所以看起来像没触发。回归 16 条全绿。<span class="endic"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.8 3.2 L5 6.6 L8.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p></div>
+          </div>
+          <div class="a">
+            <div class="now"><span class="spin"></span>运行 pytest…<span class="cnt">第 3 步</span><span class="hist">· 已完成：联网搜索 · 编辑 rollup.py</span></div>
+          </div>
+        </div>
+        <div class="composer">输入消息…</div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="frame-label">② 完成后 — <em>hover 段落看末尾箭头，点击向下铺开</em></p>
+      <div class="island">
+        <div class="notch"></div>
+        <div class="chat">
+          <div class="u">rollup 的 taint 第 4 条好像没生效，查一下，顺便跑下回归</div>
+          <div class="a msg" data-toggle>
+            <div class="para"><p>taint 第 4 条本身没问题——它只对 ◎ 行生效，你样例里全是普通行，所以看起来像没触发。回归 16 条全绿。<span class="endic"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.8 3.2 L5 6.6 L8.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p></div>
+            <div class="steps">
+              <div class="srow"><span class="gl">⎿</span>读取文件<span class="det">Sources/tools/skysight/rollup.py</span><span class="ok">✓</span></div>
+              <div class="srow"><span class="gl">⎿</span>搜索内容<span class="det">rg "taint" -n Sources/tools/skysight</span><span class="ok">✓</span></div>
+              <div class="srow"><span class="gl">⎿</span>读取文件<span class="det">test_rollup_percept.py</span><span class="ok">✓</span></div>
+              <div class="srow"><span class="gl">⎿</span>运行 pytest…<span class="det">pytest -k taint -q · 16 passed</span><span class="ok">✓</span></div>
+            </div>
+          </div>
+          <div class="a msg" data-toggle>
+            <div class="para"><p>已改为普通行与 ◎ 行共用同一条判定，并补了一条反证用例；全量 45 条通过。<span class="endic"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.8 3.2 L5 6.6 L8.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p></div>
+            <div class="steps">
+              <div class="srow"><span class="gl">⎿</span>联网搜索 “正则 lookaround CJK 边界”<span class="ok">✓</span></div>
+              <div class="srow"><span class="gl">⎿</span>编辑文件<span class="det">rollup.py&ensp;+12 −3</span><span class="ok">✓</span></div>
+              <div class="srow"><span class="gl">⎿</span>运行 pytest…<span class="det">pytest -q · 45 passed</span><span class="ok">✓</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="composer">输入消息…</div>
+      </div>
+    </div>
+
+  </div>
+  <p class="caption"><b>要点</b>&ensp;收起后的 transcript 与现在逐像素一致；箭头是裸 chevron（无圈无底、白 50%，hover 微下沉入位，展开后翻转 180° 变亮），落地即 SF Symbols <code>chevron.down</code> 9pt。铺开的树无框无底色，⎿ 竖钩 + 缩进天然表达「隶属于上面这段」，与平铺正文同一质感。</p>
+</section>
+
+<!-- ============================== 放大界面 ============================== -->
+<section>
+  <h2>turn 放大界面（TurnViewer）</h2>
+  <p class="thesis">同一套交互原样进放大窗：WAI 的回复按 circle 分段，每段独立 hover / 点击下铺。第二段展开后可见一条<b>重试痕迹</b>（⚠ 行）——但因为最终成功，收起态与普通段落完全一样，不带任何警示。<em>（可交互，试试两段。）</em></p>
+  <div class="frames">
+
+    <div class="frame wide">
+      <p class="frame-label">③ 放大界面 — <em>hover / 点击两段 WAI 回复试试</em></p>
+      <div class="viewer">
+        <div class="vbar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="plogo"></div>
+          <div class="vtitle"><b>本轮对话</b><span>仅显示本轮输入与输出</span></div>
+        </div>
+        <div class="vdiv"></div>
+        <div class="vbody">
+          <div class="usec">
+            <p class="rolelabel">你</p>
+            <div class="u">rollup 的 taint 第 4 条好像没生效，查一下，顺便跑下回归</div>
+          </div>
+          <div>
+            <p class="rolelabel">WAI</p>
+            <div class="a msg" data-toggle>
+              <div class="para"><p>taint 第 4 条本身没问题——它只对 ◎ 行生效，你样例里全是普通行，所以看起来像没触发。回归 16 条全绿。<span class="endic"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.8 3.2 L5 6.6 L8.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p></div>
+              <div class="steps">
+                <div class="srow"><span class="gl">⎿</span>读取文件<span class="det">Sources/tools/skysight/rollup.py</span><span class="ok">✓</span></div>
+                <div class="srow"><span class="gl">⎿</span>搜索内容<span class="det">rg "taint" -n Sources/tools/skysight</span><span class="ok">✓</span></div>
+                <div class="srow"><span class="gl">⎿</span>读取文件<span class="det">test_rollup_percept.py</span><span class="ok">✓</span></div>
+                <div class="srow"><span class="gl">⎿</span>运行 pytest…<span class="det">pytest -k taint -q · 16 passed</span><span class="ok">✓</span></div>
+              </div>
+            </div>
+            <div class="a msg" data-toggle>
+              <div class="para"><p>已改为普通行与 ◎ 行共用同一条判定，并补了一条反证用例；全量 45 条通过。<span class="endic"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.8 3.2 L5 6.6 L8.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p></div>
+              <div class="steps">
+                <div class="srow"><span class="gl">⎿</span>联网搜索 “正则 lookaround CJK 边界”<span class="ok">✓</span></div>
+                <div class="srow bad"><span class="gl">⎿</span><span class="warnmark">⚠</span>编辑文件<span class="det">rollup.py · 首次补丁上下文不匹配，已重试</span></div>
+                <div class="srow"><span class="gl">⎿</span>编辑文件<span class="det">rollup.py&ensp;+12 −3</span><span class="ok">✓</span></div>
+                <div class="srow"><span class="gl">⎿</span>运行 pytest…<span class="det">pytest -q · 45 passed</span><span class="ok">✓</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <p class="caption"><b>要点</b>&ensp;放大窗与岛共用同一份步骤数据和同一个折叠子视图，只是排版宿主不同；放大窗空间充裕，未来若要给步骤行加「点击查看完整输出」的二级下钻，从这里先做。</p>
+</section>
+
+<footer>
+  落地映射：bridge 把 <b>item/started → item/completed</b> 升级为结构化步骤事件（现状只喂单行 status 与「思考中…」占位）；VM 按 circle 把步骤挂到对应 agentMessage（ChatMessage 增加 steps 字段），岛内 MessageRow 与 TurnViewer 的 MessageRow 复用同一折叠子视图。展开状态是纯 UI 态，不入库、不进 rollout。<br />
+  交互速记：处理中一行轮换 → 文字出来行消失 → hover 消息末尾浮裸箭头 → 点击在段落下方以 ⎿ 缩进树铺开 → 再点收起；中途重试只在树里留痕，收起态不加警示（真失败由报错横幅负责）。
+</footer>
+
+<script>
+  document.querySelectorAll("[data-toggle]").forEach(function (msg) {
+    var para = msg.querySelector(".para");
+    if (!para) return;
+    para.setAttribute("tabindex", "0");
+    para.setAttribute("role", "button");
+    para.setAttribute("title", "点击铺开/收起处理过程");
+    function flip() { msg.classList.toggle("open"); }
+    para.addEventListener("click", flip);
+    para.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
+    });
+  });
+</script>

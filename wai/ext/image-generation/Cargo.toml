@@ -1,0 +1,41 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-image-generation-extension"
+version.workspace = true
+
+[lib]
+name = "wai_image_generation_extension"
+path = "src/lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+base64 = { workspace = true }
+wai-api = { workspace = true }
+wai-core = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-login = { workspace = true }
+wai-model-provider = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-protocol = { workspace = true }
+wai-tools = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-image = { workspace = true }
+http = { workspace = true }
+reqwest = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["fs", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true, features = ["png"] }
+pretty_assertions = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+wiremock = { workspace = true }

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>定价 · Aurora 记账</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- README 图集用的虚构网页;配色取 Pantone 2955 C、7462 C、7739 C、Cool Gray 1 C -->
+<style>
+  :root { --navy: #003865; --blue: #00558C; --green: #319B42; --paper: #F7F6F3; --line: #D9D9D6; --ink: #1D252D; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; color: var(--ink); background: var(--paper); }
+  header { display: flex; align-items: center; gap: 22px; padding: 16px 28px; background: #fff; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 700; color: var(--navy); font-size: 16px; }
+  .logo span { display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px;
+               border-radius: 5px; background: linear-gradient(135deg, var(--blue), var(--green)); }
+  nav a { color: #63666A; text-decoration: none; margin-right: 18px; }
+  nav a.on { color: var(--navy); font-weight: 600; }
+  main { padding: 34px 28px; }
+  h1 { margin: 0 0 6px; font-size: 24px; color: var(--navy); }
+  .lead { margin: 0 0 20px; color: #63666A; }
+  .toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: #E8E7E3; margin-bottom: 22px; }
+  .toggle b { padding: 5px 16px; border-radius: 999px; font-weight: 500; color: #63666A; }
+  .toggle b.on { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .plan { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .plan.pro { border: 2px solid var(--blue); }
+  .plan h2 { margin: 0 0 8px; font-size: 15px; }
+  .price { font-size: 28px; font-weight: 700; color: var(--navy); }
+  .price small { font-size: 13px; font-weight: 400; color: #63666A; }
+  .save { position: absolute; top: 58px; right: 26px; padding: 2px 8px; border-radius: 6px;
+          background: var(--green); color: #fff; font-size: 12px; font-weight: 600; }
+  ul { margin: 12px 0 16px; padding-left: 18px; color: #4B4F54; }
+  li { margin: 3px 0; }
+  .cta { display: block; text-align: center; padding: 8px; border-radius: 8px; border: 1px solid var(--blue); color: var(--blue); }
+  .pro .cta { background: var(--blue); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span></span>Aurora 记账</div>
+  <nav><a href="#">功能</a><a class="on" href="#">定价</a><a href="#">更新日志</a><a href="#">帮助</a></nav>
+</header>
+<main>
+  <h1>选一个适合你的方案</h1>
+  <p class="lead">所有方案都支持 Mac、iPhone 与 iPad，随时可以取消。</p>
+  <div class="toggle"><b>月付</b><b class="on">年付</b></div>
+  <div class="plans">
+    <section class="plan">
+      <h2>免费</h2>
+      <div class="price">¥0</div>
+      <ul><li>一个账本</li><li>月度图表</li><li>CSV 导出</li></ul>
+      <a class="cta">开始使用</a>
+    </section>
+    <section class="plan pro">
+      <h2>专业版</h2>
+      <div class="price">¥168<small> / 年</small></div>
+      <span class="save">省 20%</span>
+      <ul><li>不限账本</li><li>iCloud 同步</li><li>预算提醒</li></ul>
+      <a class="cta">升级到专业版</a>
+    </section>
+    <section class="plan">
+      <h2>家庭版</h2>
+      <div class="price">¥298<small> / 年</small></div>
+      <ul><li>最多 6 人共享</li><li>共同账本</li><li>专业版全部功能</li></ul>
+      <a class="cta">选择家庭版</a>
+    </section>
+  </div>
+</main>
+</body>
+</html>

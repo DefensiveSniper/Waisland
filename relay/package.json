@@ -1,0 +1,10 @@
+{
+  "name": "waisland-relay",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WAI 多设备端到端加密中转服务（v2，仅转发密文与路由元数据）",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

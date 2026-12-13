@@ -1,0 +1,24 @@
+[package]
+name = "wai-arg0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "wai_arg0"
+path = "src/lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+wai-apply-patch = { workspace = true }
+wai-exec-server = { workspace = true }
+wai-shell-escalation = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-home-dir = { workspace = true }
+dotenvy = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

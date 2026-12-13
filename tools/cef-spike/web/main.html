@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>spike main</title>
+<body style="margin:0;font:16px system-ui">
+<button id="btn" style="position:absolute;left:40px;top:40px;width:160px;height:40px">Main Button</button>
+<p id="para" style="position:absolute;left:260px;top:40px;width:320px;margin:0;font:16px system-ui">Select this sentence for the reply test.</p>
+<input id="user" aria-label="用户名" style="position:absolute;left:40px;top:100px;width:200px;height:30px">
+<input id="pass" type="password" aria-label="密码" style="position:absolute;left:40px;top:150px;width:200px;height:30px">
+<iframe id="f" src="http://localhost:18762/frame.html" style="position:absolute;left:40px;top:220px;width:400px;height:200px;border:1px solid #888"></iframe>
+<script>
+  // 每个事件记下 isTrusted:网页认不认这是用户的真实输入
+  function rec(e) {
+    const r = {frame: 'main', type: e.type, trusted: e.isTrusted, id: e.target.id || e.target.nodeName, key: e.key};
+    console.log('EVT ' + JSON.stringify(r));
+  }
+  for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'input', 'focus']) document.addEventListener(t, rec, true);
+  document.addEventListener('visibilitychange', () => console.log('VIS ' + document.visibilityState));
+  console.log('BOOT ' + JSON.stringify({cookie: document.cookie, ls: localStorage.getItem('spike-ls'), vis: document.visibilityState}));
+  if (!document.cookie.includes('spike=')) document.cookie = 'spike=' + Date.now() + '; max-age=86400; path=/';
+  if (!localStorage.getItem('spike-ls')) localStorage.setItem('spike-ls', String(Date.now()));
+  // 按钮被点后把结果写进按钮文字:快照里直接看得到点没点到、是不是可信输入(跨域框里也一样)
+  document.getElementById('btn').addEventListener('click', (e) => {
+    const b = e.currentTarget; b.dataset.n = (+b.dataset.n || 0) + 1;
+    b.textContent = b.textContent.split(' ·')[0] + ' · clicked ' + b.dataset.n + ' trusted=' + e.isTrusted;
+  });
+</script>
+</body>

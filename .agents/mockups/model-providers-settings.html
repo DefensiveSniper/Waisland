@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>模型页多供应商设计稿</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.86);
+    --muted: rgba(255,255,255,0.5);
+    --faint: rgba(255,255,255,0.3);
+    --line: rgba(255,255,255,0.08);
+    --win: #323232;
+    --card: #353535;
+    --side: #232323;
+    --ok: #30d158;
+    --bad: #ff453a;
+    --accent: #0a84ff;
+    --danger: #ff6961;
+    --fold: #e0b04a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, #1c1c1c 0%, #0a0a0a 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 36px 28px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 44px 0 6px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 13px; font-weight: 600; margin: 22px 0 4px; color: rgba(255,255,255,0.78); }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 960px; margin: 0 0 10px; }
+  .sub strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+  .tag { display: inline-block; font-size: 10.5px; padding: 2px 8px; border-radius: 20px;
+         border: 1px solid var(--line); color: var(--muted); margin-left: 8px; vertical-align: 2px; }
+  .tag.rec { color: #7fd0ff; border-color: #7fd0ff44; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: rgba(255,255,255,0.72); }
+  ul.notes { color: var(--muted); font-size: 13px; line-height: 1.75; max-width: 960px; padding-left: 20px; }
+  ul.notes strong { color: rgba(255,255,255,0.8); font-weight: 600; }
+
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .frame > .label { font-size: 12.5px; color: rgba(255,255,255,0.82); margin: 10px 0 10px; }
+  .frame > .label small { color: var(--muted); margin-left: 6px; }
+
+  /* ── 设置窗口外壳（744pt 宽，与真实窗口同尺寸；页面高度照实画出，虚线是首屏底边） ── */
+  .win { width: 744px; background: var(--win); border-radius: 12px; border: 1px solid rgba(255,255,255,0.13);
+         box-shadow: 0 24px 70px rgba(0,0,0,0.55); display: flex; align-items: flex-start; position: relative; overflow: hidden; }
+  .side { flex: 0 0 184px; height: 540px; margin: 12px; background: var(--side); border-radius: 12px;
+          border: 1px solid rgba(255,255,255,0.05); padding: 14px 8px; }
+  .tl { display: flex; gap: 8px; padding: 0 8px 18px; }
+  .tl i { width: 12px; height: 12px; border-radius: 50%; background: #4d4d4d; }
+  .si { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 7px; font-size: 13px; color: rgba(255,255,255,0.84); }
+  .si b { width: 20px; height: 20px; border-radius: 5px; background: var(--c); position: relative; flex: none; }
+  .si b::after { content: ""; position: absolute; inset: 6px; border-radius: 2px; background: rgba(255,255,255,0.9); }
+  .si.on { background: rgba(255,255,255,0.1); }
+  .sg { font-size: 11px; font-weight: 600; color: var(--faint); padding: 14px 10px 4px; }
+  .main { flex: 1; min-width: 0; padding: 16px 20px 28px 22px; }
+  .ptitle { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; margin: 2px 0 6px; }
+  .ptitle b { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); position: relative; }
+  .ptitle b::after { content: ""; position: absolute; inset: 6px; border-radius: 2px; border: 2px solid #fff; }
+  .fold { position: absolute; left: 0; right: 0; top: 564px; border-top: 1px dashed rgba(224,176,74,0.55); pointer-events: none; }
+  .fold span { position: absolute; left: 22px; top: -17px; font-size: 10.5px; color: var(--fold); }
+
+  /* ── 分组表单（对齐现有 Form .grouped 的观感） ── */
+  .sh { font-size: 13px; font-weight: 600; margin: 20px 0 8px 10px; color: rgba(255,255,255,0.88); }
+  .card { background: var(--card); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; position: relative; font-size: 13px; }
+  .row + .row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; border-top: 1px solid var(--line); }
+  .lb { color: rgba(255,255,255,0.88); white-space: nowrap; }
+  .sp { flex: 1; }
+  .val { color: rgba(255,255,255,0.84); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ph { color: var(--faint); }
+  .foot { display: flex; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); margin: 7px 10px 0; line-height: 1.5; }
+  .faded { opacity: 0.38; }
+  .stub { font-size: 12px; color: var(--faint); margin: 22px 10px 0; }
+
+  .pop { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: rgba(255,255,255,0.88); white-space: nowrap; }
+  .pop.dis { color: var(--faint); }
+  .pv { font-size: 11px; color: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+  .chev { width: 16px; height: 20px; border-radius: 5px; background: #4a4a4a; display: inline-flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.85); }
+  .pop.dis .chev { background: #3d3d3d; color: var(--faint); }
+  .eslot { width: 66px; display: inline-flex; justify-content: flex-end; }
+
+  .btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 18px; padding: 1px 9px; border-radius: 6px;
+         background: rgba(255,255,255,0.16); color: rgba(255,255,255,0.9); white-space: nowrap; border: 0.5px solid rgba(255,255,255,0.08); }
+  .btn.blue { background: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; border: 1px solid rgba(255,255,255,0.22); padding: 3px 12px; border-radius: 7px; font-size: 12.5px; }
+  .del { color: var(--danger); font-size: 12.5px; padding: 0 4px; white-space: nowrap; }
+  .chip { font-size: 11px; color: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 0 6px; line-height: 18px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.idle { background: rgba(255,255,255,0.28); } .dot.bad { background: var(--bad); }
+  .cnt { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+  .seg { display: inline-flex; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.06); border-radius: 7px; padding: 2px; }
+  .seg span { padding: 1px 11px; font-size: 12.5px; border-radius: 5px; color: rgba(255,255,255,0.8); white-space: nowrap; }
+  .seg .on { background: rgba(255,255,255,0.2); color: #fff; }
+  .tg { width: 28px; height: 16px; border-radius: 8px; background: var(--accent); position: relative; flex: none; }
+  .tg::after { content: ""; position: absolute; right: 1.5px; top: 1.5px; width: 13px; height: 13px; border-radius: 50%; background: #e9e9e9; }
+
+  /* ── 方案 A:参考图式独立卡片 ── */
+  .pc { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 14px; margin-bottom: 8px;
+        background: var(--card); border: 1px solid rgba(255,255,255,0.09); border-radius: 12px; }
+  .pc .nm { font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.92); }
+  .add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 12px;
+         border: 1px dashed rgba(255,255,255,0.24); font-size: 13px; color: rgba(255,255,255,0.78); }
+  .add em { font-style: normal; font-size: 16px; font-weight: 300; }
+
+  /* ── 方案 B:系统设置式分组列表 ── */
+  .lr { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 10px; position: relative; }
+  .lr + .lr::before { content: ""; position: absolute; top: 0; left: 48px; right: 10px; border-top: 1px solid var(--line); }
+  .av { width: 28px; height: 28px; border-radius: 7px; background: var(--c); color: #fff; font-size: 13px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; flex: none; }
+  .lr .t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .lr .t b { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.92); }
+  .lr .t i { font-style: normal; font-size: 11px; color: var(--muted); }
+  .gt { color: var(--faint); font-size: 15px; margin-left: 2px; }
+  .lr.addrow { min-height: 38px; color: #4ca2ff; font-size: 13px; }
+  .lr.addrow .av { background: rgba(10,132,255,0.16); color: #4ca2ff; font-weight: 400; font-size: 17px; }
+
+  /* ── 方案 C:就地展开 ── */
+  .pc.open { height: auto; flex-direction: column; align-items: stretch; padding: 0; gap: 0; }
+  .pc.open .ph2 { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 14px; }
+  .pbody { border-top: 1px solid var(--line); padding: 2px 4px 6px; }
+  .mchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 10px 8px; }
+  .mc { font-size: 11.5px; line-height: 20px; padding: 0 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); color: rgba(255,255,255,0.55); white-space: nowrap; }
+  .mc.on { background: rgba(10,132,255,0.2); border-color: rgba(10,132,255,0.55); color: #cfe6ff; }
+  .mc.more { border-style: dashed; }
+  .hint { font-size: 11.5px; color: var(--faint); }
+  .okline { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+  .okline svg { color: var(--ok); }
+
+  /* ── 原生菜单（NSMenu 观感） ── */
+  .menu { position: absolute; z-index: 5; min-width: 238px; padding: 5px; border-radius: 9px; font-size: 13px;
+          background: #2a2a2c; border: 0.5px solid rgba(255,255,255,0.16);
+          box-shadow: 0 0 0 0.5px rgba(0,0,0,0.6), 0 14px 38px rgba(0,0,0,0.55); }
+  .mi { display: flex; align-items: center; height: 22px; padding: 0 10px 0 22px; border-radius: 5px; position: relative; color: rgba(255,255,255,0.88); white-space: nowrap; }
+  .mi .r { margin-left: auto; padding-left: 18px; color: var(--muted); font-size: 12px; }
+  .mi.on::before { content: "✓"; position: absolute; left: 7px; font-size: 12px; }
+  .mi.hl { background: #2b67d1; color: #fff; }
+  .mi.hl .r { color: rgba(255,255,255,0.75); }
+  .mh { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.42); padding: 7px 10px 2px 22px; }
+  .mh .r { margin-left: auto; font-weight: 400; }
+  .msep { height: 1px; background: rgba(255,255,255,0.1); margin: 5px 8px; }
+
+  /* ── 带搜索的弹出面板（方案 C） ── */
+  .popover { position: absolute; z-index: 5; width: 300px; border-radius: 12px; background: #2e2e30;
+             border: 0.5px solid rgba(255,255,255,0.16); box-shadow: 0 16px 44px rgba(0,0,0,0.6); padding: 8px; }
+  .popover::before { content: ""; position: absolute; top: -7px; right: 38px; width: 12px; height: 12px; background: #2e2e30;
+                     transform: rotate(45deg); border-left: 0.5px solid rgba(255,255,255,0.16); border-top: 0.5px solid rgba(255,255,255,0.16); }
+  .search { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 7px; background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(10,132,255,0.6); font-size: 12.5px; color: rgba(255,255,255,0.88); margin-bottom: 6px; }
+  .search .caret { width: 1px; height: 14px; background: #fff; margin-left: -4px; }
+  .pgh { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.42); padding: 7px 8px 3px; }
+  .pgh .r { margin-left: auto; font-weight: 400; }
+  .pit { display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: rgba(255,255,255,0.86); }
+  .pit mark { background: none; color: #6cb6ff; font-weight: 600; }
+  .pit.sel { background: rgba(10,132,255,0.22); }
+  .pit .ck { margin-left: auto; color: #6cb6ff; }
+
+  /* ── 岛 ── */
+  .island { width: 520px; height: 390px; background: #000; border-radius: 0 0 22px 22px; position: relative; padding: 14px 16px; border: 1px solid #1a1a1a; }
+  .isl-msg { font-size: 12.5px; color: rgba(255,255,255,0.5); line-height: 1.6; }
+  .isl-in { position: absolute; left: 14px; right: 14px; bottom: 44px; height: 30px; border-radius: 9px; background: rgba(255,255,255,0.06);
+            font-size: 12.5px; color: rgba(255,255,255,0.3); padding: 6px 10px; }
+  .isl-bar { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 4px; }
+  .ip { font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.82); padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,0.07); display: inline-flex; align-items: center; gap: 4px; }
+  .ip.hot { background: rgba(255,255,255,0.16); }
+  .ic { width: 24px; height: 24px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.7); font-size: 15px; }
+  .ic.send { background: rgba(255,255,255,0.85); color: #000; font-size: 13px; }
+
+  /* ── 面板(sheet) ── */
+  .sheetwrap { width: 560px; background: #1f1f1f; border-radius: 12px; padding: 0 0 26px; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+  .sheetwrap::before { content: "设置窗口（变暗）"; display: block; height: 30px; font-size: 10.5px; color: rgba(255,255,255,0.22); padding: 8px 12px; }
+  .sheet { width: 500px; margin: 0 auto; background: #2c2c2c; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14);
+           box-shadow: 0 20px 60px rgba(0,0,0,0.6); padding: 16px 16px 14px; }
+  .sheet .stt { font-size: 14px; font-weight: 600; text-align: center; margin: 0 0 12px; }
+  .sheet .card { background: #333; }
+  .fld { width: 310px; height: 22px; border-radius: 5px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+         font-size: 12.5px; padding: 1px 7px; color: rgba(255,255,255,0.86); text-align: right; white-space: nowrap; overflow: hidden; }
+  .fld.focus { border-color: rgba(10,132,255,0.75); box-shadow: 0 0 0 2px rgba(10,132,255,0.25); }
+  .tpl { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 12px; }
+  .tpl span { font-size: 12px; padding: 3px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); color: rgba(255,255,255,0.75); }
+  .tpl span.on { border-color: rgba(10,132,255,0.7); background: rgba(10,132,255,0.18); color: #d6eaff; }
+  .msh { display: flex; align-items: center; gap: 8px; margin: 14px 2px 7px 10px; font-size: 13px; font-weight: 600; }
+  .msh .cnt { font-weight: 400; }
+  .mlist { position: relative; }
+  .mrow { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; font-size: 12.5px; position: relative; }
+  .mrow + .mrow::before { content: ""; position: absolute; top: 0; left: 33px; right: 10px; border-top: 1px solid var(--line); }
+  .mrow .chip { margin-left: auto; }
+  .cb { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .cb.on { background: var(--accent); border-color: var(--accent); }
+  .mlist::after { content: ""; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 34px; border-radius: 0 0 10px 10px;
+                  background: linear-gradient(transparent, #333); }
+  .empty { padding: 18px 14px; font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.7; }
+  .sbar { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+
+  .baseline img { width: 744px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+
+  /* 截图模式:?only=<frame id> 只留一帧 */
+  body.cap { padding: 26px; background: #141414; min-height: 0; display: inline-block; }
+
+  /* ── 第 2 轮:分组列表行原地展开 ── */
+  .card.clip { overflow: hidden; }
+  .lr.open { background: rgba(255,255,255,0.045); }
+  .xbody { background: #2f2f2f; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 4px 8px; }
+  .xbody .row { min-height: 36px; }
+  .xbody .msh { margin: 12px 8px 7px 10px; }
+  .xbody .tpl { margin: 8px 8px 4px; }
+  .ilist { margin: 0 8px; background: var(--card); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; height: 272px; overflow: hidden; }
+  .ilist.short { height: auto; }
+  .ilist.short::after { display: none; }
+  .ilist.mlist::after { background: linear-gradient(transparent, var(--card)); border-radius: 0 0 9px 9px; }
+  .mrow .inuse { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .mrow .inuse + .chip { margin-left: 8px; }
+  .cb.lock { opacity: 0.45; }
+  .chip.new { color: var(--fold); border-color: rgba(224,176,74,0.45); }
+  .panel { width: 536px; background: var(--win); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); padding: 14px 20px 22px 22px; }
+</style>
+</head>
+<body>
+
+<h1>设置 ▸ 模型 改为多供应商 <span class="tag">2026-10-25 第 2 轮</span></h1>
+<p class="sub">
+模型页分两层：<strong>上面「按用途选择模型」</strong>，对话、后台摘要、蒸馏各从下拉里挑一对「提供商 + 模型」，下拉按提供商分组；
+<strong>下面「模型提供商」列表</strong>，每家只配一次地址、协议、Key 和模型清单。点提供商那一行在原地展开编辑，展开后的模型区是一份可勾选、可搜索的列表。
+窗口按真实的 744pt 宽画，页面高度照实画出，黄色虚线是窗口首屏底边。
+</p>
+
+<h2>设计对比</h2>
+<div class="compare">
+  <div class="frame" id="frame-R2">
+    <div class="label">模型页 <small>cpa 这一行展开时的样子</small></div>
+    <div class="win">
+      <div class="side" data-side></div>
+      <div class="main">
+        <div class="ptitle"><b></b>模型</div>
+
+        <div data-roles></div>
+
+        <div class="sh">模型提供商</div>
+        <div class="card clip">
+          <div class="lr open"><span class="av" style="--c:#2a9d8f">C</span><span class="t"><b>cpa</b><i>gateway.example.com</i></span><span class="sp"></span><span class="chip">自动</span><span class="cnt">12 个模型</span><span class="dot ok"></span><span class="gt" data-down></span></div>
+          <div class="xbody">
+            <div class="row"><span class="lb">名称</span><span class="sp"></span><span class="fld">cpa</span></div>
+            <div class="row"><span class="lb">Base URL</span><span class="sp"></span><span class="fld">https://gateway.example.com/v1</span></div>
+            <div class="row"><span class="lb">协议</span><span class="sp"></span><span class="seg"><span class="on">自动</span><span>Responses</span><span>Anthropic</span><span>Gemini</span></span></div>
+            <div class="row"><span class="lb">API Key</span><span class="sp"></span><span class="fld">••••••••••••••••••••</span></div>
+            <div class="msh">模型<span class="cnt">已勾选 12 个，共 38 个</span><span class="sp"></span><span class="btn">获取模型</span><span class="btn">手动添加</span></div>
+            <div class="ilist mlist">
+              <div class="mrow"><span style="color:var(--faint)">⌕</span><span class="ph">搜索模型</span></div>
+              <div class="mrow"><span class="cb on lock" data-ck></span>gpt-5.5<span class="inuse">对话模型在用</span><span class="chip">Responses</span></div><div class="mrow"><span class="cb on" data-ck></span>gpt-5.5-mini<span class="chip">Responses</span></div><div class="mrow"><span class="cb"></span>gpt-5.4<span class="chip">Responses</span></div><div class="mrow"><span class="cb on" data-ck></span>claude-opus-4-8<span class="chip">Anthropic</span></div><div class="mrow"><span class="cb on" data-ck></span>claude-sonnet-4-6<span class="chip">Anthropic</span></div><div class="mrow"><span class="cb"></span>claude-haiku-4-5<span class="chip">Anthropic</span></div><div class="mrow"><span class="cb on" data-ck></span>gemini-3.7-pro<span class="chip">Gemini</span></div><div class="mrow"><span class="cb"></span>gemini-3.7-flash<span class="chip">Gemini</span></div>
+            </div>
+            <div class="foot" style="margin:7px 10px 2px">协议为自动时按模型名走对应协议，右边标的就是会用的协议。</div>
+            <div class="row"><span class="btn">测试</span><span class="okline" data-ok>测试通过，Responses 和 Anthropic 都能连通。</span><span class="sp"></span><span class="del">删除提供商</span></div>
+          </div>
+          <div class="lr"><span class="av" style="--c:#3d6fe0">D</span><span class="t"><b>DeepSeek</b><i>api.deepseek.com</i></span><span class="sp"></span><span class="chip">Anthropic</span><span class="cnt">2 个模型</span><span class="dot ok"></span><span class="gt" data-right></span></div><div class="lr"><span class="av" style="--c:#c98a2b">B</span><span class="t"><b>buddy2api</b><i>localhost:8321</i></span><span class="sp"></span><span class="chip">Anthropic</span><span class="cnt">4 个模型</span><span class="dot ok"></span><span class="gt" data-right></span></div><div class="lr"><span class="av" style="--c:#5a9e3a">N</span><span class="t"><b>nvidia2api</b><i>localhost:8322</i></span><span class="sp"></span><span class="chip">Responses</span><span class="cnt">6 个模型</span><span class="dot idle"></span><span class="gt" data-right></span></div>
+          <div class="lr addrow"><span class="av">＋</span>添加模型提供商…</div>
+        </div>
+        <div class="foot">点一行展开修改，改动即时保存。同一时间只展开一家。</div>
+
+        <div class="stub">下面接联网搜索和 Embedding 两块，保持原样。</div>
+      </div>
+      <div class="fold"><span>首屏底边（窗口 564pt）</span></div>
+    </div>
+  </div>
+  <div class="frame" id="frame-R2-add">
+    <div class="label">添加提供商 <small>点「添加模型提供商…」在列表末尾展开一个新行</small></div>
+    <div class="panel">
+      <div class="sh" style="margin-top:2px">模型提供商</div>
+      <div class="card clip">
+        <div class="lr"><span class="av" style="--c:#2a9d8f">C</span><span class="t"><b>cpa</b><i>gateway.example.com</i></span><span class="sp"></span><span class="chip">自动</span><span class="cnt">12 个模型</span><span class="dot ok"></span><span class="gt" data-right></span></div>
+        <div class="lr"><span class="av" style="--c:#3d6fe0">D</span><span class="t"><b>DeepSeek</b><i>api.deepseek.com</i></span><span class="sp"></span><span class="chip">Anthropic</span><span class="cnt">2 个模型</span><span class="dot ok"></span><span class="gt" data-right></span></div><div class="lr"><span class="av" style="--c:#c98a2b">B</span><span class="t"><b>buddy2api</b><i>localhost:8321</i></span><span class="sp"></span><span class="chip">Anthropic</span><span class="cnt">4 个模型</span><span class="dot ok"></span><span class="gt" data-right></span></div><div class="lr"><span class="av" style="--c:#5a9e3a">N</span><span class="t"><b>nvidia2api</b><i>localhost:8322</i></span><span class="sp"></span><span class="chip">Responses</span><span class="cnt">6 个模型</span><span class="dot idle"></span><span class="gt" data-right></span></div>
+        <div class="lr open"><span class="av" style="--c:#4a4a4a">O</span><span class="t"><b>OpenAI</b><i>api.openai.com</i></span><span class="sp"></span><span class="chip new">未保存</span><span class="dot idle"></span><span class="gt" data-down></span></div>
+        <div class="xbody">
+          <div class="tpl"><span class="on">OpenAI</span><span>Anthropic</span><span>Gemini</span><span>DeepSeek</span><span>OpenRouter</span><span>自定义</span></div>
+          <div class="row"><span class="lb">名称</span><span class="sp"></span><span class="fld">OpenAI</span></div>
+          <div class="row"><span class="lb">Base URL</span><span class="sp"></span><span class="fld">https://api.openai.com/v1</span></div>
+          <div class="row"><span class="lb">协议</span><span class="sp"></span><span class="seg"><span>自动</span><span class="on">Responses</span><span>Anthropic</span><span>Gemini</span></span></div>
+          <div class="row"><span class="lb">API Key</span><span class="sp"></span><span class="fld focus" style="color:var(--faint);text-align:left">sk-</span></div>
+          <div class="msh">模型<span class="sp"></span><span class="btn">获取模型</span><span class="btn">手动添加</span></div>
+          <div class="ilist short"><div class="empty">填好 API Key 后点「获取模型」，或手动添加模型名。<br>勾选的模型才会出现在下拉里。</div></div>
+          <div class="row" style="margin-top:4px"><span class="btn">测试</span><span class="hint">测试会自动选出能连通的协议。</span><span class="sp"></span><span class="btn ghost">取消</span><span class="btn blue" style="padding:3px 14px;border-radius:7px;font-size:12.5px">添加</span></div>
+        </div>
+      </div>
+      <div class="foot">新提供商点「添加」才保存，点「取消」就丢掉。</div>
+    </div>
+  </div>
+</div>
+
+<h3>用途下拉与岛上菜单</h3>
+<p class="sub">两处都用原生菜单，提供商名是灰色小标题，只列勾选过的模型。</p>
+<div class="compare">
+  <!-- 下拉展开 -->
+  <div class="frame" id="frame-menu">
+    <div class="label">用途下拉展开 <small>原生菜单，提供商名是灰色小标题，只列在编辑面板里勾选的模型</small></div>
+    <div style="width:520px;height:560px;background:var(--win);border-radius:12px;border:1px solid rgba(255,255,255,0.1);padding:16px 14px;position:relative;">
+      <div class="sh" style="margin-top:2px">按用途选择模型</div>
+      <div class="card">
+        <div class="row"><span class="lb">对话模型</span><span class="sp"></span><span class="pop"><span class="pv">cpa</span>gpt-5.5<span class="chev" data-chev></span></span><span class="eslot"></span></div>
+        <div class="row" style="background:rgba(255,255,255,0.04)"><span class="lb">后台摘要模型</span><span class="sp"></span><span class="pop"><span class="pv">DeepSeek</span>deepseek-chat<span class="chev" data-chev></span></span><span class="eslot"><span class="pop">默认<span class="chev" data-chev></span></span></span></div>
+        <div class="row"><span class="lb">蒸馏模型</span><span class="sp"></span><span class="pop">跟随对话模型<span class="chev" data-chev></span></span><span class="eslot"><span class="pop dis">默认<span class="chev" data-chev></span></span></span></div>
+      </div>
+      <div class="menu" style="top:126px;right:46px;">
+        <div class="mi">跟随对话模型<span class="r">gpt-5.5</span></div>
+        <div class="msep"></div>
+        <div class="mh">cpa</div>
+        <div class="mi">gpt-5.5</div>
+        <div class="mi">gpt-5.5-mini</div>
+        <div class="mi">claude-opus-4-8</div>
+        <div class="mi">claude-sonnet-4-6</div>
+        <div class="mi">gemini-3.7-pro</div>
+        <div class="mh">DeepSeek</div>
+        <div class="mi on">deepseek-chat</div>
+        <div class="mi">deepseek-reasoner</div>
+        <div class="mh">buddy2api</div>
+        <div class="mi">claude-opus-4-8</div>
+        <div class="mi hl">claude-sonnet-4-6</div>
+        <div class="mh">nvidia2api<span class="r">未测试</span></div>
+        <div class="mi">qwen3-coder-480b</div>
+        <div class="mi">nemotron-ultra-253b</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 岛上的模型菜单 -->
+  <div class="frame" id="frame-island">
+    <div class="label">岛上的模型菜单 <small>同样按提供商分组，只切当前会话</small></div>
+    <div class="island">
+      <div class="isl-msg">……上一轮回复的尾巴。</div>
+      <div class="menu" style="bottom:42px;right:118px;min-width:228px;">
+        <div class="mh">cpa</div>
+        <div class="mi on">gpt-5.5</div>
+        <div class="mi">gpt-5.5-mini</div>
+        <div class="mi">claude-opus-4-8</div>
+        <div class="mi">claude-sonnet-4-6</div>
+        <div class="mi">gemini-3.7-pro</div>
+        <div class="mh">DeepSeek</div>
+        <div class="mi">deepseek-chat</div>
+        <div class="mi">deepseek-reasoner</div>
+        <div class="mh">buddy2api</div>
+        <div class="mi">claude-opus-4-8</div>
+        <div class="mi hl">claude-sonnet-4-6</div>
+        <div class="msep"></div>
+        <div class="mi">管理模型提供商…</div>
+      </div>
+      <div class="isl-in">问点什么…</div>
+      <div class="isl-bar">
+        <span class="ic">＋</span><span class="ip">Auto</span>
+        <span class="sp"></span>
+        <span class="ip hot">gpt-5.5</span><span class="ip">high</span><span class="ip">Responses</span>
+        <span class="ic">●</span><span class="ic send">↑</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>落地要点</h2>
+<ul class="notes">
+  <li><strong>布局</strong>：用途在上，提供商列表在下。点一行原地展开，再点收起；展开另一家时这一家自动收起。不再有弹出式编辑面板。</li>
+  <li><strong>展开区</strong>：名称、Base URL、协议、API Key、模型清单、测试、删除。改动即时保存，跟本页其他设置一样，Key 照旧停手后才写钥匙串。</li>
+  <li><strong>模型清单</strong>：勾选的模型才进用途下拉和岛上菜单。列表固定高度，超出在框里滚动，顶上可搜索。右边标的是这个模型会用的协议。</li>
+  <li><strong>在用的模型锁住</strong>：某个用途正在用的模型，勾选框锁住并写明是哪个用途在用，免得用途指向下拉里没有的模型。</li>
+  <li><strong>添加</strong>：点「添加模型提供商…」在列表末尾展开一个新行，顶上是常用服务模板，点一下填好名称、地址和协议。点「添加」才保存，点「取消」就丢掉。</li>
+  <li><strong>删除</strong>：在展开区右下角。有用途在用这一家时先弹确认并列出受影响的用途，删掉后这些用途改为跟随对话模型。对话模型在用的那一家要先换掉才能删。</li>
+  <li><strong>数据</strong>：提供商存名称、Base URL、协议、Key 和勾选的模型清单；用途存「提供商 id + 模型 id」一对，不再存裸模型名。现在三块各自的模型缓存并进对应的提供商。</li>
+  <li><strong>协议多一个「自动」</strong>：按模型名走协议（claude 走 Anthropic，gemini 走 Gemini，其余走 Responses，就是现有的 <code>WireRouting.autoWire</code>）。测试仍会把探测到的协议写回。</li>
+  <li><strong>状态点</strong>：绿色是上次测试通过，灰色是还没测过，红色是测试失败。</li>
+  <li><strong>后台摘要和蒸馏保留「跟随对话模型」</strong>；跟随时推理强度锁在默认。对话模型的推理强度仍在岛上按会话选。</li>
+  <li><strong>生效时机不变</strong>：设置页改对话模型在新建会话时生效；岛上的模型菜单重启当前会话，同时同步到设置页，新会话沿用。不加「应用」按钮。</li>
+  <li><strong>迁移</strong>：首次启动把现有三块配置折成提供商（同一个 Base URL 合成一家），三个用途指向原来的模型，用户无感。</li>
+  <li><strong>同一主机挂两家</strong>：现在的预设库按 Base URL 去重，同一个网关配两把不同的 Key 会被合并，要改成按 id 去重。</li>
+  <li><strong>同名模型</strong>：cpa 和 buddy2api 都有 claude-sonnet-4-6 时，菜单只给选中的那一对打勾。岛上胶囊只显示模型名，悬停提示写出提供商。</li>
+  <li><strong>不做内置提供商目录</strong>：列表里每一家都能删，常用服务只在添加时当模板用。</li>
+  <li><strong>联网搜索和 Embedding 保持原样</strong>：两块排在模型提供商下面，内容不变。</li>
+</ul>
+
+<h2>往轮存档</h2>
+<h3>第 1 轮：三版对比</h3>
+<p class="sub">结论：布局取 B，展开方式取 C，展开后的模型区取编辑面板里的勾选列表。弹出式编辑面板和 C 的小标签、搜索下拉因此不用。</p>
+<p class="sub">
+<strong>A 参考图式</strong>：提供商是独立卡片，完全照你给的参考图；点「编辑」弹出面板。提供商在上、用途在下，读起来是「先配、再选」。<br>
+<strong>B 系统设置式</strong>：用途放最上面（最常改的东西），提供商收成一张分组列表，点一行进编辑面板，删除放在面板里。整页一屏装得下。<br>
+<strong>C 就地展开式</strong>：提供商卡片原地展开编辑，不弹面板；模型清单用可点亮的小标签管理；用途下拉换成带搜索的弹出面板，适合 cpa 这种几十个模型的网关。
+</p>
+<div class="compare">
+
+  <!-- ───────────── 方案 A ───────────── -->
+  <div class="frame" id="frame-A">
+    <div class="label">方案 A 参考图式 <small>独立卡片，编辑走弹出面板</small></div>
+    <div class="win">
+      <div class="side" data-side></div>
+      <div class="main">
+        <div class="ptitle"><b></b>模型</div>
+
+        <div class="sh">模型提供商</div>
+        <div data-pcards></div>
+        <div class="add"><em>＋</em>添加模型提供商</div>
+        <div class="foot">填入各提供商的地址和 API Key，下面的用途从这些提供商的模型里挑选。</div>
+
+        <div data-roles></div>
+
+        <div class="faded">
+          <div class="sh">联网搜索</div>
+          <div class="card">
+            <div class="row"><span class="lb">启用联网搜索</span><span class="sp"></span><span class="tg"></span></div>
+            <div class="row"><span class="lb">首选 Provider</span><span class="sp"></span><span class="pop">Brave（英文/技术更强）<span class="chev" data-chev></span></span></div>
+          </div>
+          <div class="foot">不变。</div>
+        </div>
+
+        <div class="sh">Embedding(个人向量库)</div>
+        <div class="card">
+          <div class="row"><span class="lb">启用 embedding</span><span class="sp"></span><span class="tg"></span></div>
+          <div class="row"><span class="lb">来源</span><span class="sp"></span><span class="seg"><span>本地 (llama-server)</span><span class="on">远程提供商</span></span></div>
+          <div class="row"><span class="lb">提供商</span><span class="sp"></span><span class="pop">cpa<span class="chev" data-chev></span></span></div>
+          <div class="row"><span class="lb">模型</span><span class="sp"></span><span class="val">text-embedding-3-small</span></div>
+          <div class="row"><span class="btn">测试</span><span class="hint">向该提供商的 /embeddings 发一条最小请求验证端点。</span></div>
+        </div>
+        <div class="foot"><span>驱动「学到的关于我」的模糊检索。远程时直接从上面的提供商里选，不再单独填地址和 Key。</span><span class="sp"></span><span class="btn">保存</span></div>
+      </div>
+      <div class="fold"><span>首屏底边（窗口 564pt）</span></div>
+    </div>
+  </div>
+
+  <!-- ───────────── 方案 B ───────────── -->
+  <div class="frame" id="frame-B">
+    <div class="label">方案 B 系统设置式 <small>用途在前，提供商收成分组列表</small></div>
+    <div class="win">
+      <div class="side" data-side></div>
+      <div class="main">
+        <div class="ptitle"><b></b>模型</div>
+
+        <div data-roles></div>
+
+        <div class="sh">模型提供商</div>
+        <div class="card" data-plist></div>
+        <div class="foot">点一行修改地址、Key 和模型清单，删除也在里面。</div>
+
+        <div class="stub">联网搜索、Embedding 两块同方案 A。</div>
+      </div>
+      <div class="fold"><span>首屏底边（窗口 564pt）</span></div>
+    </div>
+  </div>
+
+  <!-- ───────────── 方案 C ───────────── -->
+  <div class="frame" id="frame-C">
+    <div class="label">方案 C 就地展开式 <small>卡片原地展开，模型用小标签点亮</small></div>
+    <div class="win">
+      <div class="side" data-side></div>
+      <div class="main">
+        <div class="ptitle"><b></b>模型</div>
+
+        <div class="sh">模型提供商</div>
+        <div class="pc open">
+          <div class="ph2">
+            <span class="nm" style="font-size:14px;font-weight:500">cpa</span><span class="chip">自动</span><span class="dot ok"></span>
+            <span class="sp"></span><span class="btn ghost">收起</span><span class="del">删除</span>
+          </div>
+          <div class="pbody">
+            <div class="row"><span class="lb">名称</span><span class="sp"></span><span class="val">cpa</span></div>
+            <div class="row"><span class="lb">Base URL</span><span class="sp"></span><span class="val">https://gateway.example.com/v1</span></div>
+            <div class="row"><span class="lb">协议</span><span class="sp"></span><span class="seg"><span class="on">自动</span><span>Responses</span><span>Anthropic</span><span>Gemini</span></span></div>
+            <div class="row"><span class="lb">API Key</span><span class="sp"></span><span class="val">••••••••••••••••••••</span></div>
+            <div class="row"><span class="lb">模型</span><span class="hint">点亮的会出现在下拉里，已点亮 12 个</span><span class="sp"></span><span class="btn">获取模型</span></div>
+            <div class="mchips">
+              <span class="mc on">gpt-5.5</span><span class="mc on">gpt-5.5-mini</span><span class="mc">gpt-5.4</span>
+              <span class="mc on">claude-opus-4-8</span><span class="mc on">claude-sonnet-4-6</span><span class="mc">claude-haiku-4-5</span>
+              <span class="mc on">gemini-3.7-pro</span><span class="mc">gemini-3.7-flash</span><span class="mc on">grok-4.6</span>
+              <span class="mc on">deepseek-v4</span><span class="mc">glm-5</span><span class="mc more">展开其余 27 个</span>
+            </div>
+            <div class="row"><span class="btn">测试</span><span class="okline" data-ok>测试通过，Responses 和 Anthropic 都能连通。</span></div>
+          </div>
+        </div>
+        <div class="pc"><span class="nm">DeepSeek</span><span class="chip">Anthropic</span><span class="dot ok"></span><span class="sp"></span><span class="cnt">2 个模型</span><span class="gt" data-down></span></div>
+        <div class="pc"><span class="nm">buddy2api</span><span class="chip">Anthropic</span><span class="dot ok"></span><span class="sp"></span><span class="cnt">4 个模型</span><span class="gt" data-down></span></div>
+        <div class="pc"><span class="nm">nvidia2api</span><span class="chip">Responses</span><span class="dot idle"></span><span class="sp"></span><span class="cnt">6 个模型</span><span class="gt" data-down></span></div>
+        <div class="add"><em>＋</em>添加模型提供商</div>
+
+        <div data-roles></div>
+        <div class="stub">联网搜索、Embedding 两块同方案 A。</div>
+      </div>
+      <div class="fold"><span>首屏底边（窗口 564pt）</span></div>
+    </div>
+  </div>
+
+  <!-- ───────────── 方案 C 的用途下拉 ───────────── -->
+  <div class="frame" id="frame-C2">
+    <div class="label">方案 C 的用途下拉 <small>点开即带搜索框，输入过滤，结果仍按提供商分组，回车选中高亮项</small></div>
+    <div style="width:520px;height:470px;background:var(--win);border-radius:12px;border:1px solid rgba(255,255,255,0.1);padding:16px 14px;position:relative;">
+      <div class="card">
+        <div class="row"><span class="lb">对话模型</span><span class="sp"></span><span class="pop"><span class="pv">cpa</span>gpt-5.5<span class="chev" data-chev></span></span><span class="eslot"></span></div>
+        <div class="row"><span class="lb">后台摘要模型</span><span class="sp"></span><span class="pop"><span class="pv">DeepSeek</span>deepseek-chat<span class="chev" data-chev></span></span><span class="eslot"><span class="pop">默认<span class="chev" data-chev></span></span></span></div>
+        <div class="row" style="background:rgba(255,255,255,0.04)"><span class="lb">蒸馏模型</span><span class="sp"></span><span class="pop">跟随对话模型<span class="chev" data-chev></span></span><span class="eslot"><span class="pop dis">默认<span class="chev" data-chev></span></span></span></div>
+      </div>
+      <div class="popover" style="top:136px;right:76px;">
+        <div class="search"><span style="color:var(--faint)">⌕</span>claude<span class="caret"></span></div>
+        <div class="pgh"><span class="dot ok" style="width:6px;height:6px"></span>cpa<span class="r">3 个</span></div>
+        <div class="pit sel"><mark>claude</mark>-opus-4-8<span class="ck" style="color:var(--muted);font-size:11px">↩ 选中</span></div>
+        <div class="pit"><mark>claude</mark>-sonnet-4-6</div>
+        <div class="pit"><mark>claude</mark>-haiku-4-5</div>
+        <div class="pgh"><span class="dot ok" style="width:6px;height:6px"></span>buddy2api<span class="r">3 个</span></div>
+        <div class="pit"><mark>claude</mark>-opus-4-8</div>
+        <div class="pit"><mark>claude</mark>-sonnet-4-6</div>
+        <div class="pit"><mark>claude</mark>-haiku-4-5</div>
+        <div class="msep" style="margin:6px 4px"></div>
+        <div class="pit">跟随对话模型<span class="ck">✓</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>第 1 轮：添加与编辑面板</h3>
+<div class="compare">
+  <!-- 添加面板 -->
+  <div class="frame" id="frame-sheet-add">
+    <div class="label">添加模型提供商 <small>常用服务当模板，点一下填好地址和协议</small></div>
+    <div class="sheetwrap">
+      <div class="sheet">
+        <div class="stt">添加模型提供商</div>
+        <div class="tpl"><span>OpenAI</span><span>Anthropic</span><span>Gemini</span><span class="on">DeepSeek</span><span>OpenRouter</span><span>自定义</span></div>
+        <div class="card">
+          <div class="row"><span class="lb">名称</span><span class="sp"></span><span class="fld">DeepSeek</span></div>
+          <div class="row"><span class="lb">Base URL</span><span class="sp"></span><span class="fld">https://api.deepseek.com/anthropic</span></div>
+          <div class="row"><span class="lb">协议</span><span class="sp"></span><span class="seg"><span>自动</span><span>Responses</span><span class="on">Anthropic</span><span>Gemini</span></span></div>
+          <div class="row"><span class="lb">API Key</span><span class="sp"></span><span class="fld focus" style="color:var(--faint);text-align:left">sk-</span></div>
+        </div>
+        <div class="msh">模型<span class="sp"></span><span class="btn">获取模型</span><span class="btn">手动添加</span></div>
+        <div class="card"><div class="empty">填好 API Key 后点「获取模型」，或手动添加模型名。<br>勾选的模型才会出现在下拉里。</div></div>
+        <div class="sbar">
+          <span class="btn">测试</span><span class="hint">测试会自动选出能连通的协议。</span>
+          <span class="sp"></span><span class="btn ghost">取消</span><span class="btn blue" style="padding:3px 14px;border-radius:7px;font-size:12.5px">添加</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 编辑面板 -->
+  <div class="frame" id="frame-sheet-edit">
+    <div class="label">编辑模型提供商 <small>方案 A 点「编辑」、方案 B 点一行都进这里</small></div>
+    <div class="sheetwrap">
+      <div class="sheet">
+        <div class="stt">编辑模型提供商</div>
+        <div class="card">
+          <div class="row"><span class="lb">名称</span><span class="sp"></span><span class="fld">cpa</span></div>
+          <div class="row"><span class="lb">Base URL</span><span class="sp"></span><span class="fld">https://gateway.example.com/v1</span></div>
+          <div class="row"><span class="lb">协议</span><span class="sp"></span><span class="seg"><span class="on">自动</span><span>Responses</span><span>Anthropic</span><span>Gemini</span></span></div>
+          <div class="row"><span class="lb">API Key</span><span class="sp"></span><span class="fld">••••••••••••••••••••</span></div>
+        </div>
+        <div class="msh">模型<span class="cnt">已勾选 12 个，共 38 个</span><span class="sp"></span><span class="btn">获取模型</span><span class="btn">手动添加</span></div>
+        <div class="card mlist">
+          <div class="mrow"><span style="color:var(--faint)">⌕</span><span class="ph">搜索模型</span></div>
+          <div class="mrow"><span class="cb on" data-ck></span>gpt-5.5<span class="chip">Responses</span></div>
+          <div class="mrow"><span class="cb on" data-ck></span>gpt-5.5-mini<span class="chip">Responses</span></div>
+          <div class="mrow"><span class="cb"></span>gpt-5.4<span class="chip">Responses</span></div>
+          <div class="mrow"><span class="cb on" data-ck></span>claude-opus-4-8<span class="chip">Anthropic</span></div>
+          <div class="mrow"><span class="cb on" data-ck></span>claude-sonnet-4-6<span class="chip">Anthropic</span></div>
+          <div class="mrow"><span class="cb"></span>claude-haiku-4-5<span class="chip">Anthropic</span></div>
+          <div class="mrow"><span class="cb on" data-ck></span>gemini-3.7-pro<span class="chip">Gemini</span></div>
+          <div class="mrow"><span class="cb"></span>gemini-3.7-flash<span class="chip">Gemini</span></div>
+        </div>
+        <div class="foot" style="margin:7px 4px 0">协议为自动时按模型名走对应协议，右边标的就是会用的协议。</div>
+        <div class="sbar">
+          <span class="btn">测试</span><span class="okline" data-ok>测试通过，Responses 和 Anthropic 都能连通。</span>
+          <span class="sp"></span><span class="btn ghost">取消</span><span class="btn blue" style="padding:3px 14px;border-radius:7px;font-size:12.5px">保存</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>基线</h3>
+<p class="sub">改版前的模型页（离屏渲染）：三块独立配置，各填一遍地址、协议、Key 和模型。</p>
+<div class="baseline"><img src="model-providers-baseline.png" alt="当前模型页"></div>
+
+<script>
+  const CHEV = '<svg width="8" height="12" viewBox="0 0 8 12"><path d="M1.5 4.6 4 2.1l2.5 2.5M1.5 7.4 4 9.9l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CHECK = '<svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.5 8.2 2.8" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const OK = '<svg width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="currentColor"/><path d="M3.4 6.2 5.2 8 8.7 4.3" fill="none" stroke="#1c1c1c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const PROVIDERS = [
+    { n: 'cpa',        w: '自动',      s: 'ok',   c: 12, host: 'gateway.example.com', av: '#2a9d8f' },
+    { n: 'DeepSeek',   w: 'Anthropic', s: 'ok',   c: 2,  host: 'api.deepseek.com',  av: '#3d6fe0' },
+    { n: 'buddy2api',  w: 'Anthropic', s: 'ok',   c: 4,  host: 'localhost:8321',    av: '#c98a2b' },
+    { n: 'nvidia2api', w: 'Responses', s: 'idle', c: 6,  host: 'localhost:8322',    av: '#5a9e3a' },
+  ];
+
+  const side = () => `
+    <div class="tl"><i></i><i></i><i></i></div>
+    <div class="si"><b style="--c:#8e8e93"></b>通用</div>
+    <div class="si"><b style="--c:#34c759"></b>权限</div>
+    <div class="si"><b style="--c:#ff453a"></b>通知</div>
+    <div class="si"><b style="--c:#e0457b"></b>显示</div>
+    <div class="si"><b style="--c:#34c759"></b>声音</div>
+    <div class="si"><b style="--c:#40c8e0"></b>会话与任务</div>
+    <div class="sg">高级</div>
+    <div class="si on"><b style="--c:#0a84ff"></b>模型</div>
+    <div class="si"><b style="--c:#e0457b"></b>快捷键</div>
+    <div class="si"><b style="--c:#3b6fe0"></b>扩展</div>
+    <div class="si"><b style="--c:#40c8b0"></b>Computer Use</div>
+    <div class="si"><b style="--c:#40c8e0"></b>SkySight</div>
+    <div class="si"><b style="--c:#f0a030"></b>学到的关于我</div>
+    <div class="sg">Waisland</div>
+    <div class="si"><b style="--c:#5ac8fa"></b>关于</div>`;
+
+  const pop = (pv, m, dis) =>
+    `<span class="pop${dis ? ' dis' : ''}">${pv ? `<span class="pv">${pv}</span>` : ''}${m}<span class="chev">${CHEV}</span></span>`;
+
+  const roles = () => `
+    <div class="sh">按用途选择模型</div>
+    <div class="card">
+      <div class="row"><span class="lb">对话模型</span><span class="sp"></span>${pop('cpa', 'gpt-5.5')}<span class="eslot"></span></div>
+      <div class="row"><span class="lb">后台摘要模型</span><span class="sp"></span>${pop('DeepSeek', 'deepseek-chat')}<span class="eslot">${pop('', '默认')}</span></div>
+      <div class="row"><span class="lb">蒸馏模型</span><span class="sp"></span>${pop('', '跟随对话模型')}<span class="eslot">${pop('', '默认', true)}</span></div>
+    </div>
+    <div class="foot">对话模型在新建会话时生效，岛上切换模型也会同步到这里。</div>`;
+
+  const pcards = () => PROVIDERS.map(p => `
+    <div class="pc"><span class="nm">${p.n}</span><span class="chip">${p.w}</span><span class="dot ${p.s}"></span>
+      <span class="sp"></span><span class="cnt">${p.c} 个模型</span><span class="btn ghost">编辑</span><span class="del">删除</span></div>`).join('');
+
+  const plist = () => PROVIDERS.map(p => `
+    <div class="lr"><span class="av" style="--c:${p.av}">${p.n[0].toUpperCase()}</span>
+      <span class="t"><b>${p.n}</b><i>${p.host}</i></span><span class="sp"></span>
+      <span class="chip">${p.w}</span><span class="cnt">${p.c} 个模型</span><span class="dot ${p.s}"></span><span class="gt">›</span></div>`).join('')
+    + `<div class="lr addrow"><span class="av">＋</span>添加模型提供商…</div>`;
+
+  document.querySelectorAll('[data-side]').forEach(e => e.innerHTML = side());
+  document.querySelectorAll('[data-roles]').forEach(e => e.innerHTML = roles());
+  document.querySelectorAll('[data-pcards]').forEach(e => e.innerHTML = pcards());
+  document.querySelectorAll('[data-plist]').forEach(e => e.innerHTML = plist());
+  document.querySelectorAll('[data-right]').forEach(e => e.innerHTML = '<svg width="7" height="10" viewBox="0 0 7 10"><path d="M1.5 1.5 5 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  document.querySelectorAll('[data-down]').forEach(e => e.innerHTML = '<svg width="10" height="7" viewBox="0 0 10 7"><path d="M1.5 1.5 5 5l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  document.querySelectorAll('[data-chev]').forEach(e => e.innerHTML = CHEV);
+  document.querySelectorAll('[data-ck]').forEach(e => e.innerHTML = CHECK);
+  document.querySelectorAll('[data-ok]').forEach(e => e.insertAdjacentHTML('afterbegin', OK));
+
+  // 截图模式:?only=frame-A 只渲染这一帧
+  const only = new URLSearchParams(location.search).get('only');
+  if (only) {
+    const el = document.getElementById(only);
+    document.body.innerHTML = '';
+    document.body.className = 'cap';
+    document.body.appendChild(el);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-features"
+version.workspace = true
+
+[lib]
+doctest = false
+name = "wai_features"
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+wai-protocol = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+toml = { workspace = true }
+tracing = { workspace = true, features = ["log"] }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

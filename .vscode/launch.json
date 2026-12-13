@@ -1,0 +1,44 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:mac-helper}",
+            "name": "Debug Waisland",
+            "target": "Waisland",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Waisland"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:mac-helper}",
+            "name": "Release Waisland",
+            "target": "Waisland",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Waisland"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:WAI-Desktop}",
+            "name": "Debug wai-hook",
+            "target": "wai-hook",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug wai-hook"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:WAI-Desktop}",
+            "name": "Release wai-hook",
+            "target": "wai-hook",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release wai-hook"
+        }
+    ]
+}

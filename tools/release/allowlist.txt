@@ -1,0 +1,5 @@
+# sync-master.sh 扫密钥时跳过的文件：测试用的假密钥、私钥与证书
+wai/agent-identity/src/lib.rs
+wai/login/src/auth/auth_tests.rs
+wai/memories/write/src/phase1.rs
+wai/wai-client/tests/fixtures

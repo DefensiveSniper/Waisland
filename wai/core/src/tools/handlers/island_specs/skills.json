@@ -1,0 +1,100 @@
+[
+ {
+  "name": "teach_mode",
+  "description": "L2「教我做」演示录制的入口。当用户表示想手把手教你做某事(如「我教你怎么做X」「看我操作一遍」「我演示给你看」)时调用本工具。注意:出于隐私与可控,演示录制必须由用户**手动**启动,你**不能**直接开录;本工具不会开始录制,只会返回一段给用户的引导,请把它转达给用户。录制开始/结束都由用户在前台的录制胶囊上控制,你只需旁观。",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "goal": {
+     "description": "(可选)你理解到的演示目标,仅用于把引导语说得更具体,如「在世界时钟里添加一个城市」",
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "approval": "read_only"
+ },
+ {
+  "name": "save_skill",
+  "description": "把一次「教我做」演示整理成 **Computer Playbook 草稿**(进 设置 ▸ Computer Use ▸ Computer Playbook;草稿立即被原生加载,用过之后会在会话里修订)。仅在用户用 /teach 录完演示、且系统把演示轨迹+截图交给你之后调用一次。底层仍保存为标准 SKILL.md。",
+  "input_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "slug": {
+     "description": "英文小写连字符,如 add-world-clock-city(唯一标识)",
+     "type": "string"
+    },
+    "body": {
+     "description": "Markdown 正文 = 一份**逐步择优**操作手册(不是纯 computer-use)。每步挑最稳的做法并标注用的哪种:①能用**专用工具**就用(提醒 add_reminder、日历 add_event、记忆 remember 等原生 API,写工具名+参数);②能用 **open <url>**(如 music.apple.com 搜索、x-apple.systempreferences: 设置面板)或一条 shell 命令一步到位的就用;③只有**纯 UI 交互/需看屏验证**才落 computer-use(get_app_state→find_elements 按 role/label/identifier 定位→click/type_text/set_value/press_key(xdotool,cmd→super)/scroll,绝不写死坐标或 element_index)。每步写明前置条件与完成验证。",
+     "type": "string"
+    },
+    "source": {
+     "description": "来源录制 id(从演示提示里抄过来,便于追溯)",
+     "type": "string"
+    },
+    "description": {
+     "type": "string",
+     "description": "一句话说明这份 Playbook 做什么"
+    },
+    "title": {
+     "description": "Computer Playbook 中文名,简短动词短语,如「在世界时钟添加城市」",
+     "type": "string"
+    }
+   },
+   "required": [
+    "slug",
+    "title",
+    "description",
+    "body"
+   ],
+   "type": "object"
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "note_skill_run",
+  "description": "在你开始执行一份已采纳的 **Computer Playbook** 时调用一次,登记本轮归因。让后续成效校验/自我修订能把实战动作对到这份 Playbook 上。只登记 slug,不改任何东西。",
+  "input_schema": {
+   "type": "object",
+   "required": [
+    "slug"
+   ],
+   "properties": {
+    "slug": {
+     "type": "string",
+     "description": "正在执行的已采纳 Computer Playbook slug"
+    }
+   },
+   "additionalProperties": false
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "skill_revise",
+  "description": "直接修订一份 **WAI 自己沉淀的技能**(会话蒸馏的技能或 Computer Playbook;草稿和已采纳都行):用过它、任务做完之后,按这一轮实际走通的路径改正步骤、补上缺的关键一步、换成更短更稳的做法,或者补一条新踩到的死路。旧版自动存进技能目录的 .history,采纳状态保持不变。第三方安装的技能和系统技能改不了。只写可复用的内容,别把这次的临时值写进去。",
+  "input_schema": {
+   "properties": {
+    "body": {
+     "type": "string",
+     "description": "修订后的完整正文(不含 frontmatter):## 步骤 / ## 验证 / ## 已确认的死路 三段齐全,命令写进闭合的代码围栏"
+    },
+    "reason": {
+     "description": "一句话说清改了什么、为什么(记进修订记录)",
+     "type": "string"
+    },
+    "slug": {
+     "type": "string",
+     "description": "技能 slug(~/.wai/evolve/skills/<slug>)"
+    }
+   },
+   "required": [
+    "slug",
+    "body",
+    "reason"
+   ],
+   "additionalProperties": false,
+   "type": "object"
+  },
+  "approval": "safe_write"
+ }
+]

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>主会话 + 侧聊 · 岛 UI 设计稿</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.85);
+    --muted: rgba(255,255,255,0.45);
+    --faint: rgba(255,255,255,0.28);
+    --border: rgba(255,255,255,0.08);
+    --panel: #0b0b0b;
+    --run: #4da6ff;      /* 跑动 */
+    --unread: #2ee66b;   /* 完成未读 */
+    --wait: #ffa53d;     /* 等确认/回答 */
+    --err: #ff5d5d;      /* 断线/出错 */
+    --job: #e0c36a;      /* ⏱ 定时任务来源 */
+    --side: #6fc3c9;     /* ↳ 侧聊来源 */
+    --bg:  #58b4f0;      /* ⚙ 后台工作来源(与 run 同族) */
+    --idle: rgba(255,255,255,0.28);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, #1a1a1a 0%, #050505 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 36px 28px 64px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 40px 0 6px; color: rgba(255,255,255,0.85);
+       padding-top: 18px; border-top: 1px solid var(--border); }
+  h3 { font-size: 13px; font-weight: 600; margin: 22px 0 4px; color: rgba(255,255,255,0.78); }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 900px; margin-bottom: 10px; }
+  .sub strong { color: rgba(255,255,255,0.75); font-weight: 600; }
+  .tag {
+    display: inline-block; font-size: 10.5px; padding: 2px 8px; border-radius: 20px;
+    border: 1px solid var(--border); color: var(--muted); margin-left: 8px; vertical-align: 2px;
+  }
+  .tag.rec { color: #7fd0ff; border-color: #7fd0ff44; }
+  .tag.done { color: #2ee66b; border-color: #2ee66b44; }
+  .tag.old { color: var(--faint); }
+
+  /* ── 并排对比容器 ── */
+  .compare { display: grid; grid-template-columns: repeat(2, 680px); gap: 28px; align-items: start; overflow-x: auto; padding-bottom: 8px; }
+  .col > .label { font-size: 12.5px; color: rgba(255,255,255,0.8); margin: 10px 0 8px; }
+  .col > .label small { color: var(--muted); margin-left: 6px; }
+
+  /* ── 折叠胶囊(左翼 170 + 刘海 221 + 右翼 30) ── */
+  .pill { width: 421px; height: 40px; background: #000; border-radius: 0 0 16px 16px;
+          display: flex; align-items: center; position: relative; margin: 10px 0 14px; }
+  .pill .wingL { width: 170px; display: flex; align-items: center; gap: 8px; padding-left: 14px; font-size: 11.5px; color: rgba(255,255,255,0.78); }
+  .pill .notch { width: 221px; height: 40px; }
+  .pill .wingR { width: 30px; display: flex; justify-content: center; }
+  .eye { width: 8px; height: 8px; border-radius: 50%; background: #e8e8e8; box-shadow: inset -2px 0 0 #000; }
+  .dots { display: flex; gap: 4px; margin-left: 4px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--idle); }
+  .dot.run { background: var(--run); animation: breathe 1.6s ease-in-out infinite; }
+  .dot.wait { background: var(--wait); animation: blink 1.2s steps(2) infinite; }
+  .dot.unread { background: var(--unread); }
+  .dot.main { width: 6px; height: 6px; outline: 1px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  @keyframes breathe { 0%,100% { opacity: .55; transform: scale(.9);} 50% { opacity: 1; transform: scale(1.1);} }
+  @keyframes blink { 50% { opacity: .35; } }
+
+  /* ── 展开态岛(680pt 实宽) ── */
+  .island { width: 680px; background: var(--panel); position: relative;
+    border-radius: 22px; border: 1px solid rgba(255,255,255,0.07);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45); overflow: hidden; margin: 0 0 6px; }
+  .titlebar { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 18px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,0.85); }
+  .logo { width: 14px; height: 14px; border-radius: 3px; background: #e8e8e8; image-rendering: pixelated;
+          box-shadow: inset 4px 4px 0 #000, inset -4px -4px 0 #000; }
+  .status { color: rgba(255,255,255,0.55); font-size: 12px; }
+  .icons { color: rgba(255,255,255,0.7); font-size: 12px; letter-spacing: 7px; }
+  .notchbar { width: 221px; height: 32px; background:#000; border-radius: 0 0 12px 12px; position: absolute; left: 50%; transform: translateX(-50%); top: 0; }
+
+  /* 会话条 28pt */
+  .strip { display: flex; align-items: center; gap: 6px; padding: 0 14px; height: 28px; }
+  .chip { display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; border-radius: 10px;
+          background: rgba(255,255,255,0.06); font-size: 11px; color: rgba(255,255,255,0.7); white-space: nowrap; }
+  .chip.active { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.92); }
+  .chip.main { padding-left: 7px; border: 1px solid rgba(255,255,255,0.18); background: transparent; }
+  .chip.main.active { background: rgba(255,255,255,0.12); }
+  .chip.dormant { color: var(--faint); background: rgba(255,255,255,0.035); }
+  .chip .d { width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+  .chip .d.run { background: var(--run); animation: breathe 1.6s ease-in-out infinite; }
+  .chip .d.unread { background: var(--unread); }
+  .chip .d.wait { background: var(--wait); animation: blink 1.2s steps(2) infinite; }
+  .chip .d.dormant { background: transparent; border: 1px solid var(--faint); }
+  .chip.plus { width: 20px; padding: 0; justify-content: center; color: var(--muted); font-size: 13px; }
+  .chip .kbd { font-size: 9.5px; color: var(--faint); margin-left: 2px; }
+  .strip .spacer { flex: 1; }
+  .strip .count { font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+
+  /* 会话区 */
+  .thread { padding: 10px 16px 6px; display: flex; flex-direction: column; gap: 9px; }
+  .msg { max-width: 540px; font-size: 12.5px; line-height: 1.55; color: rgba(255,255,255,0.86); }
+  .msg.user { align-self: flex-end; background: rgba(255,255,255,0.09); padding: 7px 11px; border-radius: 13px 13px 4px 13px; }
+  .msg.agent { align-self: flex-start; }
+  .src { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; margin-bottom: 3px; padding: 1px 7px 1px 5px; border-radius: 9px; border: 1px solid; }
+  .src.job  { color: var(--job);  border-color: #e0c36a44; }
+  .src.side { color: var(--side); border-color: #6fc3c944; }
+  .src.bg   { color: var(--bg);   border-color: #58b4f044; }
+  .src .ic { font-size: 10px; }
+  .msg .time { color: var(--faint); font-size: 10px; margin-left: 6px; }
+  .notice { align-self: stretch; font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .notice .rule { flex: 1; height: 1px; background: var(--border); }
+  .notice a { color: var(--side); text-decoration: none; }
+
+  /* 后台工作折叠条 */
+  .bgfold { align-self: stretch; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 11.5px; color: rgba(255,255,255,0.72); }
+  .bgfold .head { display: flex; align-items: center; gap: 8px; }
+  .bgfold .head .chev { color: var(--faint); font-size: 10px; }
+  .bgfold .head .n { color: var(--bg); }
+  .bgfold .rows { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; padding-left: 16px; }
+  .bgfold .row { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.62); }
+  .bgfold .row .d { width: 6px; height: 6px; border-radius: 50%; }
+  .bgfold .row .d.run { background: var(--run); animation: breathe 1.6s ease-in-out infinite; }
+  .bgfold .row .d.unread { background: var(--unread); }
+  .bgfold .row .d.wait { background: var(--wait); }
+  .bgfold .row .stop { margin-left: auto; color: var(--faint); font-size: 10.5px; border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; }
+
+  /* 审批卡(标来源) */
+  .card { align-self: stretch; border: 1px solid #ffa53d55; border-radius: 12px; padding: 8px 12px; font-size: 12px; background: rgba(255,165,61,0.04); }
+  .card .from { font-size: 10.5px; color: var(--wait); margin-bottom: 4px; }
+  .card code { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: rgba(255,255,255,0.78); }
+  .card .btns { display: flex; gap: 8px; margin-top: 7px; }
+  .card .btn { font-size: 11px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--border); color: rgba(255,255,255,0.75); }
+  .card .btn.ok { border-color: #2ee66b55; color: #9ff0bb; }
+
+  /* composer */
+  .composer { margin: 8px 14px 12px; border: 1px solid var(--border); border-radius: 14px; padding: 9px 12px; font-size: 12.5px; color: var(--faint); display: flex; justify-content: space-between; }
+  .composer .tools { color: var(--faint); letter-spacing: 6px; font-size: 11px; }
+
+  /* 设置页 */
+  .settings { width: 680px; background: #0e0e0e; border-radius: 14px; border: 1px solid var(--border); display: grid; grid-template-columns: 150px 1fr; margin-top: 10px; }
+  .side-nav { border-right: 1px solid var(--border); padding: 12px 0; font-size: 12px; }
+  .side-nav div { padding: 6px 16px; color: var(--muted); }
+  .side-nav div.on { color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.06); }
+  .pane { padding: 14px 18px 18px; font-size: 12px; }
+  .pane h4 { margin: 10px 0 6px; font-size: 11.5px; color: var(--muted); font-weight: 500; letter-spacing: .4px; }
+  .row2 { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); color: rgba(255,255,255,0.8); }
+  .row2 .r { color: var(--muted); font-size: 11.5px; display: flex; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; font-size: 11px; }
+  .seg span { padding: 2px 9px; color: var(--muted); }
+  .seg span.on { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.9); }
+  .sw { width: 26px; height: 15px; border-radius: 8px; background: rgba(255,255,255,0.14); position: relative; }
+  .sw.on { background: #2ee66b99; }
+  .sw::after { content:""; position:absolute; top:2px; left:2px; width:11px; height:11px; border-radius:50%; background:#ddd; }
+  .sw.on::after { left: 13px; }
+  .jobrow { padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .jobrow .t { display: flex; justify-content: space-between; color: rgba(255,255,255,0.82); }
+  .jobrow .p { color: var(--muted); font-size: 11px; margin-top: 3px; font-family: "SF Mono", Menlo, monospace; }
+  .jobrow .meta { color: var(--faint); font-size: 10.5px; margin-top: 3px; }
+
+  /* 说明表 */
+  table.spec { border-collapse: collapse; font-size: 12px; margin: 8px 0 4px; }
+  table.spec th, table.spec td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+  table.spec th { color: var(--muted); font-weight: 500; }
+
+  /* 往轮存档缩略 */
+  .archive { display: flex; gap: 20px; flex-wrap: wrap; }
+  .thumb { width: 340px; transform-origin: top left; }
+  .thumb .island { transform: scale(.5); transform-origin: top left; margin: 0; }
+  .thumb .frame { height: 112px; width: 340px; overflow: hidden; border-radius: 12px; }
+  .thumb .cap { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<h1>主会话 + 侧聊 · 岛 UI 设计稿 <span class="tag">2026-10-22 · 第 1 轮</span></h1>
+<p class="sub">
+  对应提案 <code>.agents/notes/proposed/architecture/2026-10-22-main-session-and-sidechats.md</code>。
+  三类对象:<strong>主会话</strong>(固定、不可回收、所有主动消息的归宿)· <strong>侧聊</strong>(用户按话题分出,共享记忆,可休眠)·
+  <strong>后台工作</strong>(子智能体 / 定时 job,不占会话条,结果回主会话)。两个候选只在「侧聊与后台工作怎么露出」上不同,
+  主会话固定首位、来源标签、后台审批转主会话三点两案共用。配色沿用多会话定稿:蓝跑动 / 绿完成未读 / 橙等确认 / 灰休眠;
+  三个来源标签各一色(⏱ 任务 · ↳ 侧聊 · ⚙ 后台)。
+</p>
+
+<!-- ───────────────────────── 设计对比 ───────────────────────── -->
+<h2>设计对比</h2>
+<p class="sub">左:方案 A「会话条常驻」,侧聊 chips 永远在标题栏下,后台工作折叠条贴在主会话最新一轮下方。右:方案 B「主会话独占」,侧聊收进标题栏右侧的计数按钮(点开列表或 ⌘2… 直达),后台工作计数进标题栏,会话区完整留给主线。</p>
+
+<div class="compare">
+  <!-- ========== 方案 A ========== -->
+  <div class="col">
+    <div class="label">方案 A · 会话条常驻 <span class="tag done">已选定 · 已实施</span><small>与现有 SessionStrip 同形,改动最小</small></div>
+
+    <div class="pill">
+      <div class="wingL">
+        <div class="logo" style="width:12px;height:12px"></div>
+        <span>等你确认 · 后台 2</span>
+        <div class="dots"><div class="dot main wait"></div><div class="dot run"></div><div class="dot"></div></div>
+      </div>
+      <div class="notch"></div>
+      <div class="wingR"><div class="eye"></div></div>
+    </div>
+
+    <div class="island">
+      <div class="notchbar"></div>
+      <div class="titlebar">
+        <div class="brand"><div class="logo"></div><span>WAI</span><span class="status">· 主会话 · 等你确认</span></div>
+        <div class="icons">⌕ ⚙ ×</div>
+      </div>
+      <div class="strip">
+        <div class="chip main active"><div class="d wait"></div>主会话<span class="kbd">⌘1</span></div>
+        <div class="chip"><div class="d run"></div>东京行程<span class="kbd">⌘2</span></div>
+        <div class="chip"><div class="d unread"></div>报税<span class="kbd">⌘3</span></div>
+        <div class="chip dormant"><div class="d dormant"></div>键盘选购</div>
+        <div class="chip plus">+</div>
+        <div class="spacer"></div>
+        <div class="count"><span style="color:var(--bg)">⚙</span> 2</div>
+      </div>
+      <div class="thread">
+        <div class="msg agent">
+          <div class="src job"><span class="ic">⏱</span>主动检查<span class="time">09:30</span></div>
+          <div>下午三点的「季度复盘」没有会议链接,日历里也没有地点;要不要我现在给组织者发一条问一下?</div>
+        </div>
+        <div class="msg user">发吧,顺便问要不要提前准备数据</div>
+        <div class="card">
+          <div class="from">来自后台工作:发送会议询问邮件 · 工具 send_gmail_message</div>
+          <div><code>to: yuki@… · subject: 季度复盘的会议链接</code></div>
+          <div class="btns"><span class="btn ok">允许 ⌘⏎</span><span class="btn">拒绝 ⌘.</span></div>
+        </div>
+        <div class="bgfold">
+          <div class="head"><span class="chev">▾</span><span class="n">⚙ 2 项后台工作</span></div>
+          <div class="rows">
+            <div class="row"><div class="d wait"></div>发送会议询问邮件 <span style="color:var(--faint)">· 等审批</span><span class="stop">停止</span></div>
+            <div class="row"><div class="d run"></div>整理上周截图里的待办 <span style="color:var(--faint)">· 子智能体 · 第 4 步</span><span class="stop">停止</span></div>
+          </div>
+        </div>
+        <div class="notice"><div class="rule"></div><span>↳ 侧聊「键盘选购」已归档 · <a>看摘要</a></span><div class="rule"></div></div>
+        <div class="msg agent">
+          <div class="src side"><span class="ic">↳</span>键盘选购</div>
+          <div>你最后定的是 HHKB Hybrid Type-S,已经记到偏好里;下次问外设我按静音轴优先。</div>
+        </div>
+      </div>
+      <div class="composer"><span>和主会话说点什么… / 开侧聊</span><span class="tools">⊕ ⌘ ↵</span></div>
+    </div>
+
+    <table class="spec">
+      <tr><th>元素</th><th>规则</th></tr>
+      <tr><td>主会话 chip</td><td>固定第 0 位,描边不填充,不可关闭;⌘1 永远是它</td></tr>
+      <tr><td>侧聊 chip</td><td>状态点同多会话定稿;<b>休眠</b>=空心灰点+灰字,进程已掐,点即 resume</td></tr>
+      <tr><td>「+」</td><td>新建侧聊(等价 <code>/side</code>);主会话上 <code>/new</code> 也走这里</td></tr>
+      <tr><td>后台折叠条</td><td>只在主会话出现,贴最新一轮下方;收起只剩一行计数;条右端「停止」</td></tr>
+      <tr><td>来源标签</td><td>⏱ 任务名 / ↳ 侧聊名 / ⚙ 后台;用户直发的对话无标签</td></tr>
+      <tr><td>后台审批卡</td><td>复用现有四种卡型,顶部多一行「来自后台工作:…」</td></tr>
+    </table>
+  </div>
+
+  <!-- ========== 方案 B ========== -->
+  <div class="col">
+    <div class="label">方案 B · 主会话独占<small>会话区不被条占位,侧聊与后台进标题栏计数</small></div>
+
+    <div class="pill">
+      <div class="wingL">
+        <div class="logo" style="width:12px;height:12px"></div>
+        <span>主会话 · 等你确认</span>
+        <div class="dots"><div class="dot main wait"></div></div>
+      </div>
+      <div class="notch"></div>
+      <div class="wingR"><div class="eye"></div></div>
+    </div>
+
+    <div class="island">
+      <div class="notchbar"></div>
+      <div class="titlebar">
+        <div class="brand"><div class="logo"></div><span>WAI</span><span class="status">· 等你确认</span></div>
+        <div class="icons" style="letter-spacing:0; display:flex; gap:12px; align-items:center;">
+          <span class="chip" style="height:18px"><div class="d run"></div>侧聊 3</span>
+          <span class="chip" style="height:18px"><span style="color:var(--bg)">⚙</span>&nbsp;2</span>
+          <span>⚙ ×</span>
+        </div>
+      </div>
+      <div class="thread" style="padding-top:12px">
+        <div class="msg agent">
+          <div class="src job"><span class="ic">⏱</span>主动检查<span class="time">09:30</span></div>
+          <div>下午三点的「季度复盘」没有会议链接,日历里也没有地点;要不要我现在给组织者发一条问一下?</div>
+        </div>
+        <div class="msg user">发吧,顺便问要不要提前准备数据</div>
+        <div class="card">
+          <div class="from">来自后台工作:发送会议询问邮件 · 工具 send_gmail_message</div>
+          <div><code>to: yuki@… · subject: 季度复盘的会议链接</code></div>
+          <div class="btns"><span class="btn ok">允许 ⌘⏎</span><span class="btn">拒绝 ⌘.</span></div>
+        </div>
+        <div class="notice"><div class="rule"></div><span>↳ 侧聊「键盘选购」已归档 · <a>看摘要</a></span><div class="rule"></div></div>
+        <div class="msg agent">
+          <div class="src side"><span class="ic">↳</span>键盘选购</div>
+          <div>你最后定的是 HHKB Hybrid Type-S,已经记到偏好里;下次问外设我按静音轴优先。</div>
+        </div>
+        <div class="msg agent">
+          <div class="src bg"><span class="ic">⚙</span>整理上周截图里的待办<span class="time">刚刚</span></div>
+          <div>整理完了:7 条待办,3 条已过期。放在侧聊「待办清理」里,要不要现在过一遍?</div>
+        </div>
+      </div>
+      <div class="composer"><span>和主会话说点什么…</span><span class="tools">⊕ ⌘ ↵</span></div>
+    </div>
+
+    <table class="spec">
+      <tr><th>元素</th><th>规则</th></tr>
+      <tr><td>侧聊入口</td><td>标题栏「侧聊 N」按钮,点开覆盖层列表(复用 SessionPickerView 车道);⌘2… 直达</td></tr>
+      <tr><td>后台入口</td><td>标题栏「⚙ N」按钮,点开后台工作列表;会话区只出现回执气泡</td></tr>
+      <tr><td>胶囊点列</td><td>折叠态只剩主会话一粒,侧聊/后台状态不进胶囊</td></tr>
+      <tr><td>取舍</td><td>会话区多出 28pt;但侧聊「跑完未看」的信号被藏进计数,与多会话定稿的「chip 上一眼看见」相反</td></tr>
+    </table>
+  </div>
+</div>
+
+<h3>两案共用:设置 ▸ 会话与任务</h3>
+<p class="sub">由现「会话」页改。三块:主会话 / 侧聊 / 任务。任务一行能看见模型给自己写的 prompt 并可直接编辑(dots 的做法);主动性档位决定默认 job「主动检查」是否启用。</p>
+<div class="settings">
+  <div class="side-nav">
+    <div>通用</div><div>模型</div><div>权限</div><div class="on">会话与任务</div><div>学到的</div><div>知识库</div><div>Skysight</div><div>电脑操作</div><div>扩展</div><div>声音</div>
+  </div>
+  <div class="pane">
+    <h4>主会话</h4>
+    <div class="row2"><span>线程 <code style="color:var(--faint)">019a…c3f1</code> · 自 10-02 · 已压缩 3 次</span><span class="r"><span>记忆</span><span class="sw on"></span><span style="border:1px solid var(--border);border-radius:7px;padding:1px 8px">重置…</span></span></div>
+    <h4>主动性</h4>
+    <div class="row2"><span>它什么时候可以先开口</span><span class="r"><span class="seg"><span>关</span><span class="on">低</span><span>高</span></span></span></div>
+    <div class="row2"><span>静默时段</span><span class="r">23:00 – 08:00 <span class="sw on"></span></span></div>
+    <h4>侧聊 · 3</h4>
+    <div class="row2"><span>东京行程</span><span class="r">跑动 · 刚刚 <span>归档</span></span></div>
+    <div class="row2"><span>报税</span><span class="r">完成未看 · 12 分钟前 <span>归档</span></span></div>
+    <div class="row2"><span style="color:var(--faint)">键盘选购</span><span class="r">休眠 · 昨天 <span>恢复</span> <span>归档</span></span></div>
+    <h4>任务 · 2</h4>
+    <div class="jobrow">
+      <div class="t"><span>⏱ 主动检查</span><span class="r">每 30 分钟 <span class="sw on"></span></span></div>
+      <div class="p">看最近 30 分钟的屏幕活动与今日日程,只在有值得说的事时开口,否则回 NO_REPLY。</div>
+      <div class="meta">上次 09:30 · 开口 · scratch:季度复盘缺会议链接,已发问</div>
+    </div>
+    <div class="jobrow">
+      <div class="t"><span>⏱ 盯 HHKB 价格</span><span class="r">每天 10:00 <span class="sw on"></span></span></div>
+      <div class="p">搜索 HHKB Hybrid Type-S 日亚与京东价,低于 ¥1,900 才告诉我,否则 NO_REPLY。</div>
+      <div class="meta">上次 今天 10:00 · 静默 · scratch:日亚 ¥2,180 / 京东 ¥2,099</div>
+    </div>
+  </div>
+</div>
+
+<h3>状态与来源一览</h3>
+<table class="spec">
+  <tr><th>对象</th><th>跑动</th><th>等确认</th><th>完成未读</th><th>空闲</th><th>休眠</th><th>来源标签</th></tr>
+  <tr><td>主会话</td><td>蓝呼吸</td><td>橙慢闪</td><td>—(永远在前台位)</td><td>灰</td><td>不存在</td><td>无(它就是归宿)</td></tr>
+  <tr><td>侧聊</td><td>蓝呼吸</td><td>橙慢闪</td><td>绿实心</td><td>灰</td><td>空心灰</td><td>↳ 侧聊名(只出现在主会话里的归档通知)</td></tr>
+  <tr><td>后台工作</td><td>折叠条内蓝点</td><td>橙点 + 主会话弹卡</td><td>绿点 + ⚙ 回执气泡</td><td>终态即从条上消失</td><td>不存在</td><td>⚙ 标题</td></tr>
+  <tr><td>定时任务</td><td>不露出</td><td>按产出走后台/主会话</td><td>⏱ 气泡</td><td>静默(NO_REPLY)</td><td>设置页「关」</td><td>⏱ 任务名</td></tr>
+</table>
+
+<!-- ───────────────────────── 往轮存档 ───────────────────────── -->
+<h2>往轮存档</h2>
+<p class="sub">本轮是「主会话 + 侧聊」结构的第 1 轮。基线取多会话并行的定稿(A 会话条 + D 胶囊点列,<code>multi-session.html</code>),它被本轮改成:第 0 位固定主会话、回收改休眠、新增后台折叠条与来源标签。</p>
+<div class="archive">
+  <div class="thumb">
+    <div class="frame">
+      <div class="island">
+        <div class="notchbar"></div>
+        <div class="titlebar">
+          <div class="brand"><div class="logo"></div><span>WAI</span><span class="status">· 思考中</span></div>
+          <div class="icons">⌕ ⚙ ×</div>
+        </div>
+        <div class="strip">
+          <div class="chip active"><div class="d run"></div>部署脚本<span class="kbd">⌘1</span></div>
+          <div class="chip"><div class="d unread"></div>周报<span class="kbd">⌘2</span></div>
+          <div class="chip"><div class="d wait"></div>查机票<span class="kbd">⌘3</span></div>
+          <div class="chip plus">+</div>
+        </div>
+        <div class="thread"><div class="msg user">把部署脚本改成蓝绿</div><div class="msg agent">正在读 deploy.sh …</div></div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag old">基线 · 2026-07-24 定稿</span><br>多会话并行:对等 chips,⌘1 指向最左的任一会话;空闲 15 分钟回收即从条上消失;没有主线,没有来源标签,没有后台折叠条。</div>
+  </div>
+</div>
+
+</body>
+</html>

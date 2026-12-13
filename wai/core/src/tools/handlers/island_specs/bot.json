@@ -1,0 +1,56 @@
+[
+ {
+  "name": "ticket_report",
+  "approval": "safe_write",
+  "description": "写一条工单汇报,主会话和用户靠它知道这张工单在等谁。每一轮结束前调一次。state:ready = 做完了,结果可以直接用(工单随之结束);waiting = 这一轮做完了,还要等后续消息或外部结果;blocked = 受阻,没有用户介入做不下去;failed = 试过了做不成;dropped = 查过了,这件事不需要做(工单随之结束);progress = 中途进展,只记在工单上。summary 如实写:做了什么、结果在哪、还有什么没做;没做完的草稿要标明没做完,失败就写失败。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "state": {
+     "type": "string",
+     "enum": [
+      "progress",
+      "waiting",
+      "ready",
+      "blocked",
+      "failed",
+      "dropped"
+     ],
+     "description": "这张工单现在的状态"
+    },
+    "summary": {
+     "type": "string",
+     "description": "给主会话看的摘要,几句话;blocked 与 failed 写清卡在哪、需要谁做什么"
+    }
+   },
+   "required": [
+    "state",
+    "summary"
+   ]
+  }
+ },
+ {
+  "name": "ticket_handback",
+  "approval": "safe_write",
+  "description": "把一条超出本工单范围、或属于别的事的请求交还给主会话,由它决定自己做、另开工单还是不理。只交还请求本身,你手上的工单照常继续。同一条请求只交还一次。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "request": {
+     "type": "string",
+     "description": "被交还的请求原文"
+    },
+    "reason": {
+     "type": "string",
+     "description": "为什么不归这张工单"
+    }
+   },
+   "required": [
+    "request",
+    "reason"
+   ]
+  }
+ }
+]

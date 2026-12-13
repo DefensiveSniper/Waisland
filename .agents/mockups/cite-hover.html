@@ -1,0 +1,218 @@
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>引用角标 hover 提示 · 候选</title>
+<style>
+  :root {
+    --page-bg-a: #131316;
+    --page-bg-b: #060607;
+    --ink: rgba(255,255,255,0.86);
+    --ink-2: rgba(255,255,255,0.55);
+    --ink-3: rgba(255,255,255,0.36);
+    --hair: rgba(255,255,255,0.08);
+    --viewer: #0e0e11;
+    --link: #5aa9ff;
+    --warn: #e6b33d;
+    --ok: #2ee66b;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 90% 55% at 50% -5%, var(--page-bg-a) 0%, var(--page-bg-b) 62%);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 40px 32px 120px;
+  }
+  header, .rulebox, section { max-width: 1000px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.2px; }
+  .sub { color: var(--ink-2); font-size: 13px; line-height: 1.7; margin: 0 0 4px; }
+  .sub strong { color: var(--ink); font-weight: 600; }
+  .rulebox {
+    margin: 18px auto 44px;
+    border: 1px solid var(--hair); border-radius: 10px;
+    padding: 14px 18px; font-size: 12.5px; line-height: 1.85; color: var(--ink-2);
+  }
+  .rulebox b { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--mono); font-size: 11.5px; color: var(--ink);
+         background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px; }
+
+  section { margin-bottom: 64px; }
+  section > h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+  section > .note { color: var(--ink-2); font-size: 12.5px; line-height: 1.8; margin: 0 0 6px; }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 18px; }
+  .tag { font-size: 11px; padding: 2.5px 9px; border-radius: 999px; border: 1px solid var(--hair); color: var(--ink-2); }
+  .tag.now  { color: var(--ok);   border-color: rgba(46,230,107,0.35); }
+  .tag.need { color: var(--warn); border-color: rgba(230,179,61,0.35); }
+
+  /* 模拟岛内会话区 */
+  .viewer {
+    background: var(--viewer); border: 1px solid var(--hair); border-radius: 12px;
+    padding: 22px 26px; font-size: 14px; line-height: 1.95;
+  }
+  .viewer p { margin: 0 0 10px; }
+  .viewer p:last-child { margin-bottom: 0; }
+  .cite {
+    color: var(--link); text-decoration: none; cursor: default;
+    position: relative; white-space: nowrap;
+  }
+  .cite:hover { text-decoration: underline; }
+  .demo-hint { color: var(--ink-3); font-size: 11.5px; margin-top: 12px; }
+
+  /* ── A. 原生 tooltip 风格 ───────────────────────────── */
+  .tip-native {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(100% + 7px); z-index: 20;
+    background: #4a4a4d; color: rgba(255,255,255,0.95);
+    border: 1px solid rgba(0,0,0,0.4); border-radius: 5px;
+    padding: 4px 8px; font-size: 11.5px; line-height: 1.5; font-weight: 400;
+    white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    opacity: 0; pointer-events: none; transition: opacity .12s;
+  }
+  .cite:hover .tip-native { opacity: 1; }
+
+  /* ── B. 轻量气泡 ───────────────────────────────────── */
+  .tip-mini {
+    position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20;
+    min-width: 210px; max-width: 330px;
+    background: #191a1d; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+    padding: 8px 11px; box-shadow: 0 8px 26px rgba(0,0,0,0.6);
+    opacity: 0; pointer-events: none; transition: opacity .12s; transform: translateY(3px);
+    white-space: normal;
+  }
+  .cite:hover .tip-mini { opacity: 1; transform: translateY(0); }
+  .tip-mini .t { font-size: 12.5px; line-height: 1.5; color: var(--ink); font-weight: 500; margin-bottom: 3px; }
+  .tip-mini .u { font-size: 11px; line-height: 1.4; color: var(--ink-3); font-family: var(--mono);
+                 overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── C. 富卡片 ─────────────────────────────────────── */
+  .tip-rich {
+    position: absolute; left: 0; bottom: calc(100% + 9px); z-index: 20;
+    width: 360px;
+    background: #17181b; border: 1px solid rgba(255,255,255,0.13); border-radius: 10px;
+    padding: 11px 13px; box-shadow: 0 12px 34px rgba(0,0,0,0.66);
+    opacity: 0; pointer-events: none; transition: opacity .13s; transform: translateY(4px);
+    white-space: normal;
+  }
+  .cite:hover .tip-rich { opacity: 1; transform: translateY(0); }
+  .tip-rich .head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+  .tip-rich .fav { width: 15px; height: 15px; border-radius: 3.5px; flex: none;
+                   background: linear-gradient(135deg,#f0803c,#c8452a); }
+  .tip-rich .host { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+  .tip-rich .t { font-size: 13px; line-height: 1.5; color: var(--ink); font-weight: 600; margin-bottom: 5px; }
+  .tip-rich .s { font-size: 11.5px; line-height: 1.65; color: var(--ink-2);
+                 display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tip-rich .meta { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--hair);
+                    font-size: 10.5px; color: var(--ink-3); display: flex; gap: 10px; }
+
+  /* ── D. 底部信息条 ─────────────────────────────────── */
+  .statusbar {
+    margin-top: 14px; border-top: 1px solid var(--hair); padding-top: 10px;
+    font-size: 11.5px; color: var(--ink-3); min-height: 20px;
+    font-family: var(--mono); transition: color .12s;
+  }
+  .viewer:has(.cite.d1:hover) .statusbar::after { content: "hltv.org · HLTV.org — Counter-Strike News & Coverage"; color: var(--ink-2); }
+  .viewer:has(.cite.d2:hover) .statusbar::after { content: "liquipedia.net · IEM Cologne 2026 — Liquipedia Counter-Strike Wiki"; color: var(--ink-2); }
+  .viewer:has(.cite.d3:hover) .statusbar::after { content: "blast.tv · BLAST Bounty 2026 Season 2 Finals"; color: var(--ink-2); }
+  .statusbar::after { content: "把光标移到引用角标上"; }
+</style>
+
+<header>
+  <h1>引用角标 hover 提示 · 四个候选</h1>
+  <p class="sub">
+    正文里的 <code>[N]</code> 由内核回写成 <code>[[N]](&lt;url&gt;)</code> 的 Markdown 链接，
+    岛用 <strong>MarkdownTextView</strong>（TextKit 1 的 NSTextView）渲染。
+    hover 提示要显示<strong>站点 URL 与 title</strong>。
+  </p>
+  <p class="sub">下面每个候选都可直接把光标移到蓝色角标上预览。</p>
+</header>
+
+<div class="rulebox">
+  <b>先说数据可得性——它决定了每个候选要不要额外改造：</b><br />
+  岛侧目前从 <code>item/completed</code> 只拿到 <code>query</code> / <code>provider</code> /
+  <code>status</code>，<b>不包含搜索结果</b>。正文里的角标只是一个 Markdown 链接，
+  因此<b>「URL」现在就有，「站点 title / 摘要」拿不到</b>。<br /><br />
+  要显示 title，需要把检索结果（url→title）随 <code>WebSearchItem</code> 下发给岛，
+  岛按 URL 建映射表。这是一次协议 + 岛侧的小改造，<b>不影响已有链路</b>；
+  下面用 <span style="color:var(--warn)">黄色标签</span> 标出哪些候选依赖它。
+</div>
+
+<section>
+  <h2>A · 原生 tooltip</h2>
+  <p class="note">
+    直接给链接区间加 AppKit 的 <code>.toolTip</code> 属性，系统自己弹。
+    改动量最小（几行），但样式完全由系统决定、<b>约 1 秒延迟</b>、只能纯文本单行。
+  </p>
+  <div class="tags">
+    <span class="tag now">仅 URL：现在就能做</span>
+    <span class="tag need">带 title：需下发结果</span>
+    <span class="tag">改动最小</span>
+  </div>
+  <div class="viewer">
+    <p>时间：2026 年 6 月 2 日–21 日，德国科隆，这是科隆时隔十年再办 Major<a class="cite" href="#">[2]<span class="tip-native">hltv.org — HLTV.org Counter-Strike News</span></a></p>
+    <p>规模：共 32 支战队受邀直接参赛，总奖金 125 万美元<a class="cite" href="#">[4]<span class="tip-native">liquipedia.net — IEM Cologne 2026</span></a></p>
+    <p class="demo-hint">↑ 悬停角标预览（真实实现有系统级延迟，此处为即时演示）</p>
+  </div>
+</section>
+
+<section>
+  <h2>B · 轻量气泡（推荐）</h2>
+  <p class="note">
+    自绘小卡：第一行站点 title，第二行 URL。无延迟、样式可控、与岛的暗色调统一。
+    需要在 NSTextView 上做链接区间的 hover 命中 + 一个 popover 图层。
+  </p>
+  <div class="tags">
+    <span class="tag now">仅 URL 版：现在就能做</span>
+    <span class="tag need">显示 title：需下发结果</span>
+    <span class="tag">体验/成本平衡最好</span>
+  </div>
+  <div class="viewer">
+    <p>结果：决赛 Team Falcons 以 3:0 横扫 FURIA Esports 夺冠，这是猎鹰队史首座 Major 奖杯<a class="cite" href="#">[6]<span class="tip-mini"><span class="t">HLTV.org — Counter-Strike News &amp; Coverage</span><span class="u">https://www.hltv.org/events</span></span></a></p>
+    <p>中国战队：TYLOO、LVG 双双从第一阶段打起<a class="cite" href="#">[2]<span class="tip-mini"><span class="t">IEM Cologne 2026 — Liquipedia</span><span class="u">https://liquipedia.net/counterstrike/IEM/2026</span></span></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>C · 富卡片</h2>
+  <p class="note">
+    favicon + 标题 + 摘要片段 + 来源 provider。信息最全，接近 Perplexity 的来源卡。
+    代价：要下发 title 与 snippet，favicon 还需额外取（或用首字母色块替代，如图）。
+  </p>
+  <div class="tags">
+    <span class="tag need">需下发 title + snippet</span>
+    <span class="tag need">favicon 需再取或用色块替代</span>
+    <span class="tag">信息最全 · 成本最高</span>
+  </div>
+  <div class="viewer">
+    <p>冷门：FaZe Clan 本届未能拿到参赛资格，是本季一大意外<a class="cite" href="#">[7]<span class="tip-rich"><span class="head"><span class="fav"></span><span class="host">hltv.org</span></span><span class="t">HLTV.org — Counter-Strike News &amp; Coverage</span><span class="s">See a complete list of all the ongoing events and tournaments, including prize pools, lineups, and match schedules for CS2.</span><span class="meta"><span>豆包</span><span>2026-07-31</span></span></span></a></p>
+    <p>亚太劲旅 The MongolZ 直接晋级第三阶段<a class="cite" href="#">[2]<span class="tip-rich"><span class="head"><span class="fav" style="background:linear-gradient(135deg,#4f8ef0,#2b4fb0)"></span><span class="host">liquipedia.net</span></span><span class="t">IEM Cologne 2026 — Liquipedia Counter-Strike Wiki</span><span class="s">IEM Cologne 2026 is the first Valve-sponsored Major of 2026, featuring 32 invited teams competing for a $1.25M prize pool.</span><span class="meta"><span>Brave</span><span>2026-06-21</span></span></span></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>D · 底部信息条</h2>
+  <p class="note">
+    不弹浮层，hover 时在消息底部一行显示来源。<b>永不遮挡正文</b>，长 URL 也不会撑破布局；
+    缺点是视线要下移，关联感弱一些。
+  </p>
+  <div class="tags">
+    <span class="tag now">仅 URL 版：现在就能做</span>
+    <span class="tag need">显示 title：需下发结果</span>
+    <span class="tag">零遮挡</span>
+  </div>
+  <div class="viewer">
+    <p>时间：2026 年 6 月 2 日–21 日，德国科隆<a class="cite d1" href="#">[2]</a>，共 32 支战队参赛<a class="cite d2" href="#">[4]</a>。</p>
+    <p>另一场正在进行的赛事是 BLAST Bounty 2026 Season 2 Finals<a class="cite d3" href="#">[8]</a>。</p>
+    <div class="statusbar"></div>
+  </div>
+</section>
+
+<div class="rulebox">
+  <b>补充说明</b><br />
+  · 四个候选的 hover 命中逻辑是共用的（在 NSTextView 里按字符位置判断是否落在 <code>.link</code> 区间），
+  差别只在「拿到之后怎么呈现」，所以<b>先选形态、后续要换成本不高</b>。<br />
+  · 若选 B/C/D 的<b>带 title 版本</b>，我会一并把检索结果的 <code>url → title</code>
+  随 item 下发；这次改造对 hosted 路径同样生效，两条链路的 hover 体验一致。<br />
+  · 若想零改造先上，可选<b>任一候选的「仅 URL」版</b>：此时提示里显示站点域名
+  （如 <code>hltv.org</code>）与完整 URL，没有标题。
+</div>

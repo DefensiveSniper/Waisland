@@ -1,0 +1,111 @@
+[
+  {
+    "name": "space_create",
+    "approval": "safe_write",
+    "description": "新建一个**空间**:常驻在 WAI 主窗口「空间」页的一个小网页,由你写代码、持续维护。用户说「做一个每天更新的新闻看板」「给我做个音乐播放器」「做个 X 的仪表盘」这类要一直摆着、内容会变的东西时用;一次性的预览不用它。建好后是 ~/.wai/spaces/<编号>/ 一个文件夹(index.html 入口、data/ 放内容数据、files/ 放用户导入的文件),返回编号、目录和页面能用的 window.wai 简表。之后页面文件用平常改文件的工具直接改,页面会自己重载;写完用 space_inspect 看渲染结果。",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "icon_svg"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "编号,也是目录名和 wai-space:// 链接的主机名:小写英文、数字和连字符,如 news-board、music-player。名称是中文时一定要给,不给会按名称生成成 space、space-2 这种看不出是什么的编号;重名会自动加数字。"
+        },
+        "name": {
+          "type": "string",
+          "description": "空间名称,如「科技新闻」;编号由它生成"
+        },
+        "icon_svg": {
+          "type": "string",
+          "description": "空间的图标,一段完整的 SVG,存成 icon.svg 显示在空间列表里。按 45×45 设计(viewBox=\"0 0 45 45\"),整块铺满、自带圆角底色,图形简洁、一眼认出是什么,别用文字;应用是深色界面。"
+        },
+        "description": {
+          "type": "string",
+          "description": "一句话说明,显示在空间列表里"
+        },
+        "html": {
+          "type": "string",
+          "description": "完整的 index.html;不给就写一页用了 --wai-* 配色变量的空白骨架"
+        }
+      }
+    }
+  },
+  {
+    "name": "space_list",
+    "approval": "read_only",
+    "description": "列出全部空间:编号、名称、说明、图标、目录、更新时间,以及绑定的定时任务。用户提到某个空间、要改它或删它之前先用它找到编号。",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "space_update",
+    "approval": "safe_write",
+    "description": "改一个空间的名称、图标或说明(只传要改的)。编号与目录不变;页面文件不用它改,直接改文件夹里的文件。",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "空间编号"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "icon_svg": {
+          "type": "string",
+          "description": "换一个图标:完整的 SVG,要求同 space_create"
+        }
+      }
+    }
+  },
+  {
+    "name": "space_delete",
+    "approval": "destructive",
+    "description": "删除一个空间:整个文件夹移到废纸篓,并删掉绑定到它的定时任务。用户明确说不要这个空间了才用。",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "空间编号"
+        }
+      }
+    }
+  },
+  {
+    "name": "space_inspect",
+    "approval": "read_only",
+    "description": "在离屏网页里载入一个空间(等载完或 5 秒),返回截图(存成 PNG 给文件路径,要看图用 view_image 打开)、页面脚本报错和失败的 wai.fetch 调用。写完或改完页面后用它自查;有报错就改到没有为止。",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "空间编号"
+        }
+      }
+    }
+  }
+]

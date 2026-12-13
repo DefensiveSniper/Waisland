@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webauthn probe</title>
+<body>
+<script>
+  // 模拟网站的二次验证:向浏览器要一个安全密钥/通行密钥的断言
+  const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
+  navigator.credentials.get({publicKey: {challenge, rpId: 'localhost', timeout: 15000, userVerification: 'preferred',
+    allowCredentials: location.hash === '#hybrid' ? [{type: 'public-key', id: new Uint8Array(16), transports: ['hybrid', 'usb']}] : []}})
+    .then(() => document.title = 'webauthn resolved')
+    .catch(e => document.title = 'webauthn rejected ' + e.name);
+</script>
+</body>

@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>科研通 MCP 工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #eef1f4; --panel: #f8f9fb; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9;
+  --accent: #d0532f; --store: #1d7a72; --timer: #b7791f; --ext: #556270; --err: #b42318;
+  --node: #ffffff; --code-bg: #e7ecf0;
+  --f-display: "IBM Plex Sans Condensed", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --f-body: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171c; --panel: #171e25; --ink: #dfe6ec; --muted: #94a1ad; --rule: #2c3640;
+    --accent: #f07a53; --store: #4fb8ad; --timer: #e0a645; --ext: #9aa7b3; --err: #f97066;
+    --node: #1e262e; --code-bg: #10161b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171c; --panel: #171e25; --ink: #dfe6ec; --muted: #94a1ad; --rule: #2c3640;
+  --accent: #f07a53; --store: #4fb8ad; --timer: #e0a645; --ext: #9aa7b3; --err: #f97066;
+  --node: #1e262e; --code-bg: #10161b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.65; }
+.wrap { padding: 0 16px; max-width: 1200px; margin: 0 auto; }
+header { padding: 32px 0 8px; }
+h1 { font-family: var(--f-display); font-weight: 600; font-size: 30px; margin: 0 0 6px; }
+h2 { font-family: var(--f-display); font-weight: 600; font-size: 21px; margin: 44px 0 6px; padding-top: 14px; border-top: 1px solid var(--rule); }
+h3 { font-family: var(--f-mono); font-weight: 500; font-size: 16px; margin: 0; }
+p { margin: 6px 0; max-width: 80ch; }
+.lede { color: var(--muted); max-width: 76ch; }
+.muted { color: var(--muted); }
+code { font-family: var(--f-mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; margin: 12px 0; }
+.scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroller svg { display: block; min-width: 940px; width: 100%; height: auto; }
+.cap { font-family: var(--f-display); font-weight: 600; font-size: 15px; margin: 0 0 8px; }
+
+/* 流程图 */
+svg .n rect { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
+svg .n.tool rect { stroke: var(--accent); stroke-width: 1.8; }
+svg .n.ext rect { stroke: var(--ext); stroke-dasharray: 5 3; }
+svg .n.store rect { stroke: var(--store); stroke-width: 1.6; }
+svg .n.timer rect { stroke: var(--timer); stroke-width: 1.6; }
+svg .n.err rect { stroke: var(--err); stroke-dasharray: 4 3; stroke-width: 1.4; }
+svg .d polygon { fill: var(--panel); stroke: var(--ink); stroke-width: 1.1; }
+svg text { fill: var(--ink); font-family: var(--f-body); text-anchor: middle; }
+svg .t { font-size: 13px; font-weight: 600; }
+svg .tool .t { font-family: var(--f-mono); font-weight: 500; font-size: 12.5px; fill: var(--accent); }
+svg .s { font-size: 11px; fill: var(--muted); }
+svg .lbl { font-size: 11.5px; fill: var(--muted); }
+svg .gate { fill: var(--timer); font-weight: 600; }
+svg .e { fill: none; stroke: var(--ink); stroke-width: 1.2; marker-end: url(#arw); }
+svg .e.dash { stroke-dasharray: 5 4; stroke: var(--muted); }
+svg marker path { fill: var(--ink); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 18px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1.6px solid var(--rule); background: var(--node); }
+.legend .lg-tool::before { border-color: var(--accent); }
+.legend .lg-ext::before { border-color: var(--ext); border-style: dashed; }
+.legend .lg-store::before { border-color: var(--store); }
+.legend .lg-timer::before { border-color: var(--timer); }
+.legend .lg-err::before { border-color: var(--err); border-style: dashed; }
+
+/* 工具卡 */
+.tools { display: grid; gap: 14px; }
+.tool-card { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px; min-width: 0; }
+.tool-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 4px; }
+.chip { font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.chip.ro { color: var(--store); }
+.chip.sw { color: var(--ext); }
+.chip.ds { color: var(--timer); }
+.io { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.io > div { min-width: 0; }
+.io h4 { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+pre { margin: 0; font-family: var(--f-mono); font-size: 12px; line-height: 1.55; background: var(--code-bg); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+ul.fail { margin: 8px 0 0; padding-left: 20px; }
+ul.fail li { margin: 2px 0; }
+@media (max-width: 760px) { .io { grid-template-columns: 1fr; } h1 { font-size: 25px; } }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+th { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+.tablewrap { overflow-x: auto; }
+.tablewrap table { min-width: 640px; }
+ol.steps { padding-left: 20px; margin: 6px 0; }
+ol.steps li { margin: 4px 0; max-width: 82ch; }
+footer { margin: 40px 0 48px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>科研通 MCP 工具</h1>
+  <p class="lede">把 <code>~/Project/ablesci</code> 里的登录、会话复活、签到和文献求助接进岛内 MCP 服务（<code>127.0.0.1:8731/mcp</code>），模型拆成 7 个工具调用。首次登录由用户在终端跑一条命令，把邮箱和密码存进钥匙串，之后 cookie 由工具自己续，过期时从钥匙串取账密重新登录，密码从不经过模型。等待应助交给已有的定时任务轮询，因为单次 MCP 调用最多 120 秒。发布和采纳只在岛处于 Ask 档时弹确认卡。</p>
+  <p class="muted" style="font-size:12.5px">设计稿，写代码之前的版本。2026-10-27</p>
+</header>
+
+<main class="wrap">
+
+<h2>流程图</h2>
+<div class="legend">
+  <span class="lg-tool">MCP 工具（模型调用）</span>
+  <span class="lg-ext">站点请求</span>
+  <span class="lg-store">磁盘状态</span>
+  <span class="lg-timer">定时任务</span>
+  <span class="lg-err">停下并返回给模型</span>
+  <span>菱形是判断</span>
+</div>
+
+<div class="panel">
+  <p class="cap">一、会话守卫（每个工具调用前都先过一遍）</p>
+  <div class="scroller">
+  <svg viewBox="0 0 1120 330" role="img" aria-label="会话守卫流程">
+    <defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <g class="n store"><rect x="20" y="40" width="180" height="56" rx="8"/><text class="t" x="110" y="64">读 state.json</text><text class="s" x="110" y="83">只有 cookie，没有密码</text></g>
+    <g class="n ext"><rect x="240" y="40" width="190" height="56" rx="8"/><text class="t" x="335" y="64">带 cookie 请求</text><text class="s" x="335" y="83">30 天票据自动重建会话</text></g>
+    <g class="d"><polygon points="480,68 560,34 640,68 560,102"/><text class="t" x="560" y="73">要求登录？</text></g>
+    <g class="n"><rect x="700" y="40" width="180" height="56" rx="8"/><text class="t" x="790" y="64">执行本步业务</text><text class="s" x="790" y="83">签到、发布、查询、下载</text></g>
+    <g class="n store"><rect x="920" y="40" width="180" height="56" rx="8"/><text class="t" x="1010" y="64">写回 cookie</text><text class="s" x="1010" y="83">原子写入，权限 600</text></g>
+
+    <g class="d"><polygon points="470,182 560,148 650,182 560,216"/><text class="t" x="560" y="187">钥匙串有账密？</text></g>
+    <g class="n err"><rect x="240" y="154" width="190" height="56" rx="8"/><text class="t" x="335" y="178">need_credentials</text><text class="s" x="335" y="197">附终端登录命令，转给用户</text></g>
+    <g class="n ext"><rect x="700" y="154" width="180" height="56" rx="8"/><text class="t" x="790" y="178">重新登录</text><text class="s" x="790" y="197">取 csrf，remember=1</text></g>
+    <g class="d"><polygon points="930,182 1010,148 1090,182 1010,216"/><text class="t" x="1010" y="187">登录成功？</text></g>
+    <g class="n err"><rect x="920" y="252" width="180" height="56" rx="8"/><text class="t" x="1010" y="276">login_failed</text><text class="s" x="1010" y="295">附站点原话</text></g>
+
+    <path class="e" d="M200,68 L238,68"/>
+    <path class="e" d="M430,68 L478,68"/>
+    <path class="e" d="M640,68 L698,68"/><text class="lbl" x="669" y="60">否</text>
+    <path class="e" d="M880,68 L918,68"/>
+    <path class="e" d="M560,102 L560,146"/><text class="lbl" x="574" y="130">是</text>
+    <path class="e" d="M470,182 L432,182"/><text class="lbl" x="451" y="174">否</text>
+    <path class="e" d="M650,182 L698,182"/><text class="lbl" x="674" y="174">是</text>
+    <path class="e" d="M880,182 L928,182"/>
+    <path class="e" d="M1010,148 L1010,124 L820,124 L820,98"/><text class="lbl" x="915" y="117">是，重试原请求一次</text>
+    <path class="e" d="M1010,216 L1010,250"/><text class="lbl" x="1024" y="238">否</text>
+  </svg>
+  </div>
+  <p class="muted">站点识别「要求登录」的方式沿用签到脚本：返回里带 <code>need-login</code>、「需要登录」或「登录才可以」。只重试一次，避免账密错误时反复撞登录接口。</p>
+</div>
+
+<div class="panel">
+  <p class="cap">二、每日签到</p>
+  <div class="scroller">
+  <svg viewBox="0 0 1100 140" role="img" aria-label="签到流程">
+    <defs><marker id="arw2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <g class="n"><rect x="10" y="40" width="155" height="56" rx="8"/><text class="t" x="87" y="64">模型调用</text><text class="s" x="87" y="83">用户开口或已有任务到点</text></g>
+    <g class="n tool"><rect x="195" y="40" width="155" height="56" rx="8"/><text class="t" x="272" y="64">ablesci_signin</text><text class="s" x="272" y="83">任何档位都不弹卡</text></g>
+    <g class="n"><rect x="380" y="40" width="155" height="56" rx="8"/><text class="t" x="457" y="64">会话守卫</text><text class="s" x="457" y="83">见第一张图</text></g>
+    <g class="n ext"><rect x="565" y="40" width="155" height="56" rx="8"/><text class="t" x="642" y="64">GET /user/sign</text><text class="s" x="642" y="83">站点签到接口</text></g>
+    <g class="n"><rect x="750" y="40" width="155" height="56" rx="8"/><text class="t" x="827" y="64">判定结果</text><text class="s" x="827" y="83">success 和 already 都算成功</text></g>
+    <g class="n ext"><rect x="935" y="40" width="155" height="56" rx="8"/><text class="t" x="1012" y="64">读首页积分</text><text class="s" x="1012" y="83">补齐积分和连续天数</text></g>
+    <path class="e" style="marker-end:url(#arw2)" d="M165,68 L193,68"/>
+    <path class="e" style="marker-end:url(#arw2)" d="M350,68 L378,68"/>
+    <path class="e" style="marker-end:url(#arw2)" d="M535,68 L563,68"/>
+    <path class="e" style="marker-end:url(#arw2)" d="M720,68 L748,68"/>
+    <path class="e" style="marker-end:url(#arw2)" d="M905,68 L933,68"/>
+  </svg>
+  </div>
+  <p class="muted">今天已签过时站点返回 <code>code=1</code>，工具照样报 <code>ok: true</code>、<code>status: "already"</code>。这里只做工具，不内置定时；要每天自动签，由用户在会话里让 wai 用 <code>jobs_add</code> 建任务。</p>
+</div>
+
+<div class="panel">
+  <p class="cap">三、文献求助全链路</p>
+  <div class="scroller">
+  <svg viewBox="0 0 1120 500" role="img" aria-label="文献求助流程">
+    <defs><marker id="arw3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <!-- 第一行：发布 -->
+    <g class="n"><rect x="20" y="40" width="180" height="56" rx="8"/><text class="t" x="110" y="64">用户给标题或 DOI</text><text class="s" x="110" y="83">模型检索补全另一项</text></g>
+    <g class="n tool"><rect x="245" y="40" width="180" height="56" rx="8"/><text class="t" x="335" y="64">ablesci_assist_publish</text><text class="s gate" x="335" y="83">Ask 档弹确认卡：花 10 积分</text></g>
+    <g class="n ext"><rect x="470" y="40" width="180" height="56" rx="8"/><text class="t" x="560" y="64">预检，然后发布</text><text class="s" x="560" y="83">预检 code=0 才发</text></g>
+    <g class="n"><rect x="695" y="40" width="180" height="56" rx="8"/><text class="t" x="785" y="64">拿到求助 id</text><text class="s" x="785" y="83">例如 O5Byl6</text></g>
+    <g class="n timer"><rect x="920" y="40" width="180" height="56" rx="8"/><text class="t" x="1010" y="64">jobs_add 每 10 分钟</text><text class="s" x="1010" y="83">prompt 写明 id、题目、DOI</text></g>
+    <path class="e" style="marker-end:url(#arw3)" d="M200,68 L243,68"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M425,68 L468,68"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M650,68 L693,68"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M875,68 L918,68"/>
+
+    <!-- 第二行：轮询 -->
+    <g class="n tool"><rect x="920" y="170" width="180" height="56" rx="8"/><text class="t" x="1010" y="194">ablesci_assist_status</text><text class="s" x="1010" y="213">只读，查一次就返回</text></g>
+    <g class="d"><polygon points="640,198 720,164 800,198 720,232"/><text class="t" x="720" y="203">求助状态</text></g>
+    <g class="n"><rect x="245" y="170" width="185" height="56" rx="8"/><text class="t" x="337" y="194">closed、rejected：结束</text><text class="s" x="337" y="213">jobs_remove，告诉用户</text></g>
+    <path class="e" style="marker-end:url(#arw3)" d="M1010,96 L1010,168"/><text class="lbl" x="1040" y="137">到点</text>
+    <path class="e" style="marker-end:url(#arw3)" d="M920,198 L802,198"/>
+    <path class="e dash" style="marker-end:url(#arw3)" d="M720,164 L720,132 L960,132 L960,98"/><text class="lbl" x="840" y="125">waiting、unknown：下一轮再看</text>
+    <path class="e" style="marker-end:url(#arw3)" d="M640,198 L432,198"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M720,232 L720,264 L110,264 L110,298"/><text class="lbl" x="415" y="257">confirm：有人上传了文件</text>
+
+    <!-- 第三行：下载、校验、采纳 -->
+    <g class="n tool"><rect x="20" y="300" width="180" height="56" rx="8"/><text class="t" x="110" y="324">ablesci_assist_download</text><text class="s" x="110" y="343">换一次性令牌取文件</text></g>
+    <g class="n tool"><rect x="245" y="300" width="180" height="56" rx="8"/><text class="t" x="335" y="324">ablesci_assist_verify</text><text class="s" x="335" y="343">大小、魔数、标题、DOI</text></g>
+    <g class="d"><polygon points="475,328 555,294 635,328 555,362"/><text class="t" x="555" y="333">校验通过？</text></g>
+    <g class="n tool"><rect x="690" y="300" width="190" height="56" rx="8"/><text class="t" x="785" y="324">ablesci_assist_accept</text><text class="s gate" x="785" y="343">Ask 档弹确认卡：不可撤回</text></g>
+    <g class="n"><rect x="920" y="300" width="180" height="56" rx="8"/><text class="t" x="1010" y="324">jobs_remove 收尾</text><text class="s" x="1010" y="343">告诉用户文件路径</text></g>
+    <g class="n err"><rect x="430" y="422" width="250" height="56" rx="8"/><text class="t" x="555" y="446">jobs_remove，校验明细交给用户</text><text class="s" x="555" y="465">绝不驳回：违规驳回扣 2–5 倍积分</text></g>
+    <path class="e" style="marker-end:url(#arw3)" d="M200,328 L243,328"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M425,328 L473,328"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M635,328 L688,328"/><text class="lbl" x="660" y="320">是</text>
+    <path class="e" style="marker-end:url(#arw3)" d="M880,328 L918,328"/>
+    <path class="e" style="marker-end:url(#arw3)" d="M555,362 L555,420"/><text class="lbl" x="569" y="396">否</text>
+  </svg>
+  </div>
+  <p class="muted">等待应助可能要几十分钟，不能塞进一次工具调用。发布成功后模型用已有的 <code>jobs_add</code> 建一条每 10 分钟的任务，每轮只调一次 <code>ablesci_assist_status</code>；没变化就直接结束这一轮，有人上传才往下走。下载、校验、采纳也都在这条任务的轮次里完成；岛在 Ask 档时，采纳前用户要在岛上点确认卡。四条出口都先删任务：已完结、被驳回、采纳成功、校验不过，免得下一轮又看到 confirm 重复下载。<code>unknown</code> 按 waiting 处理，连续 3 轮都是 unknown 就删任务，用 <code>tell_user</code> 把详情页链接交给用户；计数记在任务的 scratch 里。各条出口要告诉用户的话也都走 <code>tell_user</code>，任务开着上报时由主会话转告。</p>
+</div>
+
+<h2>调用链</h2>
+<div class="panel">
+  <ol class="steps">
+    <li>模型在岛内会话里调 <code>ablesci_*</code> 工具，wai 的 MCP 客户端把请求发到 <code>127.0.0.1:8731/mcp</code>。</li>
+    <li><code>EventKitHTTPServer</code> 的 <code>callTool</code> 分到科研通分支。调的是 publish 或 accept 时，按调用方会话的档位决定：Ask 档先在岛上弹确认卡，用户点确认才往下走，点取消返回 <code>user_declined</code>；Auto 和 Bypass 档直接往下走。没有会话 key 的调用按主会话档位算。</li>
+    <li>起 <code>python3 tools/ablesci/ablesci_mcp.py &lt;工具名&gt;</code>，参数走 stdin JSON，结果走 stdout JSON，写法同现有的 <code>runEvolveScript</code>，环境变量只多一个 <code>ABLESCI_STATE</code>。</li>
+    <li>脚本先过会话守卫，再请求 ablesci.com，最后把 cookie 写回 <code>~/.wai/ablesci/state.json</code>。需要重新登录时，脚本自己用 <code>/usr/bin/security</code> 读钥匙串，Swift 不经手密码。</li>
+    <li>Swift 把 stdout 原样放进 MCP 返回的 <code>content[0].text</code>；脚本退出码非 0 时 <code>isError: true</code>。</li>
+  </ol>
+  <p class="muted">每个子进程限时 100 秒，留出 MCP 默认 120 秒超时的余量。下载请求的读超时相应设成 90 秒。</p>
+</div>
+
+<h2>工具定义</h2>
+<p class="muted">下面的「输出」是 <code>content[0].text</code> 里那段 JSON。失败时同样返回 JSON，<code>ok: false</code> 加一个 <code>error</code> 代码和站点原话，模型按代码决定下一步。七个工具都登记进 <code>toolAnnotations</code>，而且全部标成不触发内核审批：内核只看注解、不看档位，标成破坏性会让 Auto 档也弹卡。publish 和 accept 的确认卡改由岛自己按档位弹，做法同现有的 <code>propose_skill_revision</code>。</p>
+
+<div class="tools">
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_status</h3><span class="chip ro">只读，不弹卡</span></div>
+  <p>查看登录状态、积分、连续签到天数和 30 天票据的到期日。会话失效且钥匙串有账密时顺带复活。用户问「科研通还登着吗」「我有多少积分」时用。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "logged_in": true,
+  "email": "you@example.com",
+  "credentials_saved": true,
+  "points": 128,
+  "sign_days": 15,
+  "identity_expires_at": "2026-11-26",
+  "relogged": false,
+  "last_sign": {
+    "status": "already",
+    "at": "2026-10-27T08:30:12+08:00"
+  }
+}</pre></div>
+  </div>
+  <ul class="fail"><li><code>need_credentials</code>：会话失效，钥匙串里没有账密。返回里带 <code>login_command</code>，模型原样转给用户，见下方「首次登录」。</li><li><code>login_failed</code>：钥匙串里的账密被站点拒绝，同样附 <code>login_command</code>，让用户重跑一次。</li></ul>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_signin</h3><span class="chip sw">写入，不弹卡</span></div>
+  <p>签到一次。今天已签返回 <code>already</code>，也算成功，重复调用无副作用。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "status": "success",
+  "msg": "签到成功，获得 3 积分",
+  "points": 131,
+  "sign_days": 16,
+  "relogged": false
+}
+// status 取值：success | already |
+//   need_credentials | login_failed | error</pre></div>
+  </div>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_assist_publish</h3><span class="chip ds">花积分，Ask 档弹确认卡</span></div>
+  <p>发布一条文献求助，悬赏固定 10 积分。先过站点预检，通过后才真正发布。确认卡上展示题目、DOI 和「悬赏 10 积分」。</p>
+  <p>参数由模型自己填，用户只需给标题或 DOI 之一。调用前模型先检索：只有 DOI 时查 Crossref 或出版商页面拿到正式标题；只有标题时用 <code>web_search</code> 找到这篇的 DOI 和页面链接。检索结果唯一且吻合就直接填参数发布；有几篇同名、或者查不到，就把候选列给用户选，不猜。标题必须填正式标题，因为下载后的校验以它为唯一硬门槛。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title"],
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "检索确认后的正式标题，用原文语言；校验以它为准"
+    },
+    "doi": {
+      "type": "string",
+      "description": "如 10.1109/CVPR.2016.90；检索到就传，校验时作佐证"
+    },
+    "url": {
+      "type": "string",
+      "description": "文献页面链接"
+    },
+    "note": {
+      "type": "string",
+      "description": "给应助者的说明，如要正式版、要补充材料"
+    }
+  }
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "id": "O5Byl6",
+  "url": "https://www.ablesci.com/assist/detail?id=O5Byl6",
+  "point": 10,
+  "close_at": "2026-11-03 20:15",
+  "precheck": "可以发布"
+}</pre></div>
+  </div>
+  <ul class="fail"><li><code>precheck_failed</code>：站点预检不过，比如重复求助、积分不足，原话放在 <code>msg</code>。</li><li><code>user_declined</code>：Ask 档下用户在确认卡上点了取消。</li><li><code>need_credentials</code>、<code>login_failed</code>：同会话守卫。</li></ul>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_assist_status</h3><span class="chip ro">只读，不弹卡</span></div>
+  <p>查一次求助状态，立刻返回。状态只认详情页 <code>&lt;title&gt;</code> 里的【状态】，正文里的「待确认」会出现在撤销驳回的提示文案里，全文匹配会误判。<code>waiting</code> 是求助中；<code>confirm</code> 是有人上传了文件，等你确认；<code>closed</code> 是已完结或已关闭；<code>rejected</code> 是已驳回；<code>unknown</code> 是标题里没认出状态。定时任务每轮调它一次。</p>
+  <p>下载页 id 和求助 id 是两个不同的标识，求助 id 打不开下载页，只会得到一页「请求出错」。所以这里顺带从详情页的下载链接里解析出 <code>download_id</code>。页面上取不到 <code>file_id</code> 时用 <code>download_id</code> 代替，和脚本的做法一致。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "publish 返回的求助 id"
+    }
+  }
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "id": "O5Byl6",
+  "state": "confirm",
+  "file_id": "AWDPRM",
+  "download_id": "AWDPRM",
+  "file_name": "20261027135932-ecf9b72d-814.pdf"
+}
+// state 取值：waiting | confirm | closed |
+//   rejected | unknown
+// 还没人上传时 file_id、download_id、
+//   file_name 均为空串</pre></div>
+  </div>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_assist_download</h3><span class="chip sw">写入，不弹卡</span></div>
+  <p>下载应助文件，默认存到 <code>~/Downloads/</code>；用户指定了目标路径就传 <code>out_dir</code>，目录不存在时自动建。模型只传求助 id，脚本先查详情页拿到下载页 id，取不到就报 <code>no_file</code>，不拿求助 id 去碰运气。之后分两段：先打开下载页拿内嵌配置，再换 5 分钟有效的一次性令牌，最后到 filehub 取文件。同名文件追加序号，不覆盖。下载过的路径记进 <code>state.json</code>，verify 只认这些文件。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "求助 id；脚本自己去详情页取下载链接"
+    },
+    "out_dir": {
+      "type": "string",
+      "description": "保存目录，支持 ~；用户没指定就不传，默认 ~/Downloads/"
+    }
+  }
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "path": "/Users/you/Downloads/Deep_Residual_Learning_CVPR2016.pdf",
+  "bytes": 287724,
+  "expected_size": 287724,
+  "sha256": "9f2c…e41a",
+  "magic": "%PDF-",
+  "output_filename": "Deep_Residual_Learning_CVPR2016.pdf"
+}</pre></div>
+  </div>
+  <ul class="fail"><li><code>no_file</code>：下载页没有配置，可能无权限或文件已删。</li><li><code>token_failed</code>：取下载令牌被拒，原话放在 <code>msg</code>。</li></ul>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_assist_verify</h3><span class="chip ro">只读，不弹卡</span></div>
+  <p>校验下载的文件。传输完整性是硬门槛：大小和 <code>expected_size</code> 一致、<code>%PDF-</code> 魔数、能解析、有正文。内容上只有标题是硬门槛：元数据 Title 相似度达到门槛，或者首页前 2000 字符的标题区里精确命中；不查全文，因为别的论文会在参考文献里印出完整标题。DOI、作者、关键词都只作佐证：arXiv 版 PDF 常常只印 <code>arXiv:id</code>，不印 DOI，所以 DOI 会按原串、去标点串、<code>arXiv:id</code> 和末段标识依次去找。通过的结果按「求助 id + sha256」记进 <code>state.json</code>，供采纳时核对。只接受 download 下载过的文件，任意本地路径一律拒绝。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "path"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "求助 id，校验结果记在它名下"
+    },
+    "path": {
+      "type": "string",
+      "description": "download 返回的 path"
+    },
+    "expected_size": {
+      "type": "integer",
+      "description": "download 返回的 expected_size"
+    },
+    "title": {
+      "type": "string",
+      "description": "求助时的标题；给了就是硬门槛"
+    },
+    "doi": {
+      "type": "string",
+      "description": "求助时的 DOI；只作佐证，没命中不判失败"
+    },
+    "keywords": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选关键词，只作参考"
+    },
+    "threshold": {
+      "type": "number",
+      "description": "标题相似度门槛，默认 0.6"
+    }
+  }
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "confidence": "high",
+  "checks": [
+    { "name": "大小与 expected_size 一致", "ok": true, "detail": "287724 vs 287724" },
+    { "name": "PDF 魔数", "ok": true, "detail": "%PDF-1.5" },
+    { "name": "可解析", "ok": true, "detail": "9 页" },
+    { "name": "有正文", "ok": true, "detail": "7514 词" }
+  ],
+  "content_checks": [
+    { "name": "标题匹配 (≥0.60)", "ok": true, "detail": "相似度 1.00 (head)" },
+    { "name": "DOI 命中正文", "ok": true, "detail": "以 原串 命中" },
+    { "name": "作者命中 (≥1)", "ok": true, "detail": "3/4 命中" }
+  ],
+  "detail": {
+    "title_similarity": 1.0,
+    "matched_in": "head",
+    "title_detail": { "meta": 0.0, "exact_head": 1.0 },
+    "doi_found": true,
+    "doi_matched_as": "原串",
+    "authors": ["Kaiming He", "Xiangyu Zhang"]
+  },
+  "sha256": "9f2c…e41a",
+  "words": 7514
+}
+// matched_in：metadata | head | none
+// confidence：high 全过，medium 至多一项佐证没过，
+//   low 标题对不上（此时 ok 为 false）
+//   或佐证没过两项以上</pre></div>
+  </div>
+</section>
+
+<section class="tool-card">
+  <div class="tool-head"><h3>ablesci_assist_accept</h3><span class="chip ds">不可撤回，Ask 档弹确认卡</span></div>
+  <p>采纳应助文件，积分转给应助者。必须带上一次 <code>ok: true</code> 校验返回的 <code>sha256</code>，和记录对不上就直接拒绝，不发请求，也不弹卡。确认卡上展示题目、文件名和校验置信度。</p>
+  <div class="io">
+    <div><h4>输入</h4><pre>{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "file_id", "sha256"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "求助 id"
+    },
+    "file_id": {
+      "type": "string",
+      "description": "status 返回的 file_id"
+    },
+    "sha256": {
+      "type": "string",
+      "description": "verify 通过时返回的 sha256"
+    },
+    "note": {
+      "type": "string",
+      "description": "给应助者的话，默认「感谢应助，文件校验无误」"
+    }
+  }
+}</pre></div>
+    <div><h4>输出</h4><pre>{
+  "ok": true,
+  "id": "O5Byl6",
+  "msg": "采纳成功"
+}</pre></div>
+  </div>
+  <ul class="fail"><li><code>not_verified</code>：这个 id 下没有对应 sha256 的通过记录。</li><li><code>user_declined</code>：Ask 档下用户在确认卡上点了取消。</li><li><code>accept_failed</code>：站点拒绝，原话放在 <code>msg</code>。</li></ul>
+</section>
+
+</div>
+
+<p style="margin-top:14px">不提供驳回工具。站点规定违规驳回扣 2 到 5 倍积分，校验不过时只把明细交给用户，由用户自己在网页上处理。</p>
+
+<h2>首次登录</h2>
+<div class="panel">
+  <p>不加设置界面。任何工具遇到 <code>need_credentials</code> 或 <code>login_failed</code>，返回里都带一条拼好真实脚本路径的命令，模型原样转给用户，请用户在终端执行：</p>
+  <pre>python3 &lt;tools&gt;/ablesci/ablesci_mcp.py login --email you@example.com --password '你的密码'</pre>
+  <p style="margin-top:10px"><code>login</code> 子命令依次做三件事：</p>
+  <ol class="steps">
+    <li>用 <code>remember=1</code> 登录一次，拿到 30 天票据 <code>_identity-frontend</code>。</li>
+    <li>登录成功才写钥匙串：<code>security add-generic-password -U -s wai.ablesci -a &lt;邮箱&gt; -w &lt;密码&gt;</code>，邮箱同时记进 <code>state.json</code>。失败时什么都不写，直接打印站点原话。</li>
+    <li>cookie 写进 <code>~/.wai/ablesci/state.json</code>，打印登录结果和当前积分。</li>
+  </ol>
+  <p>之后每次工具调用都把站点刷新过的 cookie 写回去。票据过期、站点要求重新登录时，脚本用 <code>security find-generic-password -s wai.ablesci -a &lt;邮箱&gt; -w</code> 取出密码重新登录，用户无感。钥匙串条目由 <code>/usr/bin/security</code> 写入、也由它读取，系统不会弹钥匙串授权框，也不受岛重新签名的影响。</p>
+  <p>需要登录时，工具返回的样子：</p>
+  <pre>{
+  "ok": false,
+  "error": "need_credentials",
+  "msg": "科研通会话已失效，钥匙串里没有账号",
+  "login_command": "python3 /Applications/Waisland.app/Contents/Resources/tools/ablesci/ablesci_mcp.py login --email &lt;邮箱&gt; --password '&lt;密码&gt;'"
+}</pre>
+  <p class="muted" style="margin-top:8px">模型只转达命令，不代填、不询问密码。用户执行完回到对话说一声，模型重试刚才失败的那一步。</p>
+</div>
+
+<h2>需要你提供的信息</h2>
+<div class="panel tablewrap">
+<table>
+  <thead><tr><th>信息</th><th>用途</th><th>怎么给</th><th>存在哪里</th></tr></thead>
+  <tbody>
+    <tr><td>科研通邮箱和密码</td><td>首次登录，以及之后 cookie 过期时自动重新登录</td><td>终端执行一次 <code>login</code> 命令</td><td>钥匙串（邮箱另存一份在 state.json）</td></tr>
+    <tr><td>要求助的文献</td><td>标题或 DOI 给一个就行，模型检索补全另一项；版本、补充材料等要求可以顺带说。悬赏固定 10 积分</td><td>对话里说</td><td>不保存</td></tr>
+    <tr><td>文件保存位置</td><td>默认 <code>~/Downloads/</code>，想放别处就在对话里说</td><td>对话里说，模型传 <code>out_dir</code></td><td>不保存</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="muted">首次接入时把 <code>~/Project/ablesci/ablesci_state.json</code> 的 cookie 迁到 <code>~/.wai/ablesci/state.json</code>，票据没过期就不用先登录一次。本机已装 <code>pdfinfo</code> 和 <code>pdftotext</code>，校验所需依赖齐全。</p>
+
+<h2>接入情况</h2>
+<div class="panel">
+  <p>2026-10-27 已接入。脚本源自 <code>~/Project/ablesci</code> 的修复版，原目录未改动。</p>
+  <ol class="steps">
+    <li><code>app-desktop/tools/ablesci/</code>：<code>ablesci_signin.py</code> 只留登录、签到、cookie 序列化，去掉了把密码写进状态文件的命令行入口；<code>ablesci_assist.py</code> 改读 <code>ABLESCI_STATE</code>、与会话守卫共用 cookie、预检单独成步、失败带错误代码、同名不覆盖、请求超时 90 秒；<code>ablesci_mcp.py</code> 是入口，含会话守卫、钥匙串、下载与校验记录、采纳核对和终端 <code>login</code>。</li>
+    <li>Swift：<code>AbleSciTools.swift</code> 放工具定义与子进程调用，<code>IslandViewModel+LocalConfirm.swift</code> 放 Ask 档确认卡，<code>EventKitHTTPServer</code> 登记注解并分发。</li>
+    <li>测试：<code>tools/ablesci/test_ablesci.py</code> 13 条离线用例，<code>AbleSciToolsTests</code> 5 条。</li>
+    <li>登录态已从 <code>~/Project/ablesci/ablesci_state.json</code> 迁到 <code>~/.wai/ablesci/state.json</code>。旧文件里没有邮箱，所以钥匙串还是空的：票据 2026-11-26 到期前一切正常，到期前跑一次 <code>login</code> 命令即可自动续。</li>
+  </ol>
+</div>
+
+</main>
+<footer class="wrap">来源：<code>~/Project/ablesci</code> 的签到与求助脚本，<code>EventKitHTTPServer.swift</code> 的工具注册与注解规则。</footer>
+</body>
+</html>

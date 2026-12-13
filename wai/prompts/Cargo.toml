@@ -1,0 +1,25 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-prompts"
+version.workspace = true
+
+[lib]
+doctest = false
+name = "wai_prompts"
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+wai-context-fragments = { workspace = true }
+wai-git-utils = { workspace = true }
+wai-execpolicy = { workspace = true }
+wai-protocol = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-template = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

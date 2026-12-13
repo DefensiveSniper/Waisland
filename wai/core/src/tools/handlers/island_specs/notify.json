@@ -1,0 +1,20 @@
+[
+ {
+  "name": "tell_user",
+  "approval": "read_only",
+  "description": "把一段话交给用户。岛发起的后台轮(输入以带 body=\"hidden\" 的 <island_notice> 或 <island_job> 开头)里,你写的正文用户看不到;只有调用这个工具,话才会送到用户面前。值得说的一次说完,不值得打扰就不要调用,直接结束这一轮。定时任务运行中调用时,内容交给主会话,由它转告用户(任务关了上报时只记在首页)。普通对话里直接写回复,不用这个工具。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "给用户看的完整一段话,可以用 Markdown"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  }
+ }
+]

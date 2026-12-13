@@ -1,0 +1,46 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-memories-write"
+version.workspace = true
+
+[lib]
+name = "wai_memories_write"
+path = "src/lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+wai-analytics = { workspace = true }
+wai-core = { workspace = true }
+wai-config = { workspace = true }
+wai-features = { workspace = true }
+wai-git-utils = { workspace = true }
+wai-login = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-protocol = { workspace = true }
+wai-rollout = { workspace = true }
+wai-rollout-trace = { workspace = true }
+wai-secrets = { workspace = true }
+wai-state = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-output-truncation = { workspace = true }
+wai-utils-template = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["fs", "rt", "sync", "time"] }
+tracing = { workspace = true, features = ["log"] }
+uuid = { workspace = true, features = ["v4", "v5"] }
+
+[dev-dependencies]
+wai-models-manager = { workspace = true }
+core_test_support = { workspace = true }
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros"] }
+wiremock = { workspace = true }

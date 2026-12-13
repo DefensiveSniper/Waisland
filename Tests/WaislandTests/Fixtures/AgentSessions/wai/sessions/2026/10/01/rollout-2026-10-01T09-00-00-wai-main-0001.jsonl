@@ -1,0 +1,2 @@
+{"timestamp":"2026-10-01T09:00:00.000Z","type":"session_meta","payload":{"id":"wai-main-0001","timestamp":"2026-10-01T09:00:00.000Z","cwd":"/Users/example/Projects/demo","originator":"wai-island","cli_version":"0.1.0","source":"vscode"}}
+{"timestamp":"2026-10-01T09:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"主会话里的话"}}

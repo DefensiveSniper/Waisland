@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "用户在界面上停一条后台命令;结束后模型收到 `status=\"stopped\"` 的报告。",
+  "properties": {
+    "processId": {
+      "type": "string"
+    },
+    "threadId": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "processId",
+    "threadId"
+  ],
+  "title": "ThreadBackgroundTerminalStopParams",
+  "type": "object"
+}

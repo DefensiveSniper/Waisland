@@ -1,0 +1,29 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-code-mode"
+version.workspace = true
+
+[lib]
+doctest = false
+name = "wai_code_mode"
+path = "src/lib.rs"
+
+[features]
+sandbox = []
+
+[lints]
+workspace = true
+
+[dependencies]
+wai-protocol = { workspace = true }
+wai-utils-image = { workspace = true }
+rquickjs = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

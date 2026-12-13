@@ -1,0 +1,11 @@
+# OmniParser 视觉解析 sidecar 依赖(Python 3.11+;Apple 芯片走 MPS)
+# 首次运行会从 HuggingFace 拉
+# microsoft/OmniParser-v2.0 的 icon_detect/model.pt(~几十 MB)。
+torch
+torchvision
+ultralytics
+huggingface_hub
+pillow
+numpy<2
+pyobjc-framework-Vision   # 文字 OCR:macOS 原生 Vision(ANE,快、中文好、系统自带零权重)
+socksio        # SOCKS 代理环境必需:huggingface_hub 用 httpx 下权重,走 SOCKS 需要它

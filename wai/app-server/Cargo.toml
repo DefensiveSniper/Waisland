@@ -1,0 +1,112 @@
+[package]
+name = "wai-app-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wai-app-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "wai-app-server-test-notify-capture"
+path = "src/bin/notify_capture.rs"
+
+[lib]
+name = "wai_app_server"
+path = "src/lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+axum = { workspace = true, default-features = false, features = [
+    "http1",
+    "json",
+    "tokio",
+    "ws",
+] }
+wai-analytics = { workspace = true }
+wai-arg0 = { workspace = true }
+wai-config = { workspace = true }
+wai-connectors = { workspace = true }
+wai-core = { workspace = true }
+wai-exec-server = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-features = { workspace = true }
+wai-goal-extension = { workspace = true }
+wai-guardian = { workspace = true }
+wai-git-utils = { workspace = true }
+wai-file-watcher = { workspace = true }
+wai-hooks = { workspace = true }
+wai-shell-command = { workspace = true }
+wai-utils-cli = { workspace = true }
+wai-login = { workspace = true }
+wai-image-generation-extension = { workspace = true }
+wai-memories-extension = { workspace = true }
+wai-web-search-extension = { workspace = true }
+wai-memories-write = { workspace = true }
+wai-mcp = { workspace = true }
+wai-model-provider = { workspace = true }
+wai-models-manager = { workspace = true }
+wai-protocol = { workspace = true }
+wai-app-server-protocol = { workspace = true }
+wai-app-server-transport = { workspace = true }
+wai-rmcp-client = { workspace = true }
+wai-rollout = { workspace = true }
+wai-sandboxing = { workspace = true }
+wai-state = { workspace = true }
+wai-thread-store = { workspace = true }
+wai-tools = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-json-to-toml = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+futures = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+tokio = { workspace = true, features = [
+    "io-std",
+    "macros",
+    "process",
+    "rt-multi-thread",
+    "signal",
+] }
+tokio-util = { workspace = true }
+tracing = { workspace = true, features = ["log"] }
+tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "json"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+
+[dev-dependencies]
+wai-utils-pty = { workspace = true }
+app_test_support = { workspace = true }
+axum = { workspace = true, default-features = false, features = [
+    "http1",
+    "json",
+    "tokio",
+] }
+base64 = { workspace = true }
+wai-model-provider-info = { workspace = true }
+wai-utils-cargo-bin = { workspace = true }
+core_test_support = { workspace = true }
+flate2 = { workspace = true }
+pretty_assertions = { workspace = true }
+rmcp = { workspace = true, default-features = false, features = [
+    "elicitation",
+    "server",
+    "transport-streamable-http-server",
+] }
+shlex = { workspace = true }
+tar = { workspace = true }
+url = { workspace = true }
+wiremock = { workspace = true }

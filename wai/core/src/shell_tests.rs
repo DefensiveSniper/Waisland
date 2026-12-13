@@ -1,0 +1,116 @@
+use super::*;
+use std::path::PathBuf;
+use std::process::Command;
+
+#[test]
+#[cfg(target_os = "macos")]
+fn detects_zsh() {
+    let zsh_shell = get_shell(ShellType::Zsh, /*path*/ None).unwrap();
+
+    let shell_path = zsh_shell.shell_path;
+
+    assert_eq!(shell_path, std::path::Path::new("/bin/zsh"));
+}
+
+#[test]
+fn detects_bash() {
+    let bash_shell = get_shell(ShellType::Bash, /*path*/ None).unwrap();
+    let shell_path = bash_shell.shell_path;
+
+    assert!(
+        shell_path.file_name().and_then(|name| name.to_str()) == Some("bash"),
+        "shell path: {shell_path:?}",
+    );
+}
+
+#[test]
+fn can_run_on_shell_test() {
+    let cmd = "echo \"Works\"";
+    assert!(shell_works(
+        Some(ultimate_fallback_shell()),
+        cmd,
+        /*required*/ true
+    ));
+    assert!(shell_works(
+        get_shell(ShellType::Zsh, /*path*/ None),
+        cmd,
+        /*required*/ false
+    ));
+    assert!(shell_works(
+        get_shell(ShellType::Bash, /*path*/ None),
+        cmd,
+        /*required*/ true
+    ));
+    assert!(shell_works(
+        get_shell(ShellType::Sh, /*path*/ None),
+        cmd,
+        /*required*/ true
+    ));
+}
+
+fn shell_works(shell: Option<Shell>, command: &str, required: bool) -> bool {
+    if let Some(shell) = shell {
+        let args = shell.derive_exec_args(command, /*use_login_shell*/ false);
+        let output = Command::new(args[0].clone())
+            .args(&args[1..])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Works"));
+        true
+    } else {
+        !required
+    }
+}
+
+#[test]
+fn derive_exec_args() {
+    let test_bash_shell = Shell {
+        shell_type: ShellType::Bash,
+        shell_path: PathBuf::from("/bin/bash"),
+        shell_snapshot: empty_shell_snapshot_receiver(),
+    };
+    assert_eq!(
+        test_bash_shell.derive_exec_args("echo hello", /*use_login_shell*/ false),
+        vec!["/bin/bash", "-c", "echo hello"]
+    );
+    assert_eq!(
+        test_bash_shell.derive_exec_args("echo hello", /*use_login_shell*/ true),
+        vec!["/bin/bash", "-lc", "echo hello"]
+    );
+
+    let test_zsh_shell = Shell {
+        shell_type: ShellType::Zsh,
+        shell_path: PathBuf::from("/bin/zsh"),
+        shell_snapshot: empty_shell_snapshot_receiver(),
+    };
+    assert_eq!(
+        test_zsh_shell.derive_exec_args("echo hello", /*use_login_shell*/ false),
+        vec!["/bin/zsh", "-c", "echo hello"]
+    );
+    assert_eq!(
+        test_zsh_shell.derive_exec_args("echo hello", /*use_login_shell*/ true),
+        vec!["/bin/zsh", "-lc", "echo hello"]
+    );
+}
+
+#[tokio::test]
+async fn test_current_shell_detects_zsh() {
+    let shell = Command::new("sh")
+        .arg("-c")
+        .arg("echo $SHELL")
+        .output()
+        .unwrap();
+
+    let shell_path = String::from_utf8_lossy(&shell.stdout).trim().to_string();
+    if shell_path.ends_with("/zsh") {
+        assert_eq!(
+            default_user_shell(),
+            Shell {
+                shell_type: ShellType::Zsh,
+                shell_path: PathBuf::from(shell_path),
+                shell_snapshot: empty_shell_snapshot_receiver(),
+            }
+        );
+    }
+}

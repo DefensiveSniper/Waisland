@@ -1,0 +1,38 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-core-skills"
+version.workspace = true
+
+[lib]
+doctest = false
+name = "wai_core_skills"
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+wai-analytics = { workspace = true }
+wai-app-server-protocol = { workspace = true }
+wai-config = { workspace = true }
+wai-context-fragments = { workspace = true }
+wai-exec-server = { workspace = true }
+wai-protocol = { workspace = true }
+wai-skills = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-output-truncation = { workspace = true }
+dirs = { workspace = true }
+dunce = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_yaml = { workspace = true }
+shlex = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros", "rt"] }
+toml = { workspace = true }
+tracing = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }

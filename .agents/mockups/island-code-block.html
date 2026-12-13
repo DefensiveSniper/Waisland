@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>岛内代码块 · 像素窗设计对比</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #101012; color: #e8e8ea;
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    padding: 40px 48px 80px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .sub { color: #808085; font-size: 12px; margin-bottom: 28px; line-height: 1.7; }
+  h2 {
+    font-size: 14px; font-weight: 600; color: #b8b8bd;
+    margin: 36px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #232326;
+  }
+  .board { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .card { width: 640px; }
+  .card h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .card h3 .tag {
+    display: inline-block; font-size: 10px; font-weight: 500; color: #808085;
+    border: 1px solid #2e2e32; border-radius: 4px; padding: 1px 6px; margin-left: 8px; vertical-align: 1px;
+  }
+  .card .note { color: #808085; font-size: 11px; line-height: 1.8; margin-bottom: 12px; }
+  .card .spec { color: #5a5a60; font-size: 10px; line-height: 1.8; margin-top: 10px; font-family: ui-monospace, "SF Mono", monospace; }
+
+  .island {
+    background: #000; border-radius: 22px;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 12px 40px rgba(0,0,0,.5);
+    padding: 20px;
+  }
+  .bubble-line { color: #b0b0b5; font-size: 12px; line-height: 1.7; margin: 0 0 10px; }
+  .bubble-line.mid { margin: 12px 0 10px; }
+  .mono { font-family: ui-monospace, "SF Mono", monospace; }
+
+  pre.code {
+    font-family: ui-monospace, "SF Mono", monospace;
+    font-size: 11.5px; line-height: 1.55; color: rgba(255,255,255,.85);
+    white-space: pre-wrap; word-break: break-all;
+  }
+
+  /* 现状复刻 */
+  .cur {
+    background: rgba(255,255,255,.06); border-radius: 8px;
+    padding: 8px; position: relative;
+  }
+  .cur .lang {
+    position: absolute; top: 6px; right: 8px;
+    font-size: 10px; color: #7d7d82; font-family: ui-monospace, monospace;
+  }
+
+  /* 像素窗体 */
+  .pixclip {
+    clip-path: polygon(
+      0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+      calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+      100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+      8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+  }
+  .win-wrap { background: #2e2e32; padding: 1.5px; width: fit-content; max-width: 100%; position: relative; }
+  .win { background: #141416; padding: 8px 10px; position: relative; }
+  .win .chrome {
+    position: absolute; top: 7px; right: 9px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .win .lang { font-size: 10px; color: #7d7d82; font-family: ui-monospace, monospace; }
+  .copybtn {
+    width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+    background: #1e1e21; color: #b8b8bd;
+    clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0,
+      calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+      100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+      4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  }
+  .copybtn svg { width: 10px; height: 10px; }
+
+  /* B 案窗头带 */
+  .titlebar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px 5px;
+  }
+  .titlebar .lang { font-size: 10.5px; color: #98989d; font-family: ui-monospace, monospace; }
+  .titlebar .dots { display: flex; gap: 3px; }
+  .titlebar .dots i { width: 4px; height: 4px; background: #3a3a3e; }
+  .titlebar .sp { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+  /* 第 2 轮:WaiInk 三色点(压 75%) */
+  .dots.ink i:nth-child(1) { background: rgba(65,143,222,.75); }
+  .dots.ink i:nth-child(2) { background: rgba(255,163,0,.75); }
+  .dots.ink i:nth-child(3) { background: rgba(38,208,124,.75); }
+  .pixrule {
+    height: 2px; margin: 0 10px;
+    background: repeating-linear-gradient(90deg, rgba(151,153,155,.5) 0 4px, transparent 4px 7px);
+  }
+  .win-b { background: #141416; position: relative; }
+  .win-b .body { padding: 7px 10px 8px; }
+
+  /* C 案窗顶精灵 */
+  .roof { position: absolute; top: -15px; right: 14px; }
+
+  .archive { color: #5a5a60; font-size: 12px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<h1>岛内代码块 · 像素窗设计对比</h1>
+<div class="sub">
+  目标：与 B 案像素窗表格同一家族语言（阶梯像素角、#141416 底、#2E2E32 边、WaiInk 精灵），
+  且<b>宽度不写死</b>——按最长代码行收拢，上界为气泡可用宽，超出折行。<br>
+  现状：白 6% 圆角块恒铺满气泡宽；语言标签右上、复制按钮 hover 浮现（overlay 不进文本流，此机制保留）。
+</div>
+
+<h2>设计对比 · 第 2 轮（2026-08-15）· B 窗头带基线细化</h2>
+<div class="sub">
+  第 1 轮选定 B 案「窗头带」。本轮以它为基准线细化三个变体：窗头元素的<b>排布</b>（点位/精灵/语言名怎么站位）、
+  点位的<b>色彩</b>（灰 vs WaiInk 三色）、<b>精灵的角色</b>（右侧压阵 vs 左侧窗标）。
+  复制钮统一 hover 落带右；无语言围栏时窗头只留点位+精灵（见 B2 第二块）。
+</div>
+<div class="board">
+
+  <!-- B1 -->
+  <div class="card">
+    <h3>B1 · 基线整备<span class="tag">第 1 轮 B 原样 + hover 态</span></h3>
+    <div class="note">灰点×3 + 语言名居左，精灵压带右；hover 时像素角复制钮浮现在精灵左侧（下方第二块为 hover 态）。中性稳妥，点位纯装饰。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="lang">python</span>
+            <span class="sp" id="sp21"></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">def greet(name):
+    return f"hi, {name}!"</pre></div>
+        </div>
+      </div>
+      <div class="bubble-line mid">长行块 · hover 复制态：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="lang">bash</span>
+            <span class="sp"><span class="copybtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></span><span id="sp22"></span></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">curl -fsSL https://gateway.example.com/v1/models -H "Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre></div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">带26px: 灰点4px×3 + lang(10.5px #98989D) 左 · 精灵右 · hover: 像素角复制钮18px 浮精灵左侧7px</div>
+  </div>
+
+  <!-- B2 -->
+  <div class="card">
+    <h3>B2 · WaiInk 三色点<span class="tag">推荐 · 点位有出身</span></h3>
+    <div class="note">点位换 WaiInk running蓝/waiting橙/done绿（压 75%），像素版红绿灯——色彩全部出自岛的四色语义表，不引新色。窗头一眼与岛同宗。第二块展示<b>无语言围栏</b>的退化形态：窗头只剩点位+精灵，不空不塌。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots ink"><i></i><i></i><i></i></span>
+            <span class="lang">python</span>
+            <span class="sp" id="sp23"></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">def greet(name):
+    return f"hi, {name}!"</pre></div>
+        </div>
+      </div>
+      <div class="bubble-line mid">无语言围栏（``` 裸块）的退化形态：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots ink"><i></i><i></i><i></i></span>
+            <span class="sp" id="sp24"></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">~/.wai/config.toml
+[model_providers.local]
+base_url = "http://127.0.0.1:8317/v1"</pre></div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">点=running/waiting/done 各75% · 无lang: 窗头=点位+精灵(带高不变26px) · 其余同B1</div>
+  </div>
+
+  <!-- B3 -->
+  <div class="card">
+    <h3>B3 · 精灵窗标<span class="tag">精灵地位最高</span></h3>
+    <div class="note">精灵移到带左当「窗口图标」（app 窗的 icon 位），语言名跟其右；点位撤掉。带右整段留给 hover 复制钮。精灵存在感最强、语义最像真窗；代价是丢了点位这排装饰、与表格的「精灵在右」不对称。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span id="sp25" style="display:flex"></span>
+            <span class="lang">python</span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">def greet(name):
+    return f"hi, {name}!"</pre></div>
+        </div>
+      </div>
+      <div class="bubble-line mid">长行块 · hover 复制态：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span id="sp26" style="display:flex"></span>
+            <span class="lang">bash</span>
+            <span class="sp"><span class="copybtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></span></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">curl -fsSL https://gateway.example.com/v1/models -H "Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre></div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">精灵16px居带左(窗标位) + lang 随右 · 无点位 · hover复制钮落带右 · 与表格精灵位相反(表格在右)</div>
+  </div>
+
+</div>
+
+<h2>往轮存档</h2>
+<div class="archive">第 1 轮（2026-08-15）：现状复刻 + A 窗内精灵 / B 窗头带 / C 窗顶精灵三案，选定 <b>B 窗头带</b>。留档如下，不删除。</div>
+<div class="board" style="zoom: .72; margin-top: 16px">
+
+  <!-- 现状 -->
+  <div class="card">
+    <h3>现状复刻<span class="tag">参照，非候选</span></h3>
+    <div class="note">圆角 8 + 白 6% 底 + 恒全宽：短代码右侧一大片空底，块与新表格像素窗风格脱节。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="cur">
+        <span class="lang">python</span>
+        <pre class="code">def greet(name):
+    return f"hi, {name}!"</pre>
+      </div>
+      <div class="bubble-line mid">然后拉一下模型列表：</div>
+      <div class="cur">
+        <span class="lang">bash</span>
+        <pre class="code">curl -fsSL https://gateway.example.com/v1/models -H "Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- A 案 -->
+  <div class="card">
+    <h3>A 案 · 窗内精灵<span class="tag">推荐 · 与表格同构</span></h3>
+    <div class="note">表格同款像素窗，宽度=最长行实测宽（钳到气泡宽，超出折行）。右上 chrome 常驻：[语言标签]+[精灵 16px]；hover 在标签左浮出像素角复制钮（下方第二块展示 hover 态）。不加窗头带，不多占一行——语言标签仍走 overlay 车道。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="win-wrap pixclip">
+        <div class="win pixclip" style="min-width: 248px">
+          <div class="chrome"><span class="lang">python</span><span id="spA1"></span></div>
+          <pre class="code">def greet(name):
+    return f"hi, {name}!"</pre>
+        </div>
+      </div>
+      <div class="bubble-line mid">然后拉一下模型列表（长行钳宽折行 + hover 复制态）：</div>
+      <div class="win-wrap pixclip">
+        <div class="win pixclip">
+          <div class="chrome">
+            <span class="copybtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></span>
+            <span class="lang">bash</span><span id="spA2"></span>
+          </div>
+          <pre class="code"><span style="display:block; padding-right: 96px">curl -fsSL https://gateway.example.com/v1/models -H</span>"Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre>
+        </div>
+      </div>
+    </div>
+    <div class="spec">窗=表格同令牌(#141416/#2E2E32/4px两阶角) · 宽=max(最长行, 首行+chrome车道)+20 钳气泡宽 · chrome右上: hover复制钮+lang+精灵 · 首行tail缩进避让车道(现机制)</div>
+  </div>
+
+  <!-- B 案 -->
+  <div class="card">
+    <h3>B 案 · 窗头带<span class="tag">最"8-bit窗" · 恒多一行高</span></h3>
+    <div class="note">加一条 26px 标题带：左侧三粒像素点 + 语言名，右侧精灵，带底压像素虚线（表格表头同款）。最有"窗"的仪式感、复制钮有稳定落点（带右侧），代价是每块恒多一行高，与「代码块无头部」的既往取舍相逆。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="lang">python</span>
+            <span class="sp" id="spB1"></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">def greet(name):
+    return f"hi, {name}!"</pre></div>
+        </div>
+      </div>
+      <div class="bubble-line mid">长行块：</div>
+      <div class="win-wrap pixclip">
+        <div class="win-b pixclip">
+          <div class="titlebar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="lang">bash</span>
+            <span class="sp" id="spB2"></span>
+          </div>
+          <div class="pixrule"></div>
+          <div class="body"><pre class="code">curl -fsSL https://gateway.example.com/v1/models -H "Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre></div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">带高26px: 像素点×3 + lang 左 · 精灵右 · 带底像素虚线4on/3off · 复制钮hover落带右(替精灵位左侧)</div>
+  </div>
+
+  <!-- C 案 -->
+  <div class="card">
+    <h3>C 案 · 窗顶精灵<span class="tag">最轻 · 精灵蹲窗沿</span></h3>
+    <div class="note">窗体内部保持现状极简（语言标签右上、hover 复制钮），精灵不占窗内空间——蹲在窗体顶沿上（脚踩上边框，偏右）。代码区零侵占、辨识度也在；代价是精灵与上方正文距离近，密排时略挤。</div>
+    <div class="island">
+      <div class="bubble-line">把这段加进 <span class="mono">deploy.py</span>：</div>
+      <div style="padding-top: 13px">
+        <div style="position: relative; width: fit-content; max-width: 100%">
+          <span class="roof" id="spC1"></span>
+          <div class="win-wrap pixclip">
+            <div class="win pixclip" style="min-width: 232px">
+              <div class="chrome"><span class="lang">python</span></div>
+              <pre class="code">def greet(name):
+    return f"hi, {name}!"</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bubble-line mid">长行块：</div>
+      <div style="padding-top: 13px">
+        <div style="position: relative; width: fit-content; max-width: 100%">
+          <span class="roof" id="spC2"></span>
+          <div class="win-wrap pixclip">
+            <div class="win pixclip">
+              <div class="chrome"><span class="lang">bash</span></div>
+              <pre class="code"><span style="display:block; padding-right: 58px">curl -fsSL https://gateway.example.com/v1/models -H</span>"Authorization: Bearer $KEY" | jq '.data[].id' | sort | head</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">精灵16px蹲窗顶沿(bottom贴边框,右缩14px) · 窗内chrome=现状 · 密排时精灵与上文最小间距13px</div>
+  </div>
+
+</div>
+
+<script>
+function sprite(size, tint) {
+  const art = [".@....@.", "...##...", ".######.", "#.@##@.#", "########", ".######.", ".##..##.", "..#..#.."];
+  const cell = size / 8;
+  let rects = "";
+  art.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === ".") return;
+    const a = ch === "@" ? 1 : 0.5;
+    rects += `<rect x="${(c*cell+0.2).toFixed(2)}" y="${(r*cell+0.2).toFixed(2)}" width="${(cell-0.4).toFixed(2)}" height="${(cell-0.4).toFixed(2)}" fill="${tint}" fill-opacity="${a}"/>`;
+  }));
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block">${rects}</svg>`;
+}
+["spA1","spA2","spB1","spB2","spC1","spC2",
+ "sp21","sp22","sp23","sp24","sp25","sp26"].forEach(id => {
+  document.getElementById(id).innerHTML = sprite(16, "#21C45E");
+});
+</script>
+
+</body>
+</html>

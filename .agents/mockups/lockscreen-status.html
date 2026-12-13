@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>锁屏状态 · 单卡演进（仅展示，不可审批）</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.86);
+    --muted: rgba(255,255,255,0.45);
+    --faint: rgba(255,255,255,0.28);
+    --border: rgba(255,255,255,0.09);
+    --run: #418FDE;   /* Pantone 279 C */
+    --wait: #FFA300;  /* Pantone 137 C */
+    --done: #26D07C;  /* Pantone 7479 C */
+    --err: #FF585D;   /* Pantone 178 C */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(ellipse 80% 50% at 50% 0%, #191919 0%, #050505 60%);
+    color: var(--text); padding: 36px 28px 80px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "MiSans", sans-serif;
+  }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 46px 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 880px; }
+  .sub strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 20px; }
+  .col { width: 300px; }
+  .cap { font-size: 11.5px; color: var(--faint); margin-top: 10px; line-height: 1.6; }
+  .cap b { color: var(--muted); font-weight: 600; }
+  .state { font-size: 11px; letter-spacing: .12em; color: var(--muted); margin: 0 0 8px 2px; }
+
+  /* ── 锁屏手机框 ── */
+  .phone { width: 300px; height: 640px; border-radius: 30px; overflow: hidden;
+           border: 1px solid rgba(255,255,255,0.10); position: relative;
+           display: flex; flex-direction: column;
+           background:
+             radial-gradient(ellipse 120% 60% at 80% -10%, #1d2733 0%, transparent 55%),
+             radial-gradient(ellipse 90% 50% at 10% 110%, #16202b 0%, transparent 60%),
+             #101820; /* 壁纸基色 = Pantone Black 6 C，与岛体同源 */ }
+
+  /* 状态栏：左侧是随状态联动的胶囊 */
+  .sbar { height: 32px; flex: none; display: flex; align-items: center;
+          justify-content: space-between; padding: 0 14px; font-size: 10px; color: var(--faint); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; height: 18px;
+          padding: 0 8px; border-radius: 9px; font-size: 9.5px;
+          background: rgba(255,255,255,0.10); color: var(--muted);
+          border: 1px solid rgba(255,255,255,0.06); }
+  .chip .glyph { font-weight: 700; }
+
+  .clock { flex: none; text-align: center; margin-top: 38px; }
+  .clock .t { font-size: 58px; font-weight: 200; letter-spacing: .01em;
+              color: rgba(255,255,255,0.92); font-variant-numeric: tabular-nums; }
+  .clock .d { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .notifs { flex: 1; padding: 26px 12px 0; }
+  .lockhint { flex: none; text-align: center; padding-bottom: 16px; color: var(--faint); }
+  .lockhint .bar { width: 96px; height: 4px; border-radius: 2px; margin: 8px auto 0;
+                   background: rgba(255,255,255,0.22); }
+  .lockhint .ico { font-size: 12px; }
+
+  /* ── 那张唯一的卡（磨砂，常驻） ── */
+  .card { border-radius: 18px; padding: 12px 13px;
+          background: rgba(255,255,255,0.10);
+          backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+          border: 1px solid rgba(255,255,255,0.06); }
+  .chead { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+  .chead .app { color: var(--muted); }
+  .chead .st { margin-left: auto; display: flex; align-items: center; gap: 5px;
+               font-size: 10.5px; color: var(--muted); }
+  .appdot { width: 14px; height: 14px; border-radius: 4.5px; flex: none;
+            background: #101820; border: 1px solid rgba(255,255,255,0.25);
+            position: relative; }
+  .appdot::after { content: ""; position: absolute; right: 2.5px; top: 4.5px;
+                   width: 3px; height: 3px; border-radius: 50%;
+                   background: rgba(255,255,255,0.85); } /* 右翼那只眼 */
+  .sdot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.30); }
+
+  .cbody { margin-top: 10px; display: flex; flex-direction: column; gap: 9px; }
+  .divider { height: 1px; background: rgba(255,255,255,0.07); margin: 1px 0; }
+
+  /* 会话行 */
+  .live { display: flex; gap: 9px; align-items: flex-start; }
+  .spin { width: 12px; height: 12px; flex: none; margin-top: 2px; border-radius: 50%;
+          border: 2px solid rgba(65,143,222,0.28); border-top-color: var(--run);
+          animation: rot 1s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+  .mark { width: 12px; flex: none; margin-top: 1px; text-align: center;
+          font-size: 11px; font-weight: 700; }
+  .live .name { font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,0.88); }
+  .live .act { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+  .live .act code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10px;
+                    color: rgba(255,255,255,0.60); }
+
+  /* 审批段（卡内，无按钮） */
+  .appr { border-radius: 10px; background: rgba(255,163,0,0.10);
+          padding: 8px 10px; }
+  .appr .title { font-size: 11.5px; font-weight: 600; color: var(--wait); }
+  .appr .cmd { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px;
+               color: rgba(255,255,255,0.72); background: rgba(0,0,0,0.30);
+               border-radius: 7px; padding: 6px 8px; margin-top: 6px; line-height: 1.5;
+               overflow-x: auto; white-space: nowrap; }
+  .appr .hint { font-size: 10px; color: var(--faint); margin-top: 6px; }
+
+  /* ── 注记 ── */
+  table { border-collapse: collapse; margin-top: 14px; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 18px 7px 0; border-bottom: 1px solid var(--border); }
+  th { color: var(--faint); font-weight: 500; font-size: 11px; }
+  td { color: var(--muted); }
+  ul { margin: 14px 0 0; padding-left: 18px; }
+  li { font-size: 12.5px; color: var(--muted); line-height: 1.75; }
+  li strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>锁屏状态 · 单卡演进</h1>
+<p class="sub">一张常驻卡片承载全部状态：<strong>「空闲」是基准形态，后三个状态都是在这张卡内做加法与变形</strong>，
+不新弹通知、不来回增删卡片。状态栏左侧的胶囊与卡片同步换装。锁屏只展示，审批必须解锁进应用。</p>
+
+<div class="row">
+
+  <!-- ① 空闲（基准卡） -->
+  <div class="col">
+    <p class="state">① 空闲 · 基准卡</p>
+    <div class="phone">
+      <div class="sbar">
+        <span class="chip"><span class="appdot" style="width:11px;height:11px"></span></span>
+        <span>16:32 · 100%</span>
+      </div>
+      <div class="clock"><div class="t">16:32</div><div class="d">8月11日 星期二</div></div>
+      <div class="notifs">
+        <div class="card">
+          <div class="chead"><span class="appdot"></span><span class="app">Waisland</span>
+            <span class="st"><span class="sdot"></span>已连接到 Mac</span></div>
+        </div>
+      </div>
+      <div class="lockhint"><div class="ico">🔒</div><div class="bar"></div></div>
+    </div>
+    <p class="cap"><b>基准形态：一行连接状态。</b>卡片始终在场，空闲时收成最薄的一条；
+    状态栏胶囊只剩一枚灰色岛标。这就是后面三态的「底盘」。</p>
+  </div>
+
+  <!-- ② 进行中：基准卡长出会话行 -->
+  <div class="col">
+    <p class="state">② 进行中 · 卡内长出会话行</p>
+    <div class="phone">
+      <div class="sbar">
+        <span class="chip" style="border-color:rgba(65,143,222,0.40);color:var(--run)">
+          <span class="spin" style="width:8px;height:8px;border-width:1.5px;margin:0"></span>2 个会话</span>
+        <span>16:34 · 100%</span>
+      </div>
+      <div class="clock"><div class="t">16:34</div><div class="d">8月11日 星期二</div></div>
+      <div class="notifs">
+        <div class="card">
+          <div class="chead"><span class="appdot"></span><span class="app">Waisland</span>
+            <span class="st" style="color:var(--run)"><span class="sdot" style="background:var(--run)"></span>2 个会话进行中</span></div>
+          <div class="cbody">
+            <div class="live"><span class="spin"></span>
+              <div><div class="name">重构登录模块</div>
+              <div class="act">执行命令 · <code>swift build --product Waisland</code></div></div>
+            </div>
+            <div class="live"><span class="spin"></span>
+              <div><div class="name">整理周报</div>
+              <div class="act">思考中…</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lockhint"><div class="ico">🔒</div><div class="bar"></div></div>
+    </div>
+    <p class="cap"><b>同一张卡，头部换色、身体长行。</b>每个进行中会话一行（会话名 + 当前活动，
+    与岛内活动标签同源），活动原地刷新不响铃。状态栏胶囊转为蓝色转圈 + 会话数。</p>
+  </div>
+
+  <!-- ③ 等待批准：卡内插入审批段 -->
+  <div class="col">
+    <p class="state">③ 等待批准 · 卡内插入审批段</p>
+    <div class="phone">
+      <div class="sbar">
+        <span class="chip" style="border-color:rgba(255,163,0,0.40);color:var(--wait)">
+          <span class="glyph">🔒</span>等待批准</span>
+        <span>16:37 · 100%</span>
+      </div>
+      <div class="clock"><div class="t">16:37</div><div class="d">8月11日 星期二</div></div>
+      <div class="notifs">
+        <div class="card">
+          <div class="chead"><span class="appdot"></span><span class="app">Waisland</span>
+            <span class="st" style="color:var(--wait)"><span class="sdot" style="background:var(--wait)"></span>1 张卡等待批准</span></div>
+          <div class="cbody">
+            <div class="appr">
+              <div class="title">执行命令 · 重构登录模块</div>
+              <div class="cmd">rm -rf node_modules &amp;&amp; npm install</div>
+              <div class="hint">🔒 解锁后在应用内批准 · 锁屏无快捷操作</div>
+            </div>
+            <div class="divider"></div>
+            <div class="live"><span class="mark" style="color:var(--wait)">●</span>
+              <div><div class="name">重构登录模块</div>
+              <div class="act" style="color:var(--wait)">等待批准</div></div>
+            </div>
+            <div class="live"><span class="spin"></span>
+              <div><div class="name">整理周报</div>
+              <div class="act">读取文件 · <code>weekly.md</code></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lockhint"><div class="ico">🔒</div><div class="bar"></div></div>
+    </div>
+    <p class="cap"><b>审批段插进卡顶，仍是同一张卡。</b>命令原文可见（瞄一眼即知要不要起身），
+    刻意无按钮——拿到手机 ≠ 有权批准。对应会话行同步转橙。响铃由独立瞬态横幅负责，锁屏上只有这张卡。</p>
+  </div>
+
+  <!-- ④ 完成后：会话行换成终态行 -->
+  <div class="col">
+    <p class="state">④ 完成后 · 会话行换成终态行</p>
+    <div class="phone">
+      <div class="sbar">
+        <span class="chip" style="border-color:rgba(38,208,124,0.35);color:var(--done)">
+          <span class="glyph">✓</span>完成</span>
+        <span>16:52 · 100%</span>
+      </div>
+      <div class="clock"><div class="t">16:52</div><div class="d">8月11日 星期二</div></div>
+      <div class="notifs">
+        <div class="card">
+          <div class="chead"><span class="appdot"></span><span class="app">Waisland</span>
+            <span class="st"><span class="sdot"></span>已连接到 Mac</span></div>
+          <div class="cbody">
+            <div class="live"><span class="mark" style="color:var(--done)">✓</span>
+              <div><div class="name">重构登录模块　已完成</div>
+              <div class="act">构建通过，改动 3 个文件 · 用时 4 分钟</div></div>
+            </div>
+            <div class="live"><span class="mark" style="color:var(--err)">✕</span>
+              <div><div class="name">整理周报　出错</div>
+              <div class="act">内核连接中断，可在应用内重试</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lockhint"><div class="ico">🔒</div><div class="bar"></div></div>
+    </div>
+    <p class="cap"><b>行换终态，卡不退场。</b>成功绿 ✓、出错红 ✕，各带一句结果摘要；头部与胶囊回落连接态。
+    解锁查看或超时后终态行淡出，卡收回 ① 的基准形态。</p>
+  </div>
+
+</div>
+
+<h2>实现注记（安卓侧）</h2>
+<table>
+  <tr><th>件</th><th>做法</th></tr>
+  <tr><td>那张卡</td><td>前台服务常驻通知升为 LOW · VISIBILITY_PUBLIC，自定义 RemoteViews，同 id 原地更新——四态都是这一条通知的内容变形，永不新增删除</td></tr>
+  <tr><td>状态栏胶囊</td><td>基础版 = smallIcon 随状态换（灰岛 / 蓝转 / 琥珀锁 / 绿勾）；HyperOS 焦点通知可升格为「图标 + 短文案」胶囊，留作增强不作依赖</td></tr>
+  <tr><td>响铃</td><td>审批到达仍走既有 HIGH 渠道发一条<strong>瞬态横幅</strong>（负责声音/震动/亮屏），settle 即撤——持续展示归常驻卡，两者内容同步</td></tr>
+  <tr><td>数据源</td><td>全部来自岛已镜像的 sessionList / activity / turnEnded 流，<strong>安卓侧零新协议</strong></td></tr>
+</table>
+<ul>
+  <li>渠道重要级建好后 app 不可改：常驻渠道从 MIN 升 LOW 需<strong>换渠道 id 重建</strong>（老渠道删除），升级用户无感。</li>
+  <li>终态行的淡出时机：解锁打开应用即清，或停留上限（如 30 分钟）后自动回落——避免昨晚的结果第二天还挂在锁屏。</li>
+  <li>命令原文在锁屏可见是刻意的；嫌敏感可后续加「锁屏隐藏正文」开关（setPublicVersion 出一版只含「等待批准」的公开样式）。</li>
+  <li>配色 Pantone 基准：壁纸/岛体 Black 6 C <code>#101820</code> · 进行 279 C <code>#418FDE</code> · 等待 137 C <code>#FFA300</code> · 完成 7479 C <code>#26D07C</code> · 出错 178 C <code>#FF585D</code>；中性色为白色透明度叠加。</li>
+</ul>
+
+<h2>平台实证注记（2026-08-11 小米 15 / HyperOS 实测追加）</h2>
+<ul>
+  <li><strong>HyperOS 不渲染第三方常驻通知到锁屏</strong>：MIN / LOW / DEFAULT-静音 / 补标准字段兜底逐一实测无效；「更多通知」归类与锁屏隐藏同源。系统自家常驻与 MediaStyle 媒体卡属特权通道，不伪装。</li>
+  <li><strong>实况窗/焦点通知/超级岛需向小米申请</strong>（邮件 + 场景审核 + 设备白名单），裸 <code>miui.focus.param</code> 被系统忽略。超级岛适配列为后续开发计划。</li>
+  <li><strong>落地形态调整</strong>：本页设计完整保留于<strong>下拉通知栏</strong>（单卡演进不变）；锁屏由事件通知承担——③ 审批 = HIGH 横幅（实测上锁屏、持续到裁决，T+90 在 / settle 后消失）、④ 终态 = 普通事件通知（✓/✕ + 摘要，打开应用即清）；② 「进行中」常驻锁屏待超级岛接入后补齐；状态栏小图标四态换装照常成立。</li>
+  <li><strong>【同日修正】上一条的「平台不渲染」结论错误</strong>：真正的拦截者是 MIUI「更多通知」智能归类（归类与锁屏隐藏同源）。用户把 Waisland 移出归类后，<strong>常驻卡直接上锁屏，单卡演进完整成立</strong>（截图实证：空闲「已连接到 Mac」→ 琥珀「1 张卡等待批准」+ 瞬态横幅 → 横幅自撤卡持续 → settle 回落）。锁屏画的是简化行（title/text），完整卡在下拉；独立终态通知已撤销，终态回卡内行。新装机需三步一次性设置：通知权限 / 锁屏通知 / 移出「更多通知」。超级岛仍列后续计划（状态栏胶囊 + 更富锁屏卡）。</li>
+</ul>
+
+<h2>平台实证注记二（2026-08-12 追加）——HyperOS 3 升级，接入 Android 16 Live Updates，本页两处实现注记被超越</h2>
+<ul>
+  <li><strong>手机已升 HyperOS 3（Android 16）</strong>，AOSP 原生 Live Updates 放行第三方（<code>canPostPromotedNotifications()=true</code>），超级岛胶囊不再需要向小米申请——上表「状态栏胶囊」一行的增强版<strong>已落地</strong>：状态栏刘海位白胶囊「图标 + 短文案」，四态文案 已连接 / N 进行中 / 待批准 / 已完成。</li>
+  <li><strong>「自定义 RemoteViews」一行被撤销</strong>：实机反编译确认提升资格与自定义视图互斥，卡体改用系统模板 + BigText 着色行（Pantone span 在锁屏/下拉均保留）。换来的是：卡在下拉与锁屏<strong>默认全展开且置顶</strong>（无折叠箭头），卡底为超级岛专属深色样式——本页 ①→④ 的单卡演进语义不变，渲染载体升级。</li>
+  <li>提升的实机契约（与 SDK 文档不符，反编译定案）：extra <code>android.requestPromotedOngoing=true</code> + 不 colorized + BigText/Progress/null style + 无自定义视图；渠道 LOW（MIN 不够格）。</li>
+  <li>限制：胶囊由系统渲染（单色），逐会话彩色圆点进不了状态栏；彩色语义在卡内字形位。</li>
+</ul>
+
+</body>
+</html>

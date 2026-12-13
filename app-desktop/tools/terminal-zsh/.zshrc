@@ -1,0 +1,5 @@
+ZDOTDIR="$WAI_USER_ZDOTDIR"
+[[ $HISTFILE == $WAI_SHIM/* ]] && HISTFILE=$ZDOTDIR/.zsh_history
+[[ -f "$ZDOTDIR/.zshrc" ]] && source "$ZDOTDIR/.zshrc"
+WAI_USER_ZDOTDIR="$ZDOTDIR"
+ZDOTDIR="$WAI_SHIM"

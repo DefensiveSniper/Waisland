@@ -1,0 +1,6 @@
+node_modules/
+out/
+build/
+# 下载与 SDK 一律放 ~/.cache/wai-ax-fixtures/,这里只防误放
+*.tar.bz2
+*.zip

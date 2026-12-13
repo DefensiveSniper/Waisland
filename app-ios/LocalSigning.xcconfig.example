@@ -1,0 +1,15 @@
+// 复制为 LocalSigning.xcconfig 以覆盖本机个人签名配置（LocalSigning.xcconfig 已加入 .gitignore）。
+WAI_CODE_SIGN_STYLE = Automatic
+WAI_CODE_SIGN_IDENTITY = Apple Development
+WAI_DEVELOPMENT_TEAM = YOUR_TEAM_ID
+
+WAI_APP_BUNDLE_ID = com.example.waisland.mobile
+WAI_ACTIVITY_WIDGET_BUNDLE_ID = com.example.waisland.mobile.activitywidget
+WAI_WATCH_APP_BUNDLE_ID = com.example.waisland.mobile.watchkitapp
+WAI_WATCH_WIDGETS_BUNDLE_ID = com.example.waisland.mobile.watchkitapp.widgets
+
+// 自动签名时留空
+WAI_APP_PROFILE =
+WAI_ACTIVITY_WIDGET_PROFILE =
+WAI_WATCH_APP_PROFILE =
+WAI_WATCH_WIDGETS_PROFILE =

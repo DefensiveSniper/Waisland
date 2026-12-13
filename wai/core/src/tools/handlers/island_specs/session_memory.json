@@ -1,0 +1,90 @@
+[
+ {
+  "name": "session_memory_read",
+  "description": "【侧聊专用】读这条侧聊自己的会话记忆:工作笔记、结论、对齐总结(写进共享记忆的、只留在这里的、还没定的)。接着之前的工作、上下文被压缩之后、或收尾整理前先读。",
+  "input_schema": {
+   "properties": {},
+   "type": "object",
+   "additionalProperties": false
+  },
+  "approval": "read_only"
+ },
+ {
+  "name": "session_memory_note",
+  "description": "【侧聊专用】往这条侧聊自己的会话记忆里追加工作笔记或结论。会话记忆只属于这条侧聊、不进共享记忆;跨聊天都适用的事实、偏好、决定和人物用 remember。做到关键一步、试出结果、得出结论时随手记,压缩或隔天回来时靠它接上。",
+  "input_schema": {
+   "properties": {
+    "conclusions": {
+     "type": "array",
+     "description": "已得出的结论,每条一句",
+     "items": {
+      "type": "string"
+     }
+    },
+    "notes": {
+     "description": "工作笔记:做到哪一步、试过什么、关键路径与数据,每条一句",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "session_memory_organize",
+  "description": "【侧聊专用,收尾整理时用】整份重写这条侧聊的会话记忆并写对齐总结。先 session_memory_read 再在它的基础上整理:notes 与 conclusions 会整份替换旧的。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "local": {
+     "description": "只属于这条侧聊、不该进共享记忆的内容",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "synced": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "description": "已写进共享记忆的条目,写成「[类别] key」"
+    },
+    "open": {
+     "description": "还没定的事",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "notes": {
+     "description": "整理后的工作笔记",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "conclusions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "整理后的结论"
+    }
+   },
+   "required": [
+    "notes",
+    "conclusions",
+    "synced",
+    "local",
+    "open"
+   ]
+  },
+  "approval": "safe_write"
+ }
+]

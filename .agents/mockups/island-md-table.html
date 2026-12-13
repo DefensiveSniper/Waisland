@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>岛内 Markdown 表格 · 设计对比</title>
+<style>
+  :root {
+    /* WaiInk 四色 + mute（与 PixelArt.swift 同源） */
+    --running: #418FDE;
+    --waiting: #FFA300;
+    --done:    #26D07C;
+    --standby: #21C45E;
+    --mute:    #97999B;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #101012;
+    color: #e8e8ea;
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    padding: 40px 48px 80px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .sub { color: #808085; font-size: 12px; margin-bottom: 28px; line-height: 1.7; }
+  h2 {
+    font-size: 14px; font-weight: 600; color: #b8b8bd;
+    margin: 36px 0 16px; padding-bottom: 8px;
+    border-bottom: 1px solid #232326;
+  }
+  .board { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .card { width: 600px; }
+  .card h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .card h3 .tag {
+    display: inline-block; font-size: 10px; font-weight: 500; color: #808085;
+    border: 1px solid #2e2e32; border-radius: 4px; padding: 1px 6px;
+    margin-left: 8px; vertical-align: 1px;
+  }
+  .card .note { color: #808085; font-size: 11px; line-height: 1.8; margin-bottom: 12px; }
+  .card .spec { color: #5a5a60; font-size: 10px; line-height: 1.8; margin-top: 10px; font-family: ui-monospace, "SF Mono", monospace; }
+
+  /* 岛壳：纯黑 + 微环 */
+  .island {
+    background: #000;
+    border-radius: 22px;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 12px 40px rgba(0,0,0,.5);
+    padding: 20px;
+  }
+  .bubble-line { color: #b0b0b5; font-size: 12px; line-height: 1.7; margin-bottom: 10px; }
+  .bubble-line b { color: #e8e8ea; font-weight: 600; }
+
+  .mono { font-family: ui-monospace, "SF Mono", monospace; }
+  .num  { font-variant-numeric: tabular-nums; }
+
+  /* ============ 现状复刻 ============ */
+  .t0 {
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 8px; overflow: hidden; font-size: 12px;
+  }
+  .t0 .row { display: flex; gap: 12px; padding: 6px 10px; color: rgba(255,255,255,.82); }
+  .t0 .row.head { font-weight: 600; color: rgba(255,255,255,.95); border-bottom: 1px solid rgba(255,255,255,.18); }
+  .t0 .row + .row:not(.head) { border-top: 1px solid rgba(255,255,255,.06); }
+  .t0 .c1 { flex: 0 0 28px; } .t0 .c2 { flex: 2.2; } .t0 .c3 { flex: 0 0 52px; } .t0 .c4 { flex: 1.8; }
+
+  /* ============ A 案 · 嵌套卡（aicss 直译暗色版） ============ */
+  /* 外壳浅一档灰承载表头，数据区嵌套一层更深内卡——层次感来源 */
+  .tA {
+    background: #1c1c1f;
+    border-radius: 10px;
+    box-shadow: 0 0 0 0.5px rgba(255,255,255,.13);
+    overflow: hidden; font-size: 12px;
+  }
+  .tA .head { display: flex; color: #98989d; font-size: 11px; font-weight: 500; }
+  .tA .head .cell { padding: 6px 12px; }
+  .tA .bodyc {
+    background: #0e0e10;
+    border: 1px solid #2b2b2f;
+    border-radius: 10px 10px 0 0;
+    margin: 0 -1px -1px;
+  }
+  .tA .row { display: flex; }
+  .tA .row + .row { border-top: 1px solid #232327; }
+  .tA .cell {
+    flex: 1 1 0; min-width: 0; padding: 8px 12px;
+    display: flex; align-items: center; color: #e4e4e7;
+  }
+  .tA .bodyc .cell + .cell { border-left: 1px solid #1d1d21; }
+  .tA .c1 { flex: 0 0 40px; justify-content: flex-end; color: #6e6e74; }
+  .tA .c2 { flex: 2.4; }
+  .tA .c3 { flex: 0 0 78px; justify-content: flex-end; }
+  .tA .c4 { flex: 1.9; }
+  .tA .head .c1, .tA .head .c3 { justify-content: flex-end; }
+  .tA .repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #d8d8dc; }
+  .tA .pill {
+    font-size: 11px; color: #a8a8ad;
+    border: 1px solid #2b2b2f; border-radius: 5px;
+    padding: 1px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ============ B 案 · 像素窗（嵌套层次 + 精灵化） ============ */
+  .pixclip {
+    clip-path: polygon(
+      0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+      calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+      100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+      8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+  }
+  .tB-wrap { background: #2e2e32; padding: 1.5px; }
+  .tB { background: #141416; font-size: 12px; overflow: hidden; }
+  .tB .head {
+    display: flex; align-items: center;
+    padding: 7px 12px 6px; color: #98989d; font-size: 11px; font-weight: 500;
+  }
+  .tB .head .sprite { margin-left: auto; opacity: .9; }
+  .tB .pixrule {
+    height: 2px; margin: 0 12px;
+    background: repeating-linear-gradient(90deg, rgba(151,153,155,.5) 0 4px, transparent 4px 7px);
+  }
+  .tB .row { display: flex; align-items: center; padding: 7px 12px; }
+  .tB .row + .row {
+    border-top: 1px dashed rgba(255,255,255,.07);
+  }
+  .tB .c1 { flex: 0 0 34px; text-align: right; color: #6e6e74; font-size: 11px; padding-right: 10px; }
+  .tB .c2 { flex: 2.4; min-width: 0; padding-right: 12px; }
+  .tB .c3 { flex: 0 0 118px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .tB .c4 { flex: 1.9; padding-left: 12px; color: #a8a8ad; font-size: 11.5px; }
+  .tB .head .c3 { justify-content: flex-end; }
+  .tB .repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #d8d8dc; }
+  .tB .stars { color: #e4e4e7; font-size: 11.5px; }
+  .tB .bar { height: 8px; background: repeating-linear-gradient(90deg, rgba(151,153,155,.38) 0 4px, transparent 4px 6px); }
+  .tB .row.top .bar { background: repeating-linear-gradient(90deg, rgba(65,143,222,.75) 0 4px, transparent 4px 6px); }
+
+  /* ============ C 案 · 无壳极简 ============ */
+  .tC { font-size: 12px; }
+  .tC .head { display: flex; padding: 0 2px 6px; color: #808085; font-size: 11px; font-weight: 500; }
+  .tC .rule2 {
+    height: 2px; margin-bottom: 2px;
+    background: repeating-linear-gradient(90deg, rgba(151,153,155,.45) 0 4px, transparent 4px 7px);
+  }
+  .tC .row { display: flex; align-items: baseline; padding: 7px 2px; }
+  .tC .row + .row { border-top: 1px dotted rgba(255,255,255,.09); }
+  .tC .c1 { flex: 0 0 34px; text-align: right; color: #5f5f65; font-size: 11px; padding-right: 6px; }
+  .tC .c2 { flex: 2.4; min-width: 0; padding-right: 14px; }
+  .tC .c3 { flex: 0 0 56px; text-align: right; color: #e4e4e7; font-size: 11.5px; }
+  .tC .c4 { flex: 1.9; padding-left: 16px; color: #98989d; font-size: 11.5px; }
+  .tC .head .c3 { text-align: right; }
+  .tC .repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #d8d8dc; display: block; }
+
+  /* 第 3 轮:复制按钮 */
+  .chrome { display: flex; align-items: center; gap: 7px; }
+  .copybtn {
+    width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+    background: #1e1e21; color: #c8c8cd;
+    clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0,
+      calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+      100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+      4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  }
+  .copybtn svg { width: 10px; height: 10px; }
+  .copybtn.done { color: #26D07C; }
+  .copybtn.wide { width: auto; padding: 0 6px; gap: 4px; font-size: 9.5px;
+                  font-family: ui-monospace, monospace; letter-spacing: .02em; }
+  .idle { opacity: .55; }
+  .hoverlabel {
+    font-size: 10px; color: #6e6e74; margin-top: 6px;
+    font-family: ui-monospace, "SF Mono", monospace;
+  }
+  /* 往轮存档 */
+  .archive { color: #5a5a60; font-size: 12px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<h1>岛内 Markdown 表格 · 设计对比</h1>
+<div class="sub">
+  参考 aicss.dev/components/data-table（核心手法：外壳浅灰承载表头、数据区嵌套更深一层内卡、极淡分隔、muted 表头、数字右对齐）；<br>
+  结合岛内像素精灵语言（PixelLogo 8×8、WaiInk 四色、像素虚线）。字号对齐岛内正文 12px，样机宽度≈岛展开 680 内的气泡宽。数据取真实会话截图（DSH 插件榜）。
+</div>
+
+<h2 id="round3">设计对比 · 第 3 轮（2026-08-26）· 表格复制按钮</h2>
+<div class="sub">
+  表格已进生产，缺一个「把整张表拿走」的入口。三个候选都复用代码块窗头那套像素角按钮，<br>
+  差别在<b>放哪</b>与<b>复制成什么格式</b>。三案的静置态与 hover 态并排展示（右侧那张是 hover）。
+</div>
+<div class="board">
+
+  <div class="card">
+    <h3>A 案 · 精灵左侧<span class="tag">推荐 · 与代码块同构</span></h3>
+    <div class="note">
+      hover 时在<b>精灵左侧</b>浮出像素角复制钮，精灵常驻不动。与代码块窗头「hover 复制钮 + 语言名 + 精灵」
+      完全同构，零新语言；复制 <b>Markdown 表格原文</b>（含对齐行），粘回聊天/文档即是同一张表。
+    </div>
+    <div class="island">
+      <div class="bubble-line">静置态：只有精灵</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cA1"></div></div>
+      <div class="bubble-line mid" style="margin-top:14px">hover 态：复制钮浮出</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cA2"></div></div>
+    </div>
+    <div class="spec">18px 像素角钮 · 精灵左侧 7px · 复制 Markdown 原文 · 点击后 ✓ 1.4s 复位</div>
+  </div>
+
+  <div class="card">
+    <h3>B 案 · 精灵变身<span class="tag">最省空间 · 精灵会消失</span></h3>
+    <div class="note">
+      静置是精灵，hover 时<b>原地</b>把精灵淡出、复制钮淡入，点击后显示 ✓ 再变回精灵。
+      不占额外车道，窄表也不会被挤宽；代价是鼠标一进来精灵就没了，与「每表常驻精灵」的既定语言相左。
+    </div>
+    <div class="island">
+      <div class="bubble-line">静置态</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cB1"></div></div>
+      <div class="bubble-line mid" style="margin-top:14px">hover 态：精灵原地变复制钮</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cB2"></div></div>
+    </div>
+    <div class="spec">复用精灵那 16px 车道 · 交叉淡入淡出 120ms · 窄表零额外宽度</div>
+  </div>
+
+  <div class="card">
+    <h3>C 案 · 双格式<span class="tag">粘进表格软件</span></h3>
+    <div class="note">
+      hover 浮出两枚小钮：<b>MD</b> 复制 Markdown 原文，<b>TSV</b> 复制制表符分隔的纯数据
+      （粘进 Numbers/Excel 直接成表）。表格特有的真实需求；代价是窗头右侧要 ~76px 车道，
+      窄表会被撑宽，且两个按钮需要各自的 tooltip 才说得清。
+    </div>
+    <div class="island">
+      <div class="bubble-line">静置态</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cC1"></div></div>
+      <div class="bubble-line mid" style="margin-top:14px">hover 态：MD / TSV 双钮</div>
+      <div class="tB-wrap pixclip" style="width: fit-content"><div class="tB pixclip" id="cC2"></div></div>
+    </div>
+    <div class="spec">两枚宽钮各 ~34px + 间距 · 车道 76px · 窄表最小宽被抬高</div>
+  </div>
+
+</div>
+
+<h2>往轮存档</h2>
+<div class="archive">第 2 轮（2026-08-14）：B 案定稿（表宽按内容收拢 + 精灵常驻 + 实测列宽），已实现进两条渲染路径。</div>
+<div class="board" style="zoom: .72; margin-top: 16px">
+<div class="sub">
+  第 1 轮选定 B 案后按开发者反馈修订并已实现进两条渲染路径（NSTextView 主路径 + SwiftUI）：<br>
+  ① <b>表宽按内容收拢</b>，不再铺满气泡（上界 = 气泡实测可用宽，溢出才折行压缩）；② 精灵常驻每张表右上角；<br>
+  ③ 列宽 = 实测字符渲染宽（修根因）；④ 通用退化：数字列自动右对齐等宽、刻度条装不下自动撤、1..n 序号列不画条、纯文本表不出条。
+</div>
+  <div class="card">
+    <h3>定稿 · 宽表<span class="tag">数字列 + 刻度条 + 榜首点亮</span></h3>
+    <div class="island">
+      <div class="bubble-line">已排除仅打 dsh-plugin 标签的兼容项目。星数为 <b>2026-08-14</b> 抓取快照：</div>
+      <div class="tB-wrap pixclip" style="width: fit-content">
+        <div class="tB pixclip" id="tB2"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>定稿 · 窄表<span class="tag">纯文本 · 收拢到内容宽</span></h3>
+    <div class="island">
+      <div class="bubble-line">两条自进化车道的裁决：</div>
+      <div class="tB-wrap pixclip" style="width: fit-content">
+        <div class="tB pixclip" id="tB3"></div>
+      </div>
+    </div>
+    <div class="spec">窄表不再铺满 680 气泡;像素窗收拢到内容宽,右上精灵车道 22px 恒在</div>
+  </div>
+</div>
+
+<div class="archive" style="margin-top:26px">第 1 轮（2026-08-14）：三案对比，选定 B 案「像素窗」。落选方案留档如下，不删除。</div>
+<div class="board" style="zoom: .56; margin-top: 16px">
+
+  <!-- 现状参照 -->
+  <div class="card">
+    <h3>现状复刻<span class="tag">参照，非候选</span></h3>
+    <div class="note">当前 MarkdownTableView：白 4% 底 + 全宽分隔线，表头只靠加粗区分。问题：灰底大块平铺、行线满宽切割、数字不对齐、列间无呼吸。</div>
+    <div class="island">
+      <div class="bubble-line">已排除仅打 dsh-plugin 标签的兼容项目。星数为 <b>2026-08-14</b> 抓取快照：</div>
+      <div class="t0" id="t0"></div>
+    </div>
+  </div>
+
+  <!-- A 案 -->
+  <div class="card">
+    <h3>A 案 · 嵌套卡<span class="tag">aicss 直译 · 最素</span></h3>
+    <div class="note">参考站手法的岛内暗色版：外壳 #1c1c1f 只露出表头条，数据区是嵌套的更深内卡（#0e0e10 + 独立描边），竖直分隔线压到近不可见。序号/数字右对齐 + 等宽字型，类型列收进 ghost 胶囊。零像素元素，最稳。</div>
+    <div class="island">
+      <div class="bubble-line">已排除仅打 dsh-plugin 标签的兼容项目。星数为 <b>2026-08-14</b> 抓取快照：</div>
+      <div class="tA" id="tA"></div>
+    </div>
+    <div class="spec">壳#1C1C1F r10 环0.5px/13% · 内卡#0E0E10 边#2B2B2F r10(上) · 表头11px #98989D · 正文12px · cell 8×12 · 竖线#1D1D21</div>
+  </div>
+
+  <!-- B 案 -->
+  <div class="card">
+    <h3>B 案 · 像素窗<span class="tag">品牌化 · 精灵在场</span></h3>
+    <div class="note">同样的深浅层次，但外形归入像素语言：阶梯像素角（8-bit 窗）、表头下压一条像素虚线、行间用细虚线。Stars 列加像素刻度条（归一化，榜首行用 running 蓝点亮），表头右角蹲一只待命精灵。表格从「排版」变成「岛的一个部件」。</div>
+    <div class="island">
+      <div class="bubble-line">已排除仅打 dsh-plugin 标签的兼容项目。星数为 <b>2026-08-14</b> 抓取快照：</div>
+      <div class="tB-wrap pixclip">
+        <div class="tB pixclip" id="tB"></div>
+      </div>
+    </div>
+    <div class="spec">像素角4px两阶 · 边#2E2E32 1.5px · 底#141416 · 像素虚线4on/3off mute50% · 刻度条4px块 mute38%/榜首running75% · 精灵PixelLogo standby 16px</div>
+  </div>
+
+  <!-- C 案 -->
+  <div class="card">
+    <h3>C 案 · 无壳极简<span class="tag">最轻 · 融入正文</span></h3>
+    <div class="note">彻底去容器：不加底色不描边，表头下一条像素虚线定界，行间只留 1px 点线。表格不再是「插进气泡的块」，而是正文的延续；窄岛上最省宽度。代价是多表连排时边界感弱。</div>
+    <div class="island">
+      <div class="bubble-line">已排除仅打 dsh-plugin 标签的兼容项目。星数为 <b>2026-08-14</b> 抓取快照：</div>
+      <div class="tC" id="tC"></div>
+    </div>
+    <div class="spec">无底无框 · 表头11px #808085 + 像素虚线 mute45% · 行距7px · 点线白9% · 序号#5F5F65 · 数字右对齐 tabular-nums</div>
+  </div>
+
+</div>
+
+<script>
+const ROWS = [
+  ["1", "zhu1090093659/dsh-web-ui",      929, "Web UI 插件聚合包"],
+  ["2", "liustack/modlens",              858, "视觉、OCR、结构化图像理解"],
+  ["3", "ccch1mneyyy/dsh-TUI",           488, "Claude Code 风格终端 UI"],
+  ["4", "omdsh-dev/DSH-better-sidebar",  374, "文件、终端、Git、子代理侧栏"],
+  ["5", "Small-tailqwq/dsh-deep-whale",  241, "鲸鱼娘主题皮肤包"],
+  ["6", "Anionex/dsh-vision-toolkit",    232, "原生视觉工具包"],
+  ["7", "Nagi-ovo/dsh-ads",              197, "Web UI 广告效果插件"],
+  ["8", "NanmiCoder/dsh-agent-teams",    143, "多 Agent 团队协作"],
+];
+const MAX = 929;
+
+/* 现状复刻 */
+document.getElementById("t0").innerHTML =
+  `<div class="row head"><div class="c1">#</div><div class="c2">原生 DSH 插件/包</div><div class="c3">Stars</div><div class="c4">类型</div></div>` +
+  ROWS.map(r => `<div class="row"><div class="c1">${r[0]}</div><div class="c2 mono" style="font-size:11.5px">${r[1]}</div><div class="c3">${r[2]}</div><div class="c4">${r[3]}</div></div>`).join("");
+
+/* A 案 */
+document.getElementById("tA").innerHTML =
+  `<div class="head"><div class="cell c1">#</div><div class="cell c2">原生 DSH 插件/包</div><div class="cell c3">Stars</div><div class="cell c4">类型</div></div>` +
+  `<div class="bodyc">` +
+  ROWS.map(r =>
+    `<div class="row"><div class="cell c1 mono num">${r[0]}</div>` +
+    `<div class="cell c2"><span class="repo mono">${r[1]}</span></div>` +
+    `<div class="cell c3 mono num">${r[2]}</div>` +
+    `<div class="cell c4"><span class="pill">${r[3]}</span></div></div>`).join("") +
+  `</div>`;
+
+/* 像素精灵（PixelLogo gait[1] 站姿，standby 绿） */
+function sprite(size, tint) {
+  const art = [".@....@.", "...##...", ".######.", "#.@##@.#", "########", ".######.", ".##..##.", "..#..#.."];
+  const cell = size / 8;
+  let rects = "";
+  art.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === ".") return;
+    const a = ch === "@" ? 1 : 0.5;
+    rects += `<rect x="${(c*cell+0.2).toFixed(2)}" y="${(r*cell+0.2).toFixed(2)}" width="${(cell-0.4).toFixed(2)}" height="${(cell-0.4).toFixed(2)}" fill="${tint}" fill-opacity="${a}"/>`;
+  }));
+  return `<svg class="sprite" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rects}</svg>`;
+}
+
+/* B 案 */
+document.getElementById("tB").innerHTML =
+  `<div class="head"><div class="c1">#</div><div class="c2">原生 DSH 插件/包</div><div class="c3">Stars</div><div class="c4">类型</div>${sprite(16, "#21C45E")}</div>` +
+  `<div class="pixrule"></div>` +
+  ROWS.map((r, i) => {
+    const w = Math.max(6, Math.round(r[2] / MAX * 60));
+    return `<div class="row${i === 0 ? " top" : ""}"><div class="c1 mono num">${r[0]}</div>` +
+      `<div class="c2"><span class="repo mono">${r[1]}</span></div>` +
+      `<div class="c3"><span class="bar" style="width:${w}px"></span><span class="stars mono num">${r[2]}</span></div>` +
+      `<div class="c4">${r[3]}</div></div>`;
+  }).join("");
+
+/* 第 3 轮:复制按钮三案 —— 复用 B 案表体,只换窗头右侧的 chrome */
+const COPY_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+  <rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>`;
+const CHECK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+  <path d="M4 12.5l5.5 5.5L20 7"/></svg>`;
+
+function copyTable(chromeHTML, rows) {
+  return `<div class="head"><div class="c1">#</div><div class="c2">原生 DSH 插件/包</div>` +
+    `<div class="c3">Stars</div><div class="c4">类型</div>` +
+    `<div class="chrome" style="margin-left:auto">${chromeHTML}</div></div>` +
+    `<div class="pixrule"></div>` +
+    rows.map((r, i) => {
+      const w = Math.max(6, Math.round(r[2] / MAX * 60));
+      return `<div class="row${i === 0 ? " top" : ""}"><div class="c1 mono num">${r[0]}</div>` +
+        `<div class="c2"><span class="repo mono">${r[1]}</span></div>` +
+        `<div class="c3"><span class="bar" style="width:${w}px"></span>` +
+        `<span class="stars mono num">${r[2]}</span></div>` +
+        `<div class="c4">${r[3]}</div></div>`;
+    }).join("");
+}
+const R3 = ROWS.slice(0, 4);
+const SP = sprite(16, "#21C45E");
+const BTN = `<span class="copybtn">${COPY_ICON}</span>`;
+const BTN_DONE = `<span class="copybtn done">${CHECK_ICON}</span>`;
+
+// A 案:精灵常驻,hover 时在其左侧浮出复制钮
+document.getElementById("cA1").innerHTML = copyTable(SP, R3);
+document.getElementById("cA2").innerHTML = copyTable(BTN + SP, R3);
+
+// B 案:精灵原地变成复制钮
+document.getElementById("cB1").innerHTML = copyTable(SP, R3);
+document.getElementById("cB2").innerHTML = copyTable(BTN, R3);
+
+// C 案:双格式(MD / TSV),hover 才出
+document.getElementById("cC1").innerHTML = copyTable(SP, R3);
+document.getElementById("cC2").innerHTML = copyTable(
+  `<span class="copybtn wide">${COPY_ICON}MD</span>` +
+  `<span class="copybtn wide">${COPY_ICON}TSV</span>` + SP, R3);
+
+/* 第 2 轮定稿:宽表(同 B 案渲染,内容收拢) */
+document.getElementById("tB2").innerHTML = document.getElementById("tB").innerHTML;
+
+/* 第 2 轮定稿:窄表(纯文本三列,收拢到内容宽) */
+document.getElementById("tB3").innerHTML =
+  `<div class="head" style="gap:0"><div style="flex:0 0 72px">通道</div><div style="flex:0 0 160px;text-align:center">说明</div><div style="flex:0 0 80px;text-align:right">状态</div>${sprite(16, "#21C45E")}</div>` +
+  `<div class="pixrule"></div>` +
+  [["recipe", "白名单配方执行", "维持现状"], ["skill", "会话蒸馏成 skill 草稿", "全量切换"]].map(r =>
+    `<div class="row"><div class="mono" style="flex:0 0 72px;font-size:11.5px;color:#d8d8dc">${r[0]}</div>` +
+    `<div style="flex:0 0 160px;text-align:center;color:#a8a8ad;font-size:11.5px">${r[1]}</div>` +
+    `<div style="flex:0 0 80px;text-align:right;color:#a8a8ad;font-size:11.5px">${r[2]}</div>` +
+    `<div style="width:22px"></div></div>`).join("");
+
+/* C 案 */
+document.getElementById("tC").innerHTML =
+  `<div class="head"><div class="c1">#</div><div class="c2">原生 DSH 插件/包</div><div class="c3">Stars</div><div class="c4">类型</div></div>` +
+  `<div class="rule2"></div>` +
+  ROWS.map(r =>
+    `<div class="row"><div class="c1 mono num">${r[0]}</div>` +
+    `<div class="c2"><span class="repo mono">${r[1]}</span></div>` +
+    `<div class="c3 mono num">${r[2]}</div>` +
+    `<div class="c4">${r[3]}</div></div>`).join("");
+</script>
+
+</body>
+</html>

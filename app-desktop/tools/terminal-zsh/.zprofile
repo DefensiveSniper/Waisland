@@ -1,0 +1,4 @@
+ZDOTDIR="$WAI_USER_ZDOTDIR"
+[[ -f "$ZDOTDIR/.zprofile" ]] && source "$ZDOTDIR/.zprofile"
+WAI_USER_ZDOTDIR="$ZDOTDIR"
+ZDOTDIR="$WAI_SHIM"

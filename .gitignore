@@ -1,0 +1,58 @@
+# ── 构建产物 ──
+.build/
+build/
+DerivedData/
+*.dSYM/
+*.swiftmodule
+
+# ── wai/ 内核源码纳入本仓库(monorepo),仅排除其构建产物与缓存 ──
+# wai/target 是 Cargo 产物(>100GB:incremental 缓存 + deps 调试符号),可重建,绝不入库。
+wai/target/
+wai/.v8cache/
+
+# ── 本机评测产物 ──
+tools/eval/runs/
+
+# 任务挖掘的产物
+tools/eval/candidates.md
+tools/eval/candidates.jsonl
+tools/eval/tasks-mined.jsonl
+tools/eval/tasks-smoke.jsonl
+
+# ── 文档 ──
+docs/bug-record
+docs/CU-benchmark
+docs/mockups
+docs/UI
+
+# ── macOS ──
+.DS_Store
+*.xcuserstate
+.swiftpm/
+
+# ── Python ──
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ── Node ──
+node_modules/
+
+# ── 本机部署标识(bundle id / 包名):模板见 waisland.env.example ──
+waisland.env
+
+# ── 密钥 / 凭证(绝不提交)──
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env
+.env.*
+secrets.json
+*.keychain
+*.keychain-db
+# 例外:wai 的 TLS 测试 fixture
+!wai/**/tests/fixtures/*.pem
+!wai/**/tests/fixtures/*.key

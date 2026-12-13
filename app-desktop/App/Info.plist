@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>WAI</string>
+    <key>CFBundleDisplayName</key>
+    <string>WAI</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.example.waisland</string>
+    <key>CFBundleExecutable</key>
+    <string>WAI</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <!-- Background agent: no Dock icon, no menu bar. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- On-device voice loop -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>WAI 需要麦克风来听你说话。</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>WAI 使用语音识别把你说的话转成文字。</string>
+    <!-- 内置浏览器(Chromium)替网页用到的设备。缺说明时 macOS 不弹询问、直接杀掉整个 WAI:
+         2026-11-18 网页二次验证时 Chromium 读蓝牙配对设备,就这样闪退过。 -->
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>内置浏览器里的网页用安全密钥或手机验证登录时，要用蓝牙找附近的设备。</string>
+    <key>NSCameraUsageDescription</key>
+    <string>内置浏览器里的网页要用摄像头时（比如视频通话、扫码、证件核验），需要你的允许。</string>
+    <!-- 右侧文件标签浏览、编辑这几处受保护的文件夹时,系统弹询问用这里的说明 -->
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>在右侧文件标签里浏览、预览和编辑桌面上的文件。</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>在右侧文件标签里浏览、预览和编辑「文稿」里的文件。</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>在右侧文件标签里浏览、预览和编辑「下载」里的文件。</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>在右侧文件标签里浏览移动硬盘、U 盘上的文件。</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>在右侧文件标签里浏览网络共享上的文件。</string>
+    <!-- SkySight 声音传感器:Core Audio process-tap 采「本机播放的声音」(系统音频录制,
+         非麦克风),设备端转写进被动记忆。缺这个 key,macOS 14.4+ 建 tap 会被 TCC 硬拒。 -->
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>WAI 的 SkySight 需要采集本机播放的声音(不含麦克风),在设备端转写进你的被动记忆。</string>
+    <!-- Apple Events / Automation:已验证的本机自动化配方可能需要控制系统 App。
+         缺这个 key，新版 macOS 会硬拒 osascript 的 Apple Events、且不弹授权框。 -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>WAI 需要通过自动化执行你已验证的本机操作配方。</string>
+    <!-- EventKit: WAI 用原生接口在本 app 进程内读写提醒/日历，TCC 弹框才会正常归因到 WAI。 -->
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>WAI 需要访问「提醒事项」来帮你查看、添加、修改和完成提醒。</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>WAI 需要访问「日历」来帮你查看、添加、修改和删除日程。</string>
+    <!-- 自定义 URL scheme：模型/外部可通过 open "waisland://reminder?..." 触发原生能力。 -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.example.waisland.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>waisland</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

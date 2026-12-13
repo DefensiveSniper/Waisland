@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAI 生图等待动画与 256×256 画框 — 设计对比与往轮存档</title>
+  <style>
+    :root {
+      --bg: #191919;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: rgba(255, 255, 255, 0.92);
+      --muted: rgba(255, 255, 255, 0.58);
+      --p-blue: #418FDE;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
+    h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    p.sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 20px; }
+    button {
+      background: var(--p-blue);
+      color: #101820;
+      border: 0;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost { background: rgba(255,255,255,0.08); color: var(--text); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(292px, 1fr));
+      gap: 20px;
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border-radius: 14px;
+      background: #191919;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .lane { display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,0.62); }
+    .tile-naked { width: 256px; height: 256px; border-radius: 12px; overflow: hidden; background: transparent; }
+    .col h3 { margin: 4px 0 0; font-size: 13.5px; }
+    .col p { margin: 0; font-size: 12px; color: var(--muted); }
+    .section-sep { margin-top: 38px; padding-top: 22px; border-top: 1px solid var(--border); }
+    .archive-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+    .archive-item {
+      width: 196px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      opacity: 0.78;
+    }
+    .archive-thumb {
+      width: 128px;
+      height: 128px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.10);
+      margin-bottom: 8px;
+    }
+    .archive-item strong { display: block; font-size: 12.5px; margin-bottom: 2px; }
+    .archive-item span { font-size: 11.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <!-- 最顶部：第 3 轮设计对比（C1 纯粹石墨灰 + 若隐若现 W 三档强度） -->
+  <section id="design-comparison">
+    <h1>设计对比 · 第 3 轮（C1 纯粹石墨灰 + 若隐若现「W」）</h1>
+    <p class="sub">无外框 256×256 像素方阵，保留 WAI 原生文字工具车道；12×12 居中嵌入 8×6 对称「W」点阵，随对角光波缓慢呼吸浮现并隐没。</p>
+    <div class="toolbar">
+      <button id="reveal-all">模拟完成翻折揭幕</button>
+      <button id="reset-all" class="ghost">重播等待态</button>
+    </div>
+
+    <div class="grid">
+      <div class="col">
+        <div class="lane"><span style="color:rgba(255,255,255,0.84);">生成图像…</span><span style="margin-left:auto;color:rgba(255,255,255,0.36);">第 2 步</span></div>
+        <div class="tile-naked"><canvas id="w-soft" width="512" height="512" style="width:256px;height:256px;"></canvas></div>
+        <h3>C1-W · 极淡</h3>
+        <p>W 峰值 Cool Gray 9 C（#62666E），几乎融于波纹，细看可见。</p>
+      </div>
+      <div class="col">
+        <div class="lane"><span style="color:rgba(255,255,255,0.84);">生成图像…</span><span style="margin-left:auto;color:rgba(255,255,255,0.36);">第 2 步</span></div>
+        <div class="tile-naked"><canvas id="w-balanced" width="512" height="512" style="width:256px;height:256px;"></canvas></div>
+        <h3>C1-W · 适中（推荐）</h3>
+        <p>W 峰值 Cool Gray 8 C（#7A7E86），随 4.6s 呼吸波从暗灰中若隐若现。</p>
+      </div>
+      <div class="col">
+        <div class="lane"><span style="color:rgba(255,255,255,0.84);">生成图像…</span><span style="margin-left:auto;color:rgba(255,255,255,0.36);">第 2 步</span></div>
+        <div class="tile-naked"><canvas id="w-clear" width="512" height="512" style="width:256px;height:256px;"></canvas></div>
+        <h3>C1-W · 稍显</h3>
+        <p>W 峰值 Cool Gray 7 C（#989CA4），波峰时 W 轮廓更清晰。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 底部：往轮存档 -->
+  <section id="archive" class="section-sep">
+    <h2>往轮存档</h2>
+    <div class="archive-grid">
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r2c1" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R2 · C1 纯粹石墨灰</strong>
+        <span>无外框 12×12 单色暗灰（无 W 字符）</span>
+      </div>
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r2c2" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R2 · C2 暗灰微蓝</strong>
+        <span>波峰 18% 279 C 冷蓝点缀</span>
+      </div>
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r2c3" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R2 · C3 暖碳墨灰</strong>
+        <span>Warm Gray 11/10 C 暖暗灰</span>
+      </div>
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r1a" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R1 · 方案 A 扩散矩阵</strong>
+        <span>16×16 蓝青扩散格阵（带外框）</span>
+      </div>
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r1b" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R1 · 方案 B 显影光栅</strong>
+        <span>8×8 光学细网格 + 斜向扫光</span>
+      </div>
+      <div class="archive-item">
+        <div class="archive-thumb"><canvas id="r1c" width="256" height="256" style="width:128px;height:128px;"></canvas></div>
+        <strong>R1 · 方案 C 初版</strong>
+        <span>12×12 蓝绿双色像素阵（带外框）</span>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const C1_LOW = [30,31,33], C1_MID = [44,46,50], C1_HIGH = [66,69,74];
+    const W_MASK = [
+      '............','............','............',
+      '..#......#..','..#......#..','..#..##..#..',
+      '..#.#..#.#..','..##....##..','...#....#...',
+      '............','............','............',
+    ].map(row => Array.from(row, ch => ch === '#' ? 1 : 0));
+
+    function createMockArtwork() {
+      const off = document.createElement('canvas');
+      off.width = 512; off.height = 512;
+      const g = off.getContext('2d');
+      const sky = g.createLinearGradient(0, 0, 0, 512);
+      sky.addColorStop(0, '#0C1B3A'); sky.addColorStop(0.52, '#1D4488');
+      sky.addColorStop(0.82, '#418FDE'); sky.addColorStop(1, '#10294F');
+      g.fillStyle = sky; g.fillRect(0, 0, 512, 512);
+      g.beginPath(); g.arc(356, 132, 34, 0, Math.PI * 2); g.fillStyle = '#EEF6FF'; g.fill();
+      g.fillStyle = 'rgba(16,40,79,0.72)';
+      g.beginPath(); g.moveTo(0, 345); g.bezierCurveTo(130, 322, 260, 368, 512, 340);
+      g.lineTo(512, 512); g.lineTo(0, 512); g.closePath(); g.fill();
+      g.save(); g.translate(238, 286); g.rotate(-0.28);
+      const bg = g.createLinearGradient(-150, -90, 140, 90);
+      bg.addColorStop(0, '#59CBE8'); bg.addColorStop(0.4, '#2E6FD1'); bg.addColorStop(1, '#0C1A38');
+      g.beginPath(); g.moveTo(-148, 32);
+      g.bezierCurveTo(-132, -88, 18, -118, 118, -44);
+      g.bezierCurveTo(154, -18, 178, 14, 214, 6);
+      g.bezierCurveTo(234, -22, 256, -24, 260, -2);
+      g.bezierCurveTo(246, 14, 232, 24, 214, 26);
+      g.bezierCurveTo(238, 42, 252, 64, 232, 72);
+      g.bezierCurveTo(208, 66, 190, 44, 172, 34);
+      g.bezierCurveTo(96, 62, -26, 74, -124, 52);
+      g.closePath(); g.fillStyle = bg; g.fill();
+      g.restore();
+      return off;
+    }
+
+    const art = createMockArtwork();
+    const mix = (a, b, t) => [Math.round(a[0]+(b[0]-a[0])*t), Math.round(a[1]+(b[1]-a[1])*t), Math.round(a[2]+(b[2]-a[2])*t)];
+    const ease = x => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+
+    const R3 = [
+      { id: 'w-soft', color: [98,102,110], boost: 0.62, lift: 0.05 },
+      { id: 'w-balanced', color: [122,126,134], boost: 0.85, lift: 0.08 },
+      { id: 'w-clear', color: [152,156,164], boost: 1.00, lift: 0.10 },
+    ].map(x => ({ ...x, ctx: document.getElementById(x.id).getContext('2d') }));
+
+    // 往轮存档静态缩略快照
+    (function renderArchives() {
+      const draw12 = (id, low, mid, high) => {
+        const c = document.getElementById(id).getContext('2d');
+        c.fillStyle = '#191919'; c.fillRect(0, 0, 256, 256);
+        for (let r = 0; r < 12; r++) for (let k = 0; k < 12; k++) {
+          const w = (Math.sin((k+r)*0.52) + 1) * 0.5;
+          const col = w < 0.55 ? mix(low, mid, w/0.55) : mix(mid, high, (w-0.55)/0.45);
+          c.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+          c.beginPath(); c.roundRect(k*21.3+2, r*21.3+2, 17, 17, 4); c.fill();
+        }
+      };
+      draw12('r2c1', [31,32,34], [46,48,52], [72,75,81]);
+      draw12('r2c2', [31,32,35], [45,49,56], [64,78,96]);
+      draw12('r2c3', [32,31,30], [49,48,46], [76,74,70]);
+      draw12('r1c',  [34,37,43], [52,110,160], [65,143,222]);
+      const a = document.getElementById('r1a').getContext('2d');
+      a.fillStyle = '#1B1D21'; a.fillRect(0, 0, 256, 256);
+      for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+        const col = mix([34,37,43], [65,143,222], (Math.sin(c*0.42+Math.cos(r*0.36))+1)*0.28);
+        a.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+        a.beginPath(); a.roundRect(c*16+1, r*16+1, 14, 14, 3); a.fill();
+      }
+      const b = document.getElementById('r1b').getContext('2d');
+      b.fillStyle = '#1D1F24'; b.fillRect(0, 0, 256, 256);
+      const gr = b.createLinearGradient(40, 0, 210, 256);
+      gr.addColorStop(0,'rgba(65,143,222,0)'); gr.addColorStop(0.5,'rgba(89,203,232,0.28)'); gr.addColorStop(1,'rgba(65,143,222,0)');
+      b.fillStyle = gr; b.fillRect(0, 0, 256, 256);
+      b.strokeStyle = 'rgba(255,255,255,0.08)'; b.lineWidth = 1;
+      for (let i = 1; i < 8; i++) { b.beginPath(); b.moveTo(i*32,0); b.lineTo(i*32,256); b.stroke(); b.beginPath(); b.moveTo(0,i*32); b.lineTo(256,i*32); b.stroke(); }
+    })();
+
+    let mode = 'loading', revealStart = 0;
+    document.getElementById('reveal-all').onclick = () => { mode = 'revealing'; revealStart = performance.now(); };
+    document.getElementById('reset-all').onclick = () => { mode = 'loading'; };
+
+    function loop(now) {
+      let rt = mode === 'done' ? 1 : mode === 'revealing' ? Math.min(1, (now - revealStart) / 580) : 0;
+      if (mode === 'revealing' && rt >= 1) mode = 'done';
+      const S = 512, N = 12, step = S / N, t = now * 0.0015;
+      const wBreath = Math.pow(Math.max(0, Math.sin(t * 0.92)), 1.85);
+
+      for (const item of R3) {
+        const ctx = item.ctx;
+        ctx.clearRect(0, 0, S, S);
+        if (rt >= 1) { ctx.drawImage(art, 0, 0, S, S); continue; }
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+          const cr = rt <= 0 ? 0 : ease((rt * 1.45 - ((c+r)/(2*(N-1)))*0.55)/0.45);
+          const p1 = (Math.sin((c+r)*0.52 - t*1.85) + 1) * 0.5;
+          const p2 = (Math.cos((c-r)*0.42 + t*0.95) + 1) * 0.5;
+          const e = p1 * 0.78 + p2 * 0.22;
+          const wVis = W_MASK[r][c] ? wBreath * (0.48 + 0.52 * p1) * item.boost : 0;
+          const baseScale = Math.min(1, 0.76 + e * 0.18 + wVis * item.lift);
+          const sc = cr > 0 ? (cr < 0.5 ? baseScale*(1-cr*0.34) : 0.78+(cr-0.5)*0.44) : baseScale;
+          const gap = 4.6 * (1 - cr), sz = (step - gap) * (cr >= 0.86 ? 1 : Math.min(1, sc));
+          const x = c * step, y = r * step, ox = x + (step - sz) / 2, oy = y + (step - sz) / 2, rad = 7 * (1 - cr);
+          if (cr < 0.5) {
+            let col = e < 0.55 ? mix(C1_LOW, C1_MID, e/0.55) : mix(C1_MID, C1_HIGH, (e-0.55)/0.45);
+            if (wVis > 0.01) col = mix(col, item.color, Math.min(1, wVis));
+            ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+            ctx.beginPath(); ctx.roundRect(ox, oy, sz, sz, rad); ctx.fill();
+          } else {
+            ctx.save(); ctx.beginPath(); ctx.roundRect(ox, oy, sz, sz, rad); ctx.clip();
+            ctx.drawImage(art, x, y, step, step, ox, oy, sz, sz); ctx.restore();
+          }
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

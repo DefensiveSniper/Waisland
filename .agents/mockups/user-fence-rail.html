@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>用户消息定位栅栏 · 定稿 A（白 + hover 预览）</title>
+<style>
+  :root {
+    --text: rgba(255,255,255,0.85);
+    --muted: rgba(255,255,255,0.45);
+    --border: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse 80% 50% at 50% 0%, #1a1a1a 0%, #050505 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 36px 28px 64px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  .sub {
+    color: var(--muted); font-size: 13px; line-height: 1.55;
+    max-width: 820px; margin-bottom: 24px;
+  }
+  .sub strong { color: rgba(255,255,255,0.75); font-weight: 600; }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(360px, 520px) 1fr;
+    gap: 28px;
+    max-width: 1040px;
+    align-items: start;
+  }
+  .island {
+    position: relative;
+    height: 400px;
+    background: #0d0d0d;
+    border-radius: 22px;
+    border: 1px solid rgba(255,255,255,0.07);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .titlebar {
+    height: 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px 0 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: rgba(255,255,255,0.55);
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #2ee66b; box-shadow: 0 0 8px #2ee66b88;
+  }
+  .icons { color: rgba(255,255,255,0.7); font-size: 12px; letter-spacing: 6px; }
+  .body {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 22px;
+    padding: 10px 6px 10px 16px;
+    gap: 6px;
+  }
+  .chat {
+    overflow: hidden;
+    display: flex; flex-direction: column; gap: 10px;
+    padding-right: 8px;
+  }
+  .bubble {
+    max-width: 82%;
+    font-size: 11.5px; line-height: 1.45;
+    padding: 8px 10px; border-radius: 10px;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.88);
+  }
+  .bubble.user.active {
+    outline: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.11);
+  }
+  .bubble.ai {
+    align-self: flex-start;
+    background: transparent;
+    color: rgba(255,255,255,0.72);
+    padding-left: 0;
+  }
+  .composer {
+    height: 44px; margin: 0 12px 12px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    display: flex; align-items: center; padding: 0 12px;
+    color: rgba(255,255,255,0.35); font-size: 12px;
+  }
+
+  /* 栅栏 A · 全白 */
+  .fence {
+    width: 22px;
+    height: 168px;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 4px 3px 4px 0;
+    position: relative;
+    z-index: 2;
+  }
+  .tick-wrap {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+    height: 10px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .tick {
+    display: block;
+    height: 2px;
+    border-radius: 1px;
+    background: #fff;
+    transition: width 160ms ease, opacity 160ms ease, height 160ms ease;
+  }
+  .tick-wrap:hover .tick { opacity: 0.95 !important; }
+  .tick.far  { width: 4px;  opacity: 0.35; }
+  .tick.d3   { width: 5px;  opacity: 0.40; }
+  .tick.d2   { width: 7px;  opacity: 0.55; }
+  .tick.d1   { width: 10px; opacity: 0.75; }
+  .tick.cur  { width: 14px; opacity: 0.95; height: 2.5px; }
+
+  /* hover 预览：条左侧浮出 */
+  .tip {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 1.3;
+    color: rgba(255,255,255,0.92);
+    background: rgba(0,0,0,0.92);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px;
+    padding: 5px 8px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  }
+  .tick-wrap:hover .tip { opacity: 1; }
+
+  .panel {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 18px 20px;
+  }
+  .panel h2 { margin: 0 0 10px; font-size: 14px; }
+  .panel ul {
+    margin: 0; padding-left: 18px;
+    color: var(--muted); font-size: 12.5px; line-height: 1.75;
+  }
+  .panel li strong { color: rgba(255,255,255,0.78); font-weight: 600; }
+  .k {
+    display: inline-block; min-width: 64px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; color: rgba(255,255,255,0.7);
+  }
+  .scale {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  .hint {
+    margin-top: 16px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.4);
+  }
+</style>
+</head>
+<body>
+  <h1>用户消息定位栅栏 · 定稿</h1>
+  <p class="sub">
+    方案 <strong>A · 对称阶梯</strong>，当前条改为<strong>白色</strong>（无橙色）。
+    Hover 在条左侧弹出该用户消息的<strong>预览文案</strong>。把鼠标移到右侧短横线上可预览交互。
+  </p>
+
+  <div class="layout">
+    <div class="island">
+      <div class="titlebar">
+        <div class="brand"><span class="dot"></span> Wai for you</div>
+        <div class="icons">🔊 ✏️ ⚙</div>
+      </div>
+      <div class="body">
+        <div class="chat">
+          <div class="bubble user">帮我看一下 Grok 4.5 的上下文窗口</div>
+          <div class="bubble ai">依据 xAI 官方模型页…</div>
+          <div class="bubble user active">再对比一下缓存输入价格</div>
+          <div class="bubble ai">输入约 $2.00 / 1M tokens…</div>
+          <div class="bubble user">第三方评测也是 500K 吗？</div>
+        </div>
+        <div class="fence" id="fence">
+          <!-- JS fills ticks -->
+        </div>
+      </div>
+      <div class="composer">有问题，尽管问</div>
+    </div>
+
+    <div class="panel">
+      <h2>定稿规格</h2>
+      <ul>
+        <li><strong>位置</strong>：会话区最右侧，贴右缘，垂直居中</li>
+        <li><strong>高度</strong>：固定 168pt，不随滚动条伸缩</li>
+        <li><strong>数据</strong>：仅用户消息；无用户消息时隐藏</li>
+        <li><strong>当前</strong>：视口内最近用户消息；白、最长（14px）</li>
+        <li><strong>阶梯</strong>：±1 → 10px · ±2 → 7px · ±3 → 5px · 更远 → 4px</li>
+        <li><strong>对齐</strong>：条右对齐，向左变长突出</li>
+        <li><strong>Hover</strong>：左侧浮层预览原文（单行截断）</li>
+        <li><strong>点击</strong>：滚动到对应消息</li>
+        <li><strong>颜色</strong>：全白 + 透明度阶梯，无橙色</li>
+      </ul>
+      <div class="scale">
+        <div><span class="k">current</span> 14px · 白 95% · 略粗</div>
+        <div><span class="k">±1</span> 10px · 白 75%</div>
+        <div><span class="k">±2</span> 7px · 白 55%</div>
+        <div><span class="k">±3</span> 5px · 白 40%</div>
+        <div><span class="k">更远</span> 4px · 白 35%</div>
+      </div>
+      <p class="hint">此为定稿效果图。实装将按此规格落到 ResponseArea 右侧。</p>
+    </div>
+  </div>
+
+<script>
+  const previews = [
+    "帮我看一下 Grok 4.5 的上下文窗口",
+    "再对比一下缓存输入价格",
+    "第三方评测也是 500K 吗？",
+    "补充一下官方文档链接",
+    "长上下文怎么计费？",
+    "缓存输入更便宜吗？",
+    "和 Grok 4.3 比呢？",
+    "输出价格是多少",
+    "有没有 rate limit",
+    "好的，记下来",
+    "谢谢"
+  ];
+  const current = 4; // 0-based
+  const fence = document.getElementById("fence");
+  const classFor = (d) => {
+    if (d === 0) return "cur";
+    if (d === 1) return "d1";
+    if (d === 2) return "d2";
+    if (d === 3) return "d3";
+    return "far";
+  };
+  previews.forEach((text, i) => {
+    const d = Math.abs(i - current);
+    const wrap = document.createElement("div");
+    wrap.className = "tick-wrap";
+    wrap.innerHTML = `<span class="tip">${text}</span><span class="tick ${classFor(d)}"></span>`;
+    wrap.addEventListener("click", () => {
+      // demo: re-render with new current
+      location.hash = i;
+      // rebuild
+      fence.innerHTML = "";
+      previews.forEach((t, j) => {
+        const dd = Math.abs(j - i);
+        const w = document.createElement("div");
+        w.className = "tick-wrap";
+        w.innerHTML = `<span class="tip">${t}</span><span class="tick ${classFor(dd)}"></span>`;
+        w.onclick = () => { location.hash = j; location.reload(); };
+        fence.appendChild(w);
+      });
+      // highlight bubble roughly
+    });
+    fence.appendChild(wrap);
+  });
+</script>
+</body>
+</html>

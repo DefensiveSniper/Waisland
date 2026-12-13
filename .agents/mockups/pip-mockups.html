@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>PiP 方案图 · Waisland CU 可感知层</title>
+<style>
+  :root { color-scheme: dark; --ink:#e9e9ec; --dim:#9a9aa2; --line:#2a2a30; --accent:#3a9bff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0c0c0e; color:var(--ink);
+         font:14px/1.7 -apple-system,"PingFang SC",system-ui,sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:22px; margin:0 0 6px; letter-spacing:.02em; }
+  .sub { color:var(--dim); margin:0 0 34px; font-size:13px; }
+  section { margin:0 0 46px; }
+  h2 { font-size:16px; margin:0 0 4px; }
+  h2 .tag { font-size:11px; color:#0c0c0e; background:var(--accent); border-radius:4px;
+             padding:2px 6px; margin-right:8px; vertical-align:2px; font-weight:600; }
+  .note { color:var(--dim); font-size:13px; margin:0 0 14px; }
+  .stage { position:relative; width:100%; aspect-ratio:1800/1169; border-radius:10px;
+            overflow:hidden; border:1px solid var(--line);
+            background:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNTEyIDk4MiI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxZjNhNGQiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxMDE4MjAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTUxMiIgaGVpZ2h0PSI5ODIiIGZpbGw9InVybCgjZykiLz48cmVjdCB3aWR0aD0iMTUxMiIgaGVpZ2h0PSIzMyIgZmlsbD0iIzBiMTAxNSIvPjxyZWN0IHg9IjE3MCIgeT0iNjAiIHdpZHRoPSIxMTcwIiBoZWlnaHQ9IjgzMCIgcng9IjEyIiBmaWxsPSIjMjYyODJjIi8+PC9zdmc+) center/cover no-repeat; }
+  .stage::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,.28); }
+  .stage > * { position:absolute; z-index:2; }
+
+  /* 刘海里的岛(截图里不可见,这里示意) */
+  .island { left:43.889%; top:0; width:12.222%; height:3.422%;
+             background:#000; border-radius:0 0 12px 12px; display:flex;
+             align-items:center; justify-content:center; gap:6px;
+             font-size:10px; color:#cfcfd6; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--accent);
+          box-shadow:0 0 8px var(--accent); }
+
+  .shot { background:#15161a; border:1px solid #34353c; }
+  .shot .body { position:absolute; inset:0; display:flex; align-items:center;
+                 justify-content:center; color:#5c5d66; font-size:11px;
+                 background:repeating-linear-gradient(135deg,#1b1c21 0 8px,#191a1f 8px 16px); }
+  .cap { position:absolute; left:0; right:0; display:flex; align-items:center;
+          gap:6px; padding:0 8px; font-size:10px; color:#c9cad2; background:#0f1013; }
+  .cursor { width:14px; height:14px; border-radius:50%; border:2px solid #fff;
+             background:rgba(255,255,255,.22); box-shadow:0 0 12px rgba(255,255,255,.5); }
+
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:10px; }
+  th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#141419; font-weight:600; }
+  td.y { color:#5fd08a; } td.n { color:#e0705f; } td.m { color:#e0b95f; }
+  .rec { border-left:3px solid var(--accent); background:#111319; padding:14px 16px;
+          border-radius:0 8px 8px 0; margin-top:26px; }
+</style></head><body><div class="wrap">
+
+<h1>PiP 方案图 · CU 可感知层</h1>
+<p class="sub">底图 = 本机真实桌面（1800×1169 点）。刘海里的岛在截图中拍不到，图中用黑色圆角块示意其真实位置与尺寸（x&nbsp;790–1010，高&nbsp;40）。被操控 app 以当前前台的 DevEco Studio 代表。</p>
+
+<section>
+  <h2><span class="tag">A</span>岛下垂帘</h2>
+  <p class="note">缩略图从刘海正下方垂下来，宽度与展开态的岛对齐，像岛"长出来"的一截。不新增独立窗口，视觉上与现有岛是一体。</p>
+  <div class="stage">
+    <div class="island"><span class="dot"></span>操作 时钟</div>
+    <div class="shot" style="left:39.444%;top:3.422%;width:21.111%;height:22.241%;border-radius:0 0 12px 12px;">
+      <div class="body">被操控窗口实时画面</div>
+      <div class="cap" style="bottom:0;height:1.882%;">⏱ 时钟 · 点击「开始」<span style="margin-left:auto">✕</span></div>
+      <div class="cursor" style="position:absolute;left:44%;top:52%;"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">B</span>独立悬浮 PiP</h2>
+  <p class="note">像系统画中画那样的独立小窗，默认贴右下角，可拖动与贴边吸附。最接近上游 codex 的形态（它还把目标窗口的"最小化"按钮劫持成转 PiP）。</p>
+  <div class="stage">
+    <div class="island"><span class="dot"></span>操作 时钟</div>
+    <div class="shot" style="left:78.889%;top:73.567%;width:18.889%;height:21.386%;border-radius:10px;box-shadow:0 18px 44px rgba(0,0,0,.6);">
+      <div class="cap" style="top:0;height:2.224%;border-radius:10px 10px 0 0;">
+        <span class="dot" style="width:5px;height:5px"></span>时钟<span style="margin-left:auto">⤢ ■ ✕</span></div>
+      <div class="body" style="top:2.224%">被操控窗口实时画面</div>
+      <div class="cursor" style="position:absolute;left:48%;top:58%;"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">C</span>处理过程内嵌卡片</h2>
+  <p class="note">不占额外屏幕空间：缩略图作为一张卡片嵌在展开态岛的「处理过程」列表里，跟着步骤流走。只在你主动展开岛时才看得见。</p>
+  <div class="stage">
+    <div class="island"><span class="dot"></span>操作 时钟</div>
+    <div style="left:34.444%;top:3.422%;width:31.111%;height:34.217%;background:#0d0e11;
+                border:1px solid #26272e;border-radius:0 0 16px 16px;padding:1.198% 0.889%;
+                font-size:11px;color:#c9cad2;">
+      <div style="color:#8b8c95;margin-bottom:6px;">处理过程</div>
+      <div>└ 读取状态 Clock ✓</div>
+      <div>└ 点击 Clock <span style="color:#8b8c95">=1小时</span> ✓</div>
+      <div class="shot" style="position:relative;margin:6px 0 6px 14px;width:78%;height:17.109%;border-radius:8px;">
+        <div class="body">被操控窗口实时画面</div>
+        <div class="cursor" style="position:absolute;left:46%;top:50%;"></div>
+      </div>
+      <div>└ 按键 Clock ✓</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">D</span>原位描边（不搬像素）</h2>
+  <p class="note">不做缩略图：直接在被操控窗口的真实位置画高亮边框 + 角标。零持续截图开销，回答的是"动的是哪个窗口"而不是"它现在长什么样"。窗口被完全遮挡时这条会失效。</p>
+  <div class="stage">
+    <div class="island"><span class="dot"></span>操作 时钟</div>
+    <div style="left:11.111%;top:5.304%;width:77.778%;height:85.543%;
+                border:2px solid var(--accent);border-radius:10px;
+                box-shadow:0 0 0 1px rgba(58,155,255,.35),0 0 34px rgba(58,155,255,.35) inset;"></div>
+    <div style="left:11.667%;top:6.159%;background:var(--accent);color:#04121f;font-size:10px;
+                font-weight:600;padding:3px 8px;border-radius:6px;">WAI 正在操作</div>
+    <div class="cursor" style="left:42.222%;top:44.482%;"></div>
+  </div>
+</section>
+
+<h2 style="margin-top:40px">取舍对照</h2>
+<table>
+<tr><th style="width:22%">维度</th><th>A 岛下垂帘</th><th>B 独立 PiP</th><th>C 内嵌卡片</th><th>D 原位描边</th></tr>
+<tr><td>实现成本</td><td class="m">中（新面板 + 推帧）</td><td class="n">高（独立窗口 + 拖动/吸附/记忆位置）</td><td class="y">低（复用已有步骤列表）</td><td class="y">最低（复用光标叠层的裁剪能力）</td></tr>
+<tr><td>持续截图开销</td><td class="n">有（~2fps）</td><td class="n">有（~2fps）</td><td class="m">有，但仅展开时</td><td class="y">无</td></tr>
+<tr><td>目标被完全遮挡时</td><td class="y">仍可见</td><td class="y">仍可见</td><td class="y">仍可见</td><td class="n">失效</td></tr>
+<tr><td>不看岛也能察觉</td><td class="y">能（挂在刘海下，视线常经过）</td><td class="y">能</td><td class="n">不能（要先展开岛）</td><td class="y">能</td></tr>
+<tr><td>遮挡用户内容</td><td class="m">遮屏幕顶部中段</td><td class="m">遮右下角</td><td class="y">不额外遮</td><td class="y">不遮</td></tr>
+<tr><td>与现有零件契合</td><td class="y">岛面板 + cursor_sink 旁路</td><td class="m">要新窗口生命周期</td><td class="y">已有 AgentStep 渲染</td><td class="y">WindowVisibility 已能算可见区</td></tr>
+<tr><td>多会话并行时</td><td class="m">只能显示一个（岛只有一个）</td><td class="y">可多开</td><td class="y">天然按会话分</td><td class="y">可多框</td></tr>
+</table>
+
+<div class="rec">
+  <b>我的建议：D + A 组合，分两步。</b><br>
+  先做 <b>D 原位描边</b>——零截图开销、复用 <code>WindowVisibility</code> 已有的可见区计算，一天内能落，且它直接回答「动的是哪个窗口」这个最要紧的问题；这也正好补上「雾太弱」那条（描边比雾清晰得多，还不吃壁纸对比度）。<br>
+  确认手感后再叠 <b>A 岛下垂帘</b>解决 D 的死角（目标被完全遮挡 / 在别的 Space）。A 比 B 省掉整套独立窗口的生命周期与位置记忆，且与岛同源，是更小的 diff。<br>
+  <b>B</b> 只有在你想同时盯多个并行会话时才值得；<b>C</b> 太被动（要先展开岛），只适合作为 A 的补充而非主形态。
+</div>
+
+</div></body></html>

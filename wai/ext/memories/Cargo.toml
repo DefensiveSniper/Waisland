@@ -1,0 +1,33 @@
+[package]
+edition.workspace = true
+license.workspace = true
+name = "wai-memories-extension"
+version.workspace = true
+
+[lib]
+name = "wai_memories_extension"
+path = "src/lib.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+wai-core = { workspace = true }
+wai-extension-api = { workspace = true }
+wai-features = { workspace = true }
+wai-tools = { workspace = true }
+wai-utils-absolute-path = { workspace = true }
+wai-utils-output-truncation = { workspace = true }
+wai-utils-template = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros"] }

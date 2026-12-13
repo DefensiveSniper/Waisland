@@ -1,0 +1,22 @@
+[Unit]
+Description=Waisland mobile bridge relay (v2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=waisland
+WorkingDirectory=/opt/waisland-relay
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+EnvironmentFile=/etc/waisland-relay.env
+ExecStart=/usr/bin/node relay.mjs
+Restart=always
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

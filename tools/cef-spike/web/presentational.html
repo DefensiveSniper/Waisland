@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>presentational frames</title>
+<body style="margin:0;font:16px system-ui">
+<!-- Azure 门户那种写法:iframe 带 role="presentation",Chromium 无障碍树里的角色是 IframePresentational 而不是 Iframe -->
+<p>Outer page</p>
+<iframe role="presentation" src="http://localhost:18762/frame.html" style="width:400px;height:160px;border:1px solid #888"></iframe>
+<iframe role="none" src="/extract-frame.html" style="width:400px;height:120px;border:1px solid #888"></iframe>
+</body>

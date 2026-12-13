@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<body style="margin:0;font:14px system-ui">
+<p>SAME-ORIGIN-FRAME-TEXT 同源内嵌正文</p>
+<button id="sb" onclick="this.textContent='SameFrameButton clicked'">SameFrameButton</button>
+<frame-box></frame-box>
+<script>customElements.define('frame-box', class extends HTMLElement { constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<span>FRAME-SHADOW-TEXT</span>'; } });</script>
+</body>

@@ -1,0 +1,1295 @@
+<title>工具面</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* flowkit:css:begin — 由 _src/flowkit/sync.py 从 flowkit.css 同步,别在页面里手改这一段 */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #142028; --muted: #5a6a76; --line: #d3dce2; --band: #e9eff2;
+  --accent: #0d7472; --accent-soft: #d6ecea;
+  --k-sensor: #3b7f4b; --k-det: #3c679e; --k-model: #a86a12; --k-store: #687986; --k-kernel: #a23d5c;
+  --k-ext: #6b7f4a; --k-user: #1f6f9a; --k-dec: #55636e; --edge: #8696a2; --warn: #b5482b;
+  --font-body: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-head: "Noto Sans SC", "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+    --accent: #3fbdb8; --accent-soft: #173836;
+    --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+    --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1418; --surface: #152027; --ink: #e2eaef; --muted: #92a3b0; --line: #2a3843; --band: #121c22;
+  --accent: #3fbdb8; --accent-soft: #173836;
+  --k-sensor: #6dbd80; --k-det: #7ea6dc; --k-model: #e0a54a; --k-store: #9aabb8; --k-kernel: #e27a97;
+  --k-ext: #a7bd7e; --k-user: #6cb6de; --k-dec: #a9b6bf; --edge: #6f808c; --warn: #e48a6c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px; display: grid; gap: 48px;
+}
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--band); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px; }
+.fact { display: grid; gap: 0; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12.5px; color: var(--muted); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+/* 流程图卡片 */
+.graph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; min-width: 0; margin: 0; }
+.graph-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.graph-title { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; }
+.graph-scroll { overflow-x: auto; padding: 8px 6px; }
+.graph-scroll svg.fk { display: block; width: 100%; height: auto; }
+.fk .node { cursor: pointer; }
+.fk .node:focus { outline: none; }
+.fk .node:focus-visible .shape { stroke-width: 3; }
+.fk .label { font-family: var(--font-head); font-size: 13px; font-weight: 600; fill: var(--ink); }
+.fk .sub { font-family: var(--font-mono); font-size: 10.5px; fill: var(--muted); }
+.fk .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .edge.dashed path { stroke-dasharray: 5 4; }
+.fk .edge.dotted path { stroke-dasharray: 1.5 3.5; stroke-linecap: round; stroke-width: 1.8; }
+.fk .edge text, .fk .msg text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fk .band-label { font-family: var(--font-head); font-size: 12px; font-weight: 600; fill: var(--muted); }
+.fk .life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fk .msg path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.fk .msg.dashed path { stroke-dasharray: 5 4; }
+.fk .frame rect { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.fk .frame text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fk .num { font-family: var(--font-mono); font-size: 10px; fill: var(--accent); }
+.fk .dim { opacity: 0.18; transition: opacity 0.2s; }
+.fk .lit path { stroke: var(--accent); stroke-width: 2.2; }
+.fk .lit text { fill: var(--accent); }
+.fk .node.sel .shape { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .fk .dim { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-caption { flex: 1 1 260px; font-size: 13.5px; min-width: 0; }
+.detail { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; min-width: 0; }
+.detail h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kind-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.detail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.refs { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* 表与卡片 */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--band); letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: none; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .refs { margin-top: 4px; }
+.bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.bound { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bound p { font-size: 14px; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.callout.warn { border-left-color: var(--warn); }
+ol.walk, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 78ch; }
+ol.walk li::marker { font-family: var(--font-mono); color: var(--accent); }
+footer { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .wrap { padding-block: 28px 56px; gap: 40px; }
+}
+/* flowkit:css:end */
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">WAI 架构 模型能调什么</div>
+    <h1>工具面</h1>
+    <p>模型每次请求能看到哪些工具、调用时由谁执行,都由工具面决定。它不是一张静态清单:每次采样请求开头,内核按这一轮的 <code>TurnContext</code> 现算一份 <code>ToolRouter</code>,里面一份是发给模型的 <code>ToolSpec</code> 列表,一份是按名字分发的 <code>ToolRegistry</code>。两份出自同一组执行器,一个工具的规格和它的 handler 同源,只有显式标成 <code>Hidden</code> 的工具才会「能执行但模型看不见」。</p>
+    <div class="stamp">按代码核对,基准提交 <code>e8d9cb4</code>,2026 年 11 月 25 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,轮次与采样循环在<a href="kernel-session.html">内核会话</a>,工具规格怎么占上下文在<a href="context-engineering.html">上下文工程</a>,信号轮为什么只读在<a href="observation-signal-pipeline.html">观察信号漏斗</a>,科研通工具在<a href="ablesci-mcp-tools.html">科研通 MCP 工具</a>。</div>
+    <div class="facts">
+      <div class="fact"><b>6 种</b><span>ToolSpec 形态</span></div>
+      <div class="fact"><b>3 条</b><span>wire 协议:responses、anthropic、chat</span></div>
+      <div class="fact"><b>12 组 52 个</b><span>迁进内核的岛内工具</span></div>
+      <div class="fact"><b>24 个</b><span>岛 loopback MCP 上的工具</span></div>
+      <div class="fact"><b>100</b><span>MCP 工具整批转延迟的阈值</span></div>
+      <div class="fact"><b>8</b><span>tool_search 默认返回条数</span></div>
+    </div>
+    <nav class="toc" aria-label="目录">
+      <a href="#s-build">一次装配</a>
+      <a href="#s-sources">来源与次序</a>
+      <a href="#s-island">内核里的岛内工具</a>
+      <a href="#s-mcp">MCP 与连接器</a>
+      <a href="#s-search">联网搜索与生图</a>
+      <a href="#s-wire">wire 与规格形态</a>
+      <a href="#s-exposure">暴露度与 tool_search</a>
+      <a href="#s-dispatch">一次调用的来回</a>
+      <a href="#s-approval">审批与沙箱</a>
+      <a href="#s-readonly">只读轮</a>
+      <a href="#s-code">code mode</a>
+      <a href="#s-pitfalls">坑与连带改动</a>
+    </nav>
+  </header>
+
+  <section id="s-build" aria-labelledby="h-build">
+    <h2 id="h-build">一次装配</h2>
+    <p><code>built_tools</code> 在 <code>run_sampling_request</code> 的开头调用,一个用户轮里模型来回几次(工具调用后继续、压缩后继续),就重算几次工具面。它先从 MCP 连接管理器取当前全部 MCP 工具、决定哪些直接可见哪些延迟,再连同扩展执行器和协议下发的动态工具交给 <code>spec_plan</code> 装配。装配分四步,产物装进 <code>ToolRouter</code>,这次采样请求用完即弃。</p>
+    <figure data-graph="build"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>每次请求都重发</h3><p>工具规格不进历史,但每次请求都要整份重发,是固定开销而非增量开销。同一轮前后两次请求的工具面可以不同:中途 MCP 断连、换模型都会改它。</p><div class="refs">session/turn.rs:944 session/turn.rs:913</div></div>
+      <div class="bound"><h3>先注册者占名</h3><p>计划表里同名的执行器只取第一个进模型可见列表;建注册表时再遇到重名会报错并跳过后来者。扩展工具更早一步就被拦下,撞到已占用的名字只记一条警告,所以扩展盖不掉内建工具。</p><div class="refs">spec_plan.rs:200 core/src/tools/registry.rs:340 spec_plan.rs:1082</div></div>
+      <div class="bound"><h3>hosted 只有规格</h3><p>hosted 工具最后追加,只进模型可见列表,不进注册表:它们由服务端执行,本地没有 handler。provider 不支持 namespace 时,所有 namespace 形态的规格在最后一步被滤掉。</p><div class="refs">spec_plan.rs:215 spec_plan.rs:221</div></div>
+    </div>
+  </section>
+
+  <section id="s-sources" aria-labelledby="h-sources">
+    <h2 id="h-sources">来源与次序</h2>
+    <p><code>add_tool_sources</code> 按固定次序把九类来源推进计划表。次序有意义:同名时先到者赢,exec 与 wait 之后再整体插到队首,hosted 规格永远在最后。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>#</th><th>来源</th><th>挂什么</th><th>条件</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>shell 家族</td><td><code>exec_command</code> 加 <code>write_stdin</code>(此时 <code>shell_command</code> 以 <code>Hidden</code> 留在注册表里接旧调用),或者只挂 <code>shell_command</code></td><td>有执行环境、不是只读轮、<code>features.shell_tool</code> 开着;具体挂哪种由模型的 <code>shell_type</code> 与 unified exec 开关裁决。挂 unified exec 时同时挂 <code>wait_for</code>(在后台等一个条件成立)与 <code>exec_stop</code>(停一条后台命令)。<code>exec_command</code> 默认在前台等到命令跑完,最多 5 分钟;到上限还没完或带 <code>background: true</code> 的,进程留在后台、输出落盘;前台的长 <code>sleep</code> 与带 <code>sleep</code> 的循环被拒绝。后台进程退出而模型没在等它时,内核把 <code>&lt;exec_report&gt;</code> 交给模型,会话空闲就自己起一轮<div class="refs">spec_plan.rs:739 shell_spec.rs:84 wait_for.rs exec_command.rs async_watcher.rs bash.rs</div></td></tr>
+          <tr><td class="num">2</td><td>岛内工具</td><td>十二组,每组一个 <code>features.island_*</code> 开关,见下一节</td><td>岛按会话角色下发开关<div class="refs">spec_plan.rs:796</div></td></tr>
+          <tr><td class="num">3</td><td>MCP 资源</td><td><code>list_mcp_resources</code>、<code>list_mcp_resource_templates</code>、<code>read_mcp_resource</code></td><td>本轮有 MCP server 就挂<div class="refs">spec_plan.rs:724</div></td></tr>
+          <tr><td class="num">4</td><td>内核工具</td><td><code>computer</code>、<code>update_plan</code>、<code>request_user_input</code>、<code>request_permissions</code>、<code>apply_patch</code>、<code>view_image</code>、<code>send_image</code></td><td><code>computer</code> 要 <code>features.computer_tool</code>(默认开)且不是只读轮;<code>update_plan</code> 无条件;<code>apply_patch</code> 要有环境、模型声明了补丁工具类型、不是只读轮;看图发图只要有环境<div class="refs">spec_plan.rs:735 spec_plan.rs:740 spec_plan.rs:752 spec_plan.rs:773</div></td></tr>
+          <tr><td class="num">5</td><td>协作</td><td>子智能体 v2 六件(派生、发消息、追加任务、等待、关闭、列出),或 v1 五件;<code>spawn_agents_on_csv</code></td><td>岛对所有会话都开 <code>multi_agent_v2</code>;v1 在能用 tool_search 时整组转 <code>Deferred</code>;只读轮不派子智能体。<code>spawn_agents_on_csv</code> 另要 <code>enable_fanout</code> 开关,默认关,岛也不开<div class="refs">spec_plan.rs:860 spec_plan.rs:918 spec_plan.rs:944 AppServerBridge.swift:947</div></td></tr>
+          <tr><td class="num">6</td><td>MCP 工具</td><td>每个工具一个 <code>McpHandler</code>,直接可见或 <code>Deferred</code></td><td>由 <code>build_mcp_tool_exposure</code> 先分好<div class="refs">spec_plan.rs:952 spec_plan.rs:968</div></td></tr>
+          <tr><td class="num">7</td><td>扩展</td><td>客户端 <code>web_search</code>、独立 <code>image_gen</code></td><td>各有门槛;撞上已占用的名字(含 exec、wait、tool_search 这些保留名)就跳过<div class="refs">spec_plan.rs:1069 spec_plan.rs:1076</div></td></tr>
+          <tr><td class="num">8</td><td>动态工具</td><td>协议下发的 <code>DynamicToolSpec</code></td><td>转不成规格就记错跳过;岛不下发动态工具<div class="refs">spec_plan.rs:978</div></td></tr>
+          <tr><td class="num">9</td><td>hosted</td><td>hosted <code>web_search</code>、<code>image_generation</code></td><td>只读轮与 Responses Lite 模型一律不发<div class="refs">spec_plan.rs:270</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-island" aria-labelledby="h-island">
+    <h2 id="h-island">内核里的岛内工具</h2>
+    <p>记忆、技能、定时任务、侧聊查阅、会话记忆、工单、凭证、内置浏览器和对用户开口的 <code>tell_user</code> 这几类工具定义在内核 <code>handlers/island_*</code> 里,描述与参数写在 <code>island_specs/&lt;组&gt;.json</code>,用 <code>include_str!</code> 编进内核。对模型它们是不带 namespace 的普通函数;但起止条目和审批卡按 MCP 工具发,server 名固定为 <code>waisland</code>,所以岛上的步骤行、审批卡和历史回放与 loopback MCP 工具走同一套。每个定义带一个审批档:只读、安全写、破坏性,翻译成 MCP 注解后进同一条审批链;只读档的工具允许并发调用。</p>
+    <div class="refs">island_common.rs:45 island_common.rs:55 island_common.rs:376 mcp_tool_call.rs:276</div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>开关</th><th>工具</th><th>在哪执行</th><th>开给哪些会话</th></tr></thead>
+        <tbody>
+          <tr><td><code>island_memory</code></td><td><code>remember</code>、<code>recall</code>、<code>memory_history</code>、<code>wiki_status</code></td><td>内核直接跑 <code>tools/evolve</code> 的 profile.py、recall.py 与 <code>tools/wiki</code> 的 wk_run.py<div class="refs">island_memory.rs:48 island_memory.rs:67</div></td><td>全部</td></tr>
+          <tr><td><code>island_skills</code></td><td><code>teach_mode</code>、<code>save_skill</code>、<code>note_skill_run</code>、<code>skill_revise</code></td><td>内核直接跑 <code>tools/skysight</code> 的 teach.py<div class="refs">island_skills.rs:46</div></td><td>全部</td></tr>
+          <tr><td><code>island_jobs</code></td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个由内核读写 <code>~/.wai/jobs/jobs.json</code>:什么时候跑写在 <code>schedule</code>,什么时候不跑写在 <code>constraints</code>,不认识的参数、过去的单次时刻、一次都跑不了的组合一律报错;解不开的记录 <code>jobs_list</code> 照列;<code>jobs_run</code> 要为这次运行开一个新会话,交给岛执行。<code>jobs_add</code> 与 <code>jobs_update</code> 带布尔参数 <code>report</code>(缺省 true):打开时任务交出的结果以 <code>&lt;job_report&gt;</code> 交给主会话转告,关掉时只记在首页;<code>jobs_list</code> 每条都带上它<div class="refs">island_jobs.rs:1203 island_jobs.rs:1528 jobs.json:131</div></td><td>主会话、侧聊、定时任务的运行、后台轮</td></tr>
+          <tr><td><code>island_sidechats</code></td><td><code>list_sidechats</code>、<code>read_sidechat</code></td><td>交给岛执行,开着的侧聊只在岛的内存里<div class="refs">island_forwarded.rs:19</div></td><td>全部</td></tr>
+          <tr><td><code>island_session_memory</code></td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核读写 <code>~/.wai/evolve/sidechats/&lt;线程&gt;/memory.json</code><div class="refs">island_session_memory.rs:283</div></td><td>侧聊、bot</td></tr>
+          <tr><td><code>island_tickets</code></td><td><code>ticket_open</code>、<code>ticket_send</code>、<code>ticket_read</code>、<code>ticket_list</code>、<code>ticket_end</code></td><td>交给岛执行,工单与 bot 进程归岛管<div class="refs">island_forwarded.rs:12</div></td><td>只主会话</td></tr>
+          <tr><td><code>island_bot</code></td><td><code>ticket_report</code>、<code>ticket_handback</code></td><td>交给岛执行<div class="refs">island_forwarded.rs:13</div></td><td>只 bot</td></tr>
+          <tr><td><code>island_credentials</code></td><td><code>credential_list</code>、<code>credential_request</code>、<code>credential_save</code></td><td>交给岛执行:密码与 Key 在岛的钥匙串里,取用和保存都在调用方会话里弹凭证卡,用户点了才交出或存下。取用的结果由内核接住,密码与 Key 换成占位符再交给模型(见下面分发流水线里的「凭证占位符」);列表不带密码与 Key<div class="refs">island_credentials.rs:18 credential_vault.rs:108 CredentialTools.swift:16</div></td><td>全部</td></tr>
+          <tr><td><code>island_browser</code></td><td><code>browser_open</code>、<code>browser_tabs</code>、<code>browser_navigate</code>、<code>browser_snapshot</code>、<code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code>、<code>browser_scroll</code>、<code>browser_text</code>、<code>browser_screenshot</code>、<code>browser_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置浏览器里(Chromium 内核,经进程内 DevTools 通道驱动,不开调试端口)。右侧面板的网页标签 WAI 都能看、能操作,用户自己开的也算,<code>browser_tabs</code> 会注明谁开的、用户正在看哪一个。快照是无障碍树一行一个元素,可操作的带编号,内嵌网页(同源的按框单独取,跨域的在各自那一路连接里取)的内容并在父页面那一行下面,链接、图片、视频带地址(懒加载的图读 data-src 一类属性);正文不用 innerText(它不进内嵌网页也不进 shadow DOM),而是沿显示出来的结构自己走,跨域内嵌页先留占位、读完放回原位,末尾列出媒体地址;点击、按键走 CDP 的 Input 域,网页认作真实输入,不动用户的光标。面板收起或标签没选中时浏览器停放在不显示的窗口里,照样能驱动;动作做完连同新快照一起返回<div class="refs">island_forwarded.rs:15 BrowserTools.swift:28 BrowserDriver.swift:141</div></td><td>全部</td></tr>
+          <tr><td><code>island_terminal</code></td><td><code>terminal_open</code>、<code>terminal_tabs</code>、<code>terminal_run</code>、<code>terminal_send_key</code>、<code>terminal_read</code>、<code>terminal_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置终端里(SwiftTerm <code>TerminalView</code> + 独立 <code>LocalProcess</code>),WAI 经 <code>LocalProcess.send</code> 底层写入不抢用户焦点;用户也在终端里直接敲命令、通过 <code>@</code> 引用或选中右键「问 WAI」把终端上下文带进对话。zsh 经只读 <code>ZDOTDIR</code> 集成注入 <code>OSC 133;E/C/D/W</code> 边界标记,按命令将渲染后输出与来源记入 <code>~/.wai/terminal/</code>(受限沙箱里的命令读不到该目录,生成 seatbelt 策略时追加);遇到 <code>sudo</code> 类提权命令、密码等待或用户正在输入时拒绝写入,<code>terminal_run</code> 与 <code>terminal_send_key</code> 每次由内核弹确认卡并全文展示<div class="refs">island_forwarded.rs TerminalTools.swift TerminalSession.swift TerminalRecorder.swift TerminalLogStore.swift</div></td><td>主会话、侧聊(只读轮隐藏)</td></tr>
+          <tr><td><code>island_notify</code></td><td><code>tell_user</code></td><td>内核只回执,不转发岛:主会话与侧聊回「已显示给用户」,定时任务的运行回「已记下这次的结果」。岛从这次调用的条目里取 <code>text</code>,任何轮里都显示成一段正文,不出步骤行。岛发起的通知轮(包裹带 <code>body="hidden"</code>)正文不上屏,模型要对用户说话只有这一条路;定时任务里交出的话由岛按上报开关交给主会话。审批档是只读,任何权限档都不弹卡,观察信号的只读轮里也能用。它是唯一以 <code>DirectModelOnly</code> 暴露的岛内工具:不进 code mode 的 <code>exec</code>,rollout 里总是顶层调用,重建按名字就找得到。侧聊收尾整理的分身看得到它,派发时拒掉<div class="refs">island_notify.rs:15 island_common.rs:428 island_common.rs:71 AppServerBridge.swift:1946</div></td><td>主会话、侧聊、定时任务的运行</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>52 个工具里 20 个只读,28 个安全写,4 个是破坏性的:<code>jobs_remove</code>、<code>space_delete</code>、<code>terminal_run</code>、<code>terminal_send_key</code>。凭证的取用与保存不走内核审批卡,由岛自己弹的凭证卡把关,所以完全控制档下照样会问;内置浏览器的 <code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code> 也不走内核审批卡,由岛按调用方会话的档位弹自己的确认卡:Ask 档每次都问,另外两档只在填写涉及隐私时问(密码框、凭证、银行卡、证件号、短信验证码,看输入框的类型与名字,也看要填的内容是不是卡号或身份证号);只读轮里只有 <code>credential_list</code> 能用。哪个会话开哪几组完全由岛决定:岛起内核时按会话角色(主会话、侧聊、bot、定时任务的运行,或者没有角色的后台轮)下发 <code>-c features.island_*=true</code>,同时用环境变量 <code>WAI_ISLAND_LANE</code> 告诉内核调用方的角色、用 <code>WAI_ISLAND_TOOLS_DIR</code> 指向脚本目录。权限档不开关任何一组,它只影响审批:见<a href="#s-approval">审批与沙箱</a>。</p>
+    <div class="refs">AppServerBridge.swift:388 AppServerBridge.swift:991 AppServerBridge.swift:852 AppServerBridge.swift:854 spec_plan.rs:796</div>
+    <h3>要岛执行的那几个怎么回到岛</h3>
+    <p>侧聊查阅、工单、bot 汇报、凭证、内置浏览器和 <code>jobs_run</code> 的执行对象只在岛那边,内核只出定义、审批和条目。handler 把回复通道挂到当前轮上(和动态工具共用一张待回复表),发一个 <code>IslandToolCallRequest</code> 事件;app-server 把它转成服务端请求 <code>island/tool/call</code> 发给岛;岛按本进程绑定的会话 key 认出调用方,跑完回 <code>contentItems</code> 和 <code>success</code>。这一轮被中止时,待回复通道随之作废,模型拿到「岛没有接住这次调用」。</p>
+    <figure data-graph="island"></figure>
+  </section>
+
+  <section id="s-mcp" aria-labelledby="h-mcp">
+    <h2 id="h-mcp">MCP 与连接器</h2>
+    <p>内核里的 MCP 工具来自两处:岛自己的 loopback MCP server,和用户在 <code>~/.wai/config.toml</code> 的 <code>[mcp_servers]</code> 里配的外部连接器。两者在内核眼里一样:每个工具包成只含一个函数的 <code>Namespace</code> 规格,装配末尾按 namespace 合并成一块、组内按工具名排序、空描述填默认文案。外部连接器对所有会话都挂,主会话也能直接调它们的工具。</p>
+    <div class="refs">handlers/mcp.rs:218 handlers/mcp.rs:237 spec_plan.rs:575 AppServerBridge.swift:902</div>
+    <div class="bounds">
+      <div class="bound"><h3>岛的 loopback MCP</h3><p>岛给每个会话一个带会话 key 的地址 <code>/mcp/s/&lt;key&gt;</code>,工具据此认出调用方。上面挂 24 个工具:10 个日历与提醒、7 个科研通、3 个知识库、4 个 AX 唤醒名单。注解在岛侧一张表里登记,漏登记的工具回落到「每次都问」。</p><div class="refs">AppServerBridge.swift:901 EventKitHTTPServer.swift:119 EventKitHTTPServer.swift:323 EventKitHTTPServer.swift:370</div></div>
+      <div class="bound"><h3>给本机其他智能体的口</h3><p><code>/mcp/wiki</code> 只暴露知识库三件套,给同机的 Claude Code、Codex CLI 用。两个地址都只监听回环,没有令牌校验。</p><div class="refs">EventKitHTTPServer.swift:127</div></div>
+      <div class="bound"><h3>满 100 件整批转延迟</h3><p>能用 tool_search 时,MCP 工具数到 100 件(或开了强制延迟开关),所有 MCP 工具从直接可见转为 <code>Deferred</code>,模型只剩一个 <code>tool_search</code> 入口。</p><div class="refs">mcp_tool_exposure.rs:11 mcp_tool_exposure.rs:33 session/turn.rs:1061</div></div>
+      <div class="bound"><h3>只读注解决定能否并发</h3><p>MCP handler 的并发许可取 server 声明的并发能力或工具的 <code>readOnlyHint</code>;声明只读的工具才拿读锁并发跑,其余独占。</p><div class="refs">handlers/mcp.rs:69</div></div>
+    </div>
+  </section>
+
+  <section id="s-search" aria-labelledby="h-search">
+    <h2 id="h-search">联网搜索与生图</h2>
+    <p>联网搜索有两种实现,同名 <code>web_search</code>,严格互斥,永远不会同时出现在模型面前。hosted 版是 Responses 协议的一个工具类型,由服务端执行;客户端版是扩展注册的普通函数工具,三条 wire 都能用。判据要两个能力位同时成立:provider 能力位是上限,在非 Responses wire 上一律置假;模型能力位是实际,<code>models.json</code> 里缺省为假,目前只有 gpt 系模型写了真。</p>
+    <figure data-graph="search"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>客户端搜索的三条后端</h3><p>官方 OpenAI provider 走上游检索,结果是加密载荷,只能原样回给模型,所以暴露度是 <code>DirectModelOnly</code>,不进 code mode 的嵌套面。其余 provider 在 Gemini 模型上优先复用当前 provider 地址与凭证单发原生检索请求:<code>Responses</code> 网关走仅挂 <code>web_search</code> 的低思考档位 <code>/responses</code> 请求,Google 官方及非 <code>Responses</code> 端点走原生 <code>v1beta</code> 的 <code>googleSearch</code> 并解析 <code>groundingMetadata</code>;非 Gemini 模型或 Gemini 原生检索失败时(开了联网搜索开关才装配本地后端),走配置的 Brave 或豆包,结果是普通 JSON,暴露度是 <code>Direct</code>,exec 程序里也能调。</p><div class="refs">web-search/src/extension.rs:137 web-search/src/gemini.rs:47 web-search/src/tool.rs:124 web-search/src/backend.rs:40</div></div>
+      <div class="bound"><h3>没配好也照样挂</h3><p>扩展是否可用只看 provider 和 <code>web_search_mode</code>,不看搜索 key 配没配好。工具缺席会逼模型编造搜索结果;没配置由工具返回明确的拒绝文本承担。</p><div class="refs">web-search/src/extension.rs:45</div></div>
+      <div class="bound"><h3>生图同样二选一</h3><p>hosted <code>image_generation</code> 要 provider 合格(官方后端认证,或自建的 Responses 网关)、能力位开、模型能收图;独立的 <code>image_gen</code> 扩展存在时不发 hosted 版。独立版刻意不对自建网关放开:它注册的是 <code>image_gen</code> namespace,会和网关自带的同名 namespace 撞车,hosted 版是工具类型,撞不上。</p><div class="refs">spec_plan.rs:296 spec_plan.rs:360 spec_plan.rs:400</div></div>
+    </div>
+  </section>
+
+  <section id="s-wire" aria-labelledby="h-wire">
+    <h2 id="h-wire">wire 与规格形态</h2>
+    <p>内核内部只有一种工具规格 <code>ToolSpec</code>,按 Responses 协议的 Tool 形状定义;发请求时再按 provider 的 wire 序列化。responses 原样发;anthropic 和 chat 共用一个摊平器,把所有东西变成纯函数列表。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>形态</th><th>谁产出</th><th>responses</th><th>anthropic 与 chat</th></tr></thead>
+        <tbody>
+          <tr><td><code>Function</code></td><td>大多数内建工具、岛内工具、扩展、动态工具</td><td>原样</td><td>原样;chat 额外把悬空的 <code>required</code> 剪掉,否则 Gemini 会 400</td></tr>
+          <tr><td><code>Freeform</code></td><td><code>exec</code>、<code>apply_patch</code></td><td><code>custom</code> 加语法</td><td>退化成单字符串入参 <code>{"input": string}</code></td></tr>
+          <tr><td><code>Namespace</code></td><td>MCP、子智能体 v2</td><td>原样</td><td>摊平成普通函数,函数名取 <code>flattened_name</code>;摊平名撞上已有工具名时跳过</td></tr>
+          <tr><td><code>ToolSearch</code></td><td><code>tool_search</code></td><td>客户端执行</td><td>跳过;这两条 wire 上 tool_search 本就不开</td></tr>
+          <tr><td><code>WebSearch</code></td><td>hosted 搜索</td><td>服务端执行</td><td>跳过;能力位已置假,由客户端搜索顶上</td></tr>
+          <tr><td><code>ImageGeneration</code></td><td>hosted 生图</td><td>服务端执行</td><td>跳过</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">tool_spec.rs:19 tool_spec.rs:140 core/src/client.rs:620 core/src/client.rs:678 core/src/client.rs:707 model-provider/src/provider.rs:184</div>
+    <p>还有一处在装配期就做的降级:模型 slug 含 <code>claude</code> 时,不管走哪条 wire,<code>exec</code> 和 <code>apply_patch</code> 都改成单字符串入参的函数工具。经网关转发的 Anthropic 上游不认 freeform 的语法形态,而 Responses 序列化会原样透传它。两个 handler 的 <code>matches_kind</code> 因此两种载荷都收。</p>
+    <div class="refs">spec_plan.rs:531 spec_plan.rs:760 execute_spec.rs:9 execute_handler.rs:181 handlers/apply_patch.rs:483</div>
+    <h3>名字</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>机制</th><th>规则</th><th>用在哪</th></tr></thead>
+        <tbody>
+          <tr><td><code>ToolName</code> 的显示</td><td><code>{namespace}{name}</code> 直接拼,没有分隔符(namespace 自带 <code>mcp__server__</code> 这类尾巴)</td><td>日志、错误文案、遥测与 hook 载荷里的扁平名<div class="refs">tool_name.rs:57 core/src/tools/mod.rs:31</div></td></tr>
+          <tr><td><code>flattened_name</code></td><td>namespace 去尾部下划线、name 去头部下划线,用 <code>__</code> 相连;没有 namespace 就是裸名</td><td>anthropic 与 chat 摊平后的函数名;MCP 工具的 hook 名也由它拼,再补 <code>mcp__</code> 前缀<div class="refs">tool_name.rs:42 handlers/mcp.rs:47</div></td></tr>
+          <tr><td><code>code_mode_name_for_tool_name</code></td><td><code>{namespace}__{name}</code>,namespace 已以下划线结尾或 name 以下划线开头时不重复插</td><td>exec 程序里的 <code>tools.&lt;标识符&gt;</code><div class="refs">tools/src/code_mode.rs:145</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>注册表查名先精确匹配;没命中且来电不带 namespace 时,先按摊平名反查,再按裸名在所有 namespace 里找唯一匹配。前者给 anthropic 与 chat wire,它们回调只带摊平名;后者给把 namespace 工具摊平后只回裸名的转译网关。裸名有歧义、或来电本身带了 namespace 时不猜,维持未命中。命中后把调用名规整成注册名,hook、遥测和 handler 看到的都是真实的 namespace 工具。</p>
+    <div class="refs">core/src/tools/registry.rs:363 core/src/tools/registry.rs:374 core/src/tools/registry.rs:464</div>
+  </section>
+
+  <section id="s-exposure" aria-labelledby="h-exposure">
+    <h2 id="h-exposure">暴露度与 tool_search</h2>
+    <p>每个执行器带一个 <code>ToolExposure</code>,一个枚举定三件事:进不进模型可见列表、进不进 code mode 的嵌套面、能不能被分发。改暴露度不用改 handler:<code>override_tool_exposure</code> 包一层透明代理,只改暴露度,其余全部转发;被包成 <code>Hidden</code> 的工具连并发许可也一并关掉。</p>
+    <figure data-graph="exposure"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>暴露度</th><th>进模型可见列表</th><th>进 exec 嵌套面</th><th>可被分发</th></tr></thead>
+        <tbody>
+          <tr><td><code>Direct</code></td><td>是</td><td>是</td><td>是</td></tr>
+          <tr><td><code>DirectModelOnly</code></td><td>是</td><td>否,exec 说明里点名「直接调它」</td><td>是</td></tr>
+          <tr><td><code>Deferred</code></td><td>否</td><td>是,但不写进 exec 说明,只在 <code>tools</code> 与 <code>ALL_TOOLS</code> 里</td><td>是</td></tr>
+          <tr><td><code>Hidden</code></td><td>否</td><td>否</td><td>是</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">tool_executor.rs:9 core/src/tools/registry.rs:239 core/src/tools/registry.rs:270 spec_plan.rs:489 spec_plan.rs:548</div>
+    <p>只要本轮有 <code>Deferred</code> 工具,而且模型支持搜索工具、wire 是 Responses、provider 支持 namespace,就自动挂一个 <code>tool_search</code>。它是本地 BM25 检索:对工具名、描述和参数 schema 拼出的检索文本建索引,默认返回 8 条,命中后把工具规格打上 <code>defer_loading</code> 返回给模型按需加载。检索不出网,也不问模型。非 Responses wire 上 <code>search_tool_enabled</code> 恒为假:那些 wire 发不出 tool_search,开着会把工具延迟到模型永远看不见的地方。</p>
+    <div class="refs">spec_plan.rs:1002 spec_plan.rs:307 handlers/tool_search.rs:112 tools/src/tool_search.rs:78 tools/src/tool_search.rs:10</div>
+  </section>
+
+  <section id="s-dispatch" aria-labelledby="h-dispatch">
+    <h2 id="h-dispatch">一次调用的来回</h2>
+    <p>模型在流里吐出一个工具调用,到它的输出回填进历史、模型再被采样一次,中间经过采样循环、并发闸、注册表和执行器四层。调用条目先于执行落进历史;执行的 future 排进 <code>in_flight</code> 队列,流结束后按到达顺序逐个等完、把输出记进历史,再带着这些输出发下一次采样请求。</p>
+    <figure data-graph="callseq"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>模型回传</th><th>归一成</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td><code>FunctionCall</code></td><td><code>ToolPayload::Function</code></td><td>最常见;namespace 字段随调用名带上<div class="refs">router.rs:96</div></td></tr>
+          <tr><td><code>CustomToolCall</code></td><td><code>ToolPayload::Custom</code></td><td>freeform 工具(没降级时的 exec、apply_patch)<div class="refs">router.rs:129</div></td></tr>
+          <tr><td><code>ToolSearchCall</code></td><td><code>ToolPayload::ToolSearch</code></td><td>只认客户端执行的那种;服务端执行的直接不当工具调用<div class="refs">router.rs:110</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>注册表里的分发流水线</h3>
+    <p><code>dispatch_any_with_terminal_outcome</code> 是所有工具调用共用的一条流水线,直调和 exec 程序里的嵌套调用都走它。</p>
+    <figure data-graph="dispatch"></figure>
+    <div class="bounds">
+      <div class="bound"><h3>形态不对是致命错误</h3><p>工具存在但载荷形态不对,比如把 freeform 工具当函数调,不回话,直接让整轮以致命错误结束。这类错属于装配 bug,不该让模型自己纠。其余错误都转成一条工具输出回给模型。</p><div class="refs">core/src/tools/registry.rs:483 parallel.rs:74 parallel.rs:75</div></div>
+      <div class="bound"><h3>钩子反馈只换模型可见输出</h3><p>PostToolUse 给了反馈或要求停止时,结果被包成 <code>PostToolUseFeedbackOutput</code>:给模型的那份换成反馈文本,exec 程序里 <code>await</code> 到的值仍是原始输出。</p><div class="refs">core/src/tools/registry.rs:187 core/src/tools/registry.rs:628</div></div>
+      <div class="bound"><h3>凭证占位符</h3><p>参数里出现 <code>{{cred:…}}</code> 占位符时,只在命令、文件改动、computer 与外部 MCP 工具里换成原文(code mode 的程序原样放行,由里面的嵌套调用各自换),并按网站绑定:带协议头的网址与 scp 写法有一个不是这条凭证的网站就拒绝;没写协议头的常见域名对不上、一个都看不出来、或凭证没填网址,就经 <code>island/tool/call</code> 请岛弹卡问用户,卡上带着这次要执行的内容,每次都问(computer 读不到页面网址,网页输入都走这张卡)。本线程没登记过的占位符(内核重启过)一律拒绝。<code>browser_fill</code> 另有一条规矩:占位符只认它的 <code>text</code> 一项(写在别处就拒绝),参数里看不出网址也直接换,内核把这条凭证的网站名单写进 <code>credential_hosts</code>(覆盖模型自己写的)交给岛;岛在输入前一刻核对输入框所在框与顶层页面的网址都属于这些网站,对不上就不填,填过的真值在之后的快照与正文里遮成圆点。凭证没填网址时核对不了,照样每次弹卡问用户。命令里单引号包着的占位符,原文里的单引号按 shell 规矩转义;没包单引号而原文里有 shell 会展开的字符就拒绝。只有工具本身拿到原文:输出包成 <code>ScrubbedOutput</code>,错误信息、<code>send_event</code> 的事件与 computer 落盘的动作记录也过一遍,原文及其 JSON、单引号转义写法都换回占位符,换不回就整段隐藏。</p><div class="refs">core/src/tools/registry.rs:542 core/src/tools/registry.rs:672 credential_vault.rs:291 credential_vault.rs:301 BrowserDriver.swift:501 core/src/session/mod.rs:1588</div></div>
+      <div class="bound"><h3>终态只发一次</h3><p>正常结算和中止路径共享一个原子布尔,抢到的一方负责发 <code>notify_tool_finish</code>,另一方沉默。取消落在结算边缘时不重复上报,靠的就是它。</p><div class="refs">core/src/tools/registry.rs:733 parallel.rs:144</div></div>
+    </div>
+    <h3>并发与取消</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>机制</th><th>语义</th></tr></thead>
+        <tbody>
+          <tr><td>一把读写锁</td><td>允许并发的工具拿读锁,可以同时跑;不允许的拿写锁独占。两类混排时自然串行<div class="refs">parallel.rs:116</div></td></tr>
+          <tr><td>默认直接中止</td><td>取消时中止任务,回一条 aborted 输出并补发中止终态<div class="refs">parallel.rs:156 parallel.rs:163</div></td></tr>
+          <tr><td>等它自己收尾</td><td>声明 <code>waits_for_runtime_cancellation</code> 的工具不中止,等进程或 isolate 自己拆完,终态仍归中止方<div class="refs">parallel.rs:144</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>一次执行有两种出参:<code>to_response_item</code> 给模型上下文,<code>code_mode_result</code> 给 exec 程序里的 <code>await</code>,默认从前者转换,handler 可以覆写。<code>computer</code> 就覆写了:给模型的是可读的文本树加截图,给程序的是带结构化 <code>elements</code> 数组的对象,程序可以直接筛选、取下标。</p>
+    <div class="refs">core/src/tools/registry.rs:169 core/src/tools/registry.rs:179</div>
+  </section>
+
+  <section id="s-approval" aria-labelledby="h-approval">
+    <h2 id="h-approval">审批与沙箱</h2>
+    <p>工具的审批分两条链。MCP 工具和内核里的岛内工具走同一条按注解判定的链,在 <code>handle()</code> 里、真正执行之前跑;跑命令和改文件的工具(<code>shell_command</code>、unified exec、<code>apply_patch</code>)走 <code>ToolOrchestrator</code>,把审批、选沙箱和被沙箱拒绝后的重试放在一处。</p>
+    <figure data-graph="approval"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>岛的权限档</th><th>approval policy 与沙箱</th><th>对 MCP 与岛内工具意味着什么</th></tr></thead>
+        <tbody>
+          <tr><td>Ask</td><td><code>untrusted</code>,只读沙箱</td><td>破坏性的和没标注的弹卡,只读与安全写直接跑</td></tr>
+          <tr><td>Auto</td><td><code>on-request</code>,工作区可写</td><td>同上</td></tr>
+          <tr><td>Bypass</td><td><code>never</code>,全盘可写</td><td>自动批准;只有单个工具显式配了 <code>prompt</code> 时仍弹卡</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">AppServerBridge.swift:721 wai-mcp/src/mcp/mod.rs:69 mcp_tool_call.rs:2080</div>
+    <p>岛内工具的注解就是从审批档翻译来的:安全写同时标 <code>destructiveHint=false</code> 和 <code>openWorldHint=false</code>,因为 <code>openWorldHint</code> 缺省按真算,且与破坏性取或,写类工具两个都要标才不问。科研通工具全部标成不走内核审批,发布与采纳的确认卡由岛按调用方的档位自己弹,细节见<a href="ablesci-mcp-tools.html">科研通 MCP 工具</a>。内置浏览器的点击、填写、按键也一样:内核不问,岛按档位弹确认卡,Ask 档每次都问,另外两档只在填写涉及隐私时问。</p>
+    <h3>命令类工具的编排</h3>
+    <ol class="walk">
+      <li>先问工具自己要不要审批,没有意见就按 approval policy 与文件系统沙箱推一个缺省:<code>never</code> 不问,<code>untrusted</code> 总问,<code>on-request</code> 在受限沙箱下问。批准过的命令按键记进会话缓存,同一会话再遇到全部命中的就不再问。</li>
+      <li>在选好的沙箱里跑第一次。</li>
+      <li>被沙箱拒绝、工具又声明了失败可升级时,按策略决定能不能脱沙箱重试;要重试就带上拒绝原因再审一次(网络被拦时原因是被拦的主机),批准后不带沙箱再跑。</li>
+    </ol>
+    <div class="refs">orchestrator.rs:132 sandboxing.rs:191 sandboxing.rs:70 orchestrator.rs:207 orchestrator.rs:301 orchestrator.rs:394 handlers/shell.rs:193 process_manager.rs:841 handlers/apply_patch.rs:429</div>
+  </section>
+
+  <section id="s-readonly" aria-labelledby="h-readonly">
+    <h2 id="h-readonly">只读轮</h2>
+    <p>观察信号轮把屏幕上筛过的一件事交给主会话,这一轮只许看不许写。岛在 <code>turn/start</code> 里带 <code>readOnlyTools: true</code>,同时把审批策略与权限压到 Ask 档;内核把它记成 <code>TurnContext.read_only_tools</code>,在装配期拿掉一批工具,在调用期再拦一道。</p>
+    <div class="refs">AppServerBridge.swift:2334 turn_processor.rs:379 turn_context.rs:95</div>
+    <div class="bounds">
+      <div class="bound"><h3>装配期拿掉</h3><p>hosted 搜索与生图、shell 家族、<code>computer</code>、<code>apply_patch</code>、子智能体、客户端 <code>web_search</code> 与独立 <code>image_gen</code>。</p><div class="refs">spec_plan.rs:270 spec_plan.rs:680 spec_plan.rs:735 spec_plan.rs:754 spec_plan.rs:860 spec_plan.rs:1072 spec_plan.rs:1078</div></div>
+      <div class="bound"><h3>调用期拒绝</h3><p>MCP 工具与岛内工具没有 <code>readOnlyHint</code> 的一律拒绝,无视所有自动批准,连本会话记住过的批准也不算。拒绝文本让模型先问用户、按用户回话再做。</p><div class="refs">mcp_tool_call.rs:1166</div></div>
+      <div class="bound"><h3>没有拦的</h3><p><code>update_plan</code>、<code>request_user_input</code>、<code>view_image</code>、<code>send_image</code>、MCP 资源工具、<code>tool_search</code>,以及 code mode 开着时的 exec 与 wait,照常在工具面上。MCP 与岛内工具也都还在工具面上,exec 程序里也调得到,只是没有只读标注的会在调用时被拒。岛这一侧把这一轮弹来的命令审批与 MCP 征询一律回拒绝。</p><div class="refs">AppServerBridge.swift:1331 AppServerBridge.swift:1455</div></div>
+    </div>
+  </section>
+
+  <section id="s-code" aria-labelledby="h-code">
+    <h2 id="h-code">code mode</h2>
+    <p>code mode 给模型多两个工具:<code>exec</code> 跑一段 JavaScript,程序里用 <code>await tools.foo(...)</code> 调其他工具;<code>wait</code> 取还没跑完的程序的后续输出。本轮用哪一档,模型元数据钉的档优先于 feature 开关。岛不下发 code mode 开关,由 <code>~/.wai/config.toml</code> 的 <code>[features]</code> 决定。</p>
+    <figure data-graph="mode"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>档</th><th>直调工具</th><th>exec 与 wait</th><th>工具的 TS 声明写在哪</th></tr></thead>
+        <tbody>
+          <tr><td><code>Direct</code></td><td>全在</td><td>没有</td><td>不写</td></tr>
+          <tr><td><code>CodeMode</code></td><td>全在,一个不摘</td><td>有</td><td>追加在每个纳入嵌套面的工具自己的描述末尾;exec 的描述只有通用模板</td></tr>
+          <tr><td><code>CodeModeOnly</code></td><td>参与嵌套的全部从直调面摘掉</td><td>有</td><td>按 namespace 分组汇总进 exec 的描述</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">turn_context.rs:477 model_info.rs:80 spec_plan.rs:228 spec_plan.rs:451 description.rs:278</div>
+    <p>加法档下,每个纳入嵌套面的工具被 <code>augment_tool_spec_for_code_mode</code> 改写描述,追加一段由 JSON Schema 渲染出的 TypeScript 调用声明。这是一笔按工具数放大的固定开销,打开 code mode 后每轮 prompt 变大就来自这里。<code>DirectModelOnly</code> 的工具和 <code>[features.code_mode].excluded_tool_namespaces</code> 里的 namespace 不改写,也不进嵌套面。</p>
+    <div class="refs">tools/src/code_mode.rs:8 spec_plan.rs:237 spec_plan.rs:463</div>
+    <h3>exec 与 wait</h3>
+    <p><code>exec</code> 的规格是 freeform,首行可以带一个 pragma:</p>
+<pre>// @exec: {"description": "Queue album in Music", "yield_time_ms": 10000, "max_output_tokens": 1000}
+&lt;JavaScript 源码&gt;</pre>
+    <p><code>description</code> 不参与执行,只做审批卡与岛上卡片的标题。默认让出窗口 10,000 毫秒,默认输出预算 10,000 token。<code>wait</code> 是普通函数工具,带 cell id,用来取增量或者终止。exec 与 wait 自己被排除在嵌套面之外,程序里也拦了 exec 调自己。</p>
+    <div class="refs">description.rs:124 runtime/mod.rs:27 runtime/mod.rs:29 description.rs:263 code_mode/mod.rs:293</div>
+    <figure data-graph="v8"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>事实</th><th>值</th></tr></thead>
+        <tbody>
+          <tr><td>隔离粒度</td><td>一个 cell 一条 OS 线程一个 isolate,线程 panic 也要结算<div class="refs">runtime/mod.rs:180 runtime/mod.rs:214</div></td></tr>
+          <tr><td>全局环境</td><td>删掉 V8 自带的 <code>console</code>、<code>Atomics</code>、<code>SharedArrayBuffer</code>、<code>WebAssembly</code>;装上 <code>tools</code>、<code>ALL_TOOLS</code>、<code>text</code>、<code>image</code>、<code>generatedImage</code>、<code>store</code>、<code>load</code>、<code>notify</code>、<code>progress</code>、<code>yield_control</code>、<code>exit</code>、定时器,再装一个和 <code>text()</code> 同一出口的 <code>console</code><div class="refs">globals.rs:16 globals.rs:51</div></td></tr>
+          <tr><td>跨 cell 共享</td><td>只有 <code>store()</code> 与 <code>load()</code>:起 cell 时克隆一份会话级的值表,只有跑出结果才写回<div class="refs">code-mode/src/service.rs:290 code-mode/src/service.rs:755</div></td></tr>
+          <tr><td>cell 编号</td><td>会话内从 1 起自增<div class="refs">code-mode/src/service.rs:224</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>嵌套调用怎么回到注册表</h3>
+    <p>程序里的 <code>await tools.foo(...)</code> 不直接调 handler,中间隔着一条消息链。cell 的调度闸门是必需的:exec handler 要先把 cell 映射发给岛、把 rollout trace 开起来,才开闸;否则嵌套调用可能抢在映射之前到达,岛不知道这一行该挂到哪张 exec 卡下面。<code>progress()</code> 是纯 UI 旁路,刻意不过闸。</p>
+    <figure data-graph="nested"></figure>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>全局函数</th><th>去向</th><th>进模型上下文</th></tr></thead>
+        <tbody>
+          <tr><td><code>text()</code>、<code>image()</code></td><td>累积成这次 exec 的返回内容</td><td>返回时进</td></tr>
+          <tr><td><code>notify()</code></td><td>立刻注入一条额外的工具输出</td><td>立刻进</td></tr>
+          <tr><td><code>progress()</code></td><td>经 cursor sink 旁路推给岛</td><td>不进</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">code_mode/delegate.rs:218 code_mode/delegate.rs:250</div>
+    <h3>只在嵌套面下成立的规则</h3>
+    <div class="bounds">
+      <div class="bound"><h3>审批卡清空闸</h3><p>exec 和 wait 返回前都等所有在途的用户提问清空,包括 computer 的敏感动作确认。模型不该在用户还面对悬空卡时拿回控制权。</p><div class="refs">execute_handler.rs:112 wait_handler.rs:131</div></div>
+      <div class="bound"><h3>cell 级授权不继承会话级</h3><p>computer 的敏感动作记忆按来源分域:exec 里只认「本程序内不再询问」,直调只认「本会话都允许」。程序里的一次授权不该打开整个会话的门,这是防注入放大。</p><div class="refs">computer.rs:3869</div></div>
+      <div class="bound"><h3>code-first 导流</h3><p>默认开,<code>[features.code_mode].computer_code_first = false</code> 可关。code mode 开着时,computer 的变更类动作和任何含变更子步的 batch 直调即拒,错误文案直接给出改写方式;观察类动作照常直调。同一份政策写在工具描述、执行器拦截和错误文案三处。</p><div class="refs">spec_plan.rs:250 computer.rs:3686 computer.rs:3694 config/mod.rs:2123</div></div>
+      <div class="bound"><h3>用户接管就终止来源 cell</h3><p>用户中途接管屏幕时,发起这次动作的 cell 立刻被终止,已有的部分输出照常结算。</p><div class="refs">computer.rs:402</div></div>
+    </div>
+    <h3>岛侧的父子链</h3>
+    <p>外层 exec 调用本身不产出 thread item,只有嵌套调用会。为了让岛把动作步挂进 exec 卡,内核额外发四类旁路事件,走 <code>WAI_CURSOR_SINK</code> 指向的 localhost HTTP,不占 app-server 事件协议;没配这个地址就整体不发。</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>kind</th><th>携带</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code>cell</code></td><td>cell id 与 exec call id、description、源码</td><td>建父卡<div class="refs">cursor_sink.rs:145</div></td></tr>
+          <tr><td><code>nested</code></td><td>嵌套调用的 call id 与所属 cell</td><td>认领子行<div class="refs">cursor_sink.rs:185</div></td></tr>
+          <tr><td><code>cellEnd</code></td><td>cell id、成功与否、程序输出</td><td>收束父卡<div class="refs">cursor_sink.rs:169</div></td></tr>
+          <tr><td><code>progress</code></td><td>cell id 与一行文本</td><td>进行中叙述<div class="refs">cursor_sink.rs:200</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="refs">cursor_sink.rs:77</div>
+  </section>
+
+  <section id="s-pitfalls" aria-labelledby="h-pitfalls">
+    <h2 id="h-pitfalls">坑与连带改动</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>现象</th><th>根因</th></tr></thead>
+        <tbody>
+          <tr><td>模型说没有某个工具</td><td>先分档:加法档下工具清单不在 exec 描述里,只在各工具自己的描述里;<code>DirectModelOnly</code> 的工具在 exec 说明里点名要直接调</td></tr>
+          <tr><td>打开 code mode 后 grok 整轮空转</td><td>grok 系写不出裸 JS,未知 slug 的兜底元数据把它钉成 <code>Direct</code>;模型元数据编进二进制,改完要重编内核</td></tr>
+          <tr><td>Anthropic 系报工具校验失败</td><td>freeform 的语法形态过不了,<code>exec</code> 与 <code>apply_patch</code> 都要在装配期降级成函数工具</td></tr>
+          <tr><td>网关回程只带裸名,报 unsupported call</td><td>裸名兜底只在跨 namespace 唯一时生效,撞名不猜</td></tr>
+          <tr><td>MCP 工具整批从模型面前消失</td><td>工具数到 100 且能用 tool_search 时全部转延迟,入口只剩 <code>tool_search</code></td></tr>
+          <tr><td>非 gpt 模型没有 hosted 搜索</td><td>模型能力位缺省为假,客户端 <code>web_search</code> 顶上;它要岛下发 <code>standalone_web_search</code> 开关</td></tr>
+          <tr><td>岛内工具回「岛没有接住这次调用」</td><td>要岛执行的那几个工具没有进行中的轮次可挂,或者岛在重启、回复通道断了</td></tr>
+          <tr><td>扩展工具没生效</td><td>名字撞上已注册项被跳过,只有一条警告</td></tr>
+          <tr><td>岛上 exec 卡下面缺子行</td><td>调度闸门或 cursor sink 的 <code>nested</code> 事件断了</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>改动</th><th>连带</th></tr></thead>
+        <tbody>
+          <tr><td>新增一个岛内工具</td><td>写进 <code>island_specs/&lt;组&gt;.json</code>(带审批档),在该组的 <code>call</code> 里接上;要岛执行的,在岛的 <code>callTool</code> 里加分支;新开一组还要加 feature 和岛的 <code>islandToolFeatures</code><div class="refs">island_common.rs:72 spec_plan.rs:821 EventKitHTTPServer.swift:479</div></td></tr>
+          <tr><td>新增一个 loopback MCP 工具</td><td>岛侧工具表加定义,注解表必须登记,否则每次都问<div class="refs">EventKitHTTPServer.swift:323</div></td></tr>
+          <tr><td>新增内建工具</td><td><code>handlers/</code> 实现,<code>spec_plan.rs</code> 对应的 <code>add_*</code> 注册,并过一遍 <code>wai/models-manager/prompt.md</code>,否则提示词层不知道它</td></tr>
+          <tr><td>改工具描述或入参 schema</td><td>直接改变每次请求的固定开销;code mode 下还会经 TS 渲染放大</td></tr>
+          <tr><td>改暴露度</td><td>用 <code>override_tool_exposure</code> 包一层,不改 handler 本身</td></tr>
+          <tr><td>改 <code>models.json</code></td><td><code>include_str!</code> 编进二进制,必须重编内核</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>本页由 Markdown 版改写为 HTML,事实按代码重新核对。图由 <code>_src/flowkit</code> 渲染,改图后跑 <code>node _src/flowkit/check.mjs</code> 自检。</footer>
+</div>
+
+<script>
+/* flowkit:js:begin — 由 _src/flowkit/sync.py 从 flowkit.js 同步,别在页面里手改这一段 */
+var FlowKit = (function () {
+  "use strict";
+  var KINDS = {
+    island: { name: "岛(Swift)", color: "--accent" },
+    kernel: { name: "内核(Rust)", color: "--k-kernel" },
+    model:  { name: "模型调用", color: "--k-model" },
+    store:  { name: "落盘", color: "--k-store" },
+    det:    { name: "确定性代码", color: "--k-det" },
+    ext:    { name: "外部", color: "--k-ext" },
+    sensor: { name: "传感器", color: "--k-sensor" },
+    user:   { name: "用户", color: "--k-user" },
+    decide: { name: "判断", color: "--k-dec" },
+    main:   { name: "主会话", color: "--accent" }
+  };
+  var STYLE_NAMES = { dashed: "异步或回流", dotted: "触发" };
+  var NS = "http://www.w3.org/2000/svg";
+
+  function textWidth(s, cjk, latin) {
+    var w = 0;
+    Array.from(String(s || "")).forEach(function (ch) { w += /[⺀-￿]/.test(ch) ? cjk : latin; });
+    return w;
+  }
+  function kindOf(spec, k) {
+    var base = KINDS[k] || { name: k, color: "--k-store" };
+    var name = spec.kinds && spec.kinds[k] ? spec.kinds[k] : base.name;
+    return { name: name, color: base.color };
+  }
+
+  // ---------- 流程图布局 ----------
+  function layoutFlow(spec) {
+    var nw = spec.nodeW || 156, nh = spec.nodeH || 56;
+    var cw = spec.colW || nw + 64, rh = spec.rowH || 104;
+    var padL = spec.bands ? 46 : 20, padT = 22;
+    var warns = [], byId = {}, nodes = [], maxX = 0, maxY = 0;
+    spec.nodes.forEach(function (n) {
+      if (byId[n.id]) warns.push("重复节点 id " + n.id);
+      var w = n.w || nw, h = n.h || nh;
+      var cx = padL + n.c * cw + nw / 2, cy = padT + n.r * rh + nh / 2;
+      var g = { id: n.id, n: n, cx: cx, cy: cy, w: w, h: h, x: cx - w / 2, y: cy - h / 2 };
+      byId[n.id] = g; nodes.push(g);
+      maxX = Math.max(maxX, g.x + w); maxY = Math.max(maxY, g.y + h);
+      var lw = textWidth(n.label, 13.2, 7.6), sw = textWidth(n.sub, 10.6, 6.5);
+      if (lw > w - 14) warns.push("节点 " + n.id + " 标题超宽(" + Math.round(lw) + " > " + (w - 14) + ")");
+      if (sw > w - 12) warns.push("节点 " + n.id + " 副标题超宽(" + Math.round(sw) + " > " + (w - 12) + ")");
+      if (!KINDS[n.kind]) warns.push("节点 " + n.id + " 未知 kind " + n.kind);
+    });
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i], b = nodes[j];
+      if (a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8)
+        warns.push("节点重叠或过近 " + a.id + " / " + b.id);
+    }
+    function port(g, side, off) {
+      off = off || 0;
+      if (side === "t") return [g.cx + off, g.y];
+      if (side === "b") return [g.cx + off, g.y + g.h];
+      if (side === "l") return [g.x, g.cy + off];
+      return [g.x + g.w, g.cy + off];
+    }
+    var seen = {}, edges = [];
+    spec.edges.forEach(function (e) {
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) { warns.push("连线端点不存在 " + e.from + ">" + e.to); return; }
+      var id = e.id || e.from + ">" + e.to;
+      if (seen[id]) id += "#" + (++seen[id]); else seen[id] = 1;
+      var pts;
+      if (e.pts) pts = e.pts;
+      else {
+        var dc = b.n.c - a.n.c, dr = b.n.r - a.n.r, out = e.out, inn = e.in;
+        if (!out || !inn) {
+          var o, t;
+          if (dr === 0) { o = dc > 0 ? "r" : "l"; t = dc > 0 ? "l" : "r"; }
+          else if (dc === 0) { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          else if (e.route === "h") { o = dc > 0 ? "r" : "l"; t = dr > 0 ? "t" : "b"; }
+          else { o = dr > 0 ? "b" : "t"; t = dr > 0 ? "t" : "b"; }
+          out = out || o; inn = inn || t;
+        }
+        var p0 = port(a, out, e.ox), p1 = port(b, inn, e.ix);
+        var oV = out === "t" || out === "b", iV = inn === "t" || inn === "b";
+        if (oV && iV) {
+          if (Math.abs(p0[0] - p1[0]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var my = e.mid != null ? e.mid : out === inn ? (out === "b" ? Math.max(p0[1], p1[1]) + 26 : Math.min(p0[1], p1[1]) - 26) : (p0[1] + p1[1]) / 2;
+            pts = [p0, [p0[0], my], [p1[0], my], p1];
+          }
+        } else if (!oV && !iV) {
+          if (Math.abs(p0[1] - p1[1]) < 0.5 && out !== inn) pts = [p0, p1];
+          else {
+            var mx = e.mid != null ? e.mid : out === inn ? (out === "r" ? Math.max(p0[0], p1[0]) + 26 : Math.min(p0[0], p1[0]) - 26) : (p0[0] + p1[0]) / 2;
+            pts = [p0, [mx, p0[1]], [mx, p1[1]], p1];
+          }
+        } else if (!oV) pts = [p0, [p1[0], p0[1]], p1];
+        else pts = [p0, [p0[0], p1[1]], p1];
+      }
+      // 标签:放在最长那段的中点
+      var best = 0, bi = 0;
+      for (var k = 0; k < pts.length - 1; k++) {
+        var len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+        if (len > best + 0.5) { best = len; bi = k; }
+      }
+      if (e.seg != null) bi = e.seg;
+      var s0 = pts[bi], s1 = pts[bi + 1], lx, ly, anchor;
+      var horiz = Math.abs(s1[1] - s0[1]) < Math.abs(s1[0] - s0[0]);
+      if (horiz) { lx = (s0[0] + s1[0]) / 2; ly = s0[1] - 7; anchor = "middle"; }
+      else { lx = s0[0] + 7; ly = (s0[1] + s1[1]) / 2 + 4; anchor = "start"; }
+      if (e.lx != null) lx = e.lx;
+      if (e.ly != null) ly = e.ly;
+      if (e.anchor) anchor = e.anchor;
+      var ed = { id: id, e: e, pts: pts, lx: lx, ly: ly, anchor: anchor };
+      edges.push(ed);
+      pts.forEach(function (p) { maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); });
+      // 自检:连线不穿过别的节点
+      for (var s = 0; s < pts.length - 1; s++) {
+        var q0 = pts[s], q1 = pts[s + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), steps = Math.max(2, Math.ceil(L / 3));
+        for (var u = 0; u <= steps; u++) {
+          var px = q0[0] + (q1[0] - q0[0]) * u / steps, py = q0[1] + (q1[1] - q0[1]) * u / steps;
+          var hit = nodes.filter(function (g) { return g.id !== e.from && g.id !== e.to && px > g.x + 1 && px < g.x + g.w - 1 && py > g.y + 1 && py < g.y + g.h - 1; });
+          if (hit.length) { warns.push("连线 " + id + " 穿过节点 " + hit[0].id); s = pts.length; break; }
+        }
+      }
+      if (e.label) {
+        var tw = textWidth(e.label, 11.2, 6.4), bx = anchor === "middle" ? lx - tw / 2 : anchor === "end" ? lx - tw : lx;
+        var box = { x: bx, y: ly - 10, w: tw, h: 13 };
+        maxX = Math.max(maxX, box.x + box.w);
+        nodes.forEach(function (g) {
+          if (box.x < g.x + g.w && g.x < box.x + box.w && box.y < g.y + g.h && g.y < box.y + box.h)
+            warns.push("连线 " + id + " 的标签压住节点 " + g.id);
+        });
+      }
+    });
+    var W = Math.ceil(spec.width || maxX + 20), H = Math.ceil(maxY + 22);
+    var bands = (spec.bands || []).map(function (bd) {
+      return { name: bd.name, y0: padT + bd.r0 * rh - (rh - nh) / 2 + 4, y1: padT + bd.r1 * rh + nh + (rh - nh) / 2 - 4 };
+    });
+    if (bands.length) { bands[0].y0 = Math.max(4, bands[0].y0); H = Math.max(H, Math.ceil(bands[bands.length - 1].y1 + 6)); }
+    return { W: W, H: H, nodes: nodes, byId: byId, edges: edges, bands: bands, warns: warns };
+  }
+
+  // ---------- 时序图布局 ----------
+  function layoutSeq(spec) {
+    var aw = spec.nodeW || 140, ah = 46, cw = spec.colW || 190, rh = spec.rowH || 40;
+    var padL = 20, padT = 18, warns = [], byId = {}, nodes = [];
+    spec.actors.forEach(function (a, i) {
+      var cx = padL + i * cw + aw / 2;
+      var g = { id: a.id, n: a, cx: cx, cy: padT + ah / 2, w: aw, h: ah, x: cx - aw / 2, y: padT };
+      byId[a.id] = g; nodes.push(g);
+      if (textWidth(a.label, 13.2, 7.6) > aw - 12) warns.push("角色 " + a.id + " 标题超宽");
+      if (textWidth(a.sub, 10.6, 6.5) > aw - 10) warns.push("角色 " + a.id + " 副标题超宽");
+    });
+    var y = padT + ah + 34, msgs = [];
+    spec.msgs.forEach(function (m, i) {
+      var a = byId[m.from], b = byId[m.to];
+      if (!a || !b) { warns.push("消息端点不存在 " + m.from + ">" + m.to); return; }
+      if (m.gap) y += m.gap;
+      var self = a === b, pts, lx, ly, anchor;
+      if (self) {
+        pts = [[a.cx, y - 6], [a.cx + 34, y - 6], [a.cx + 34, y + 10], [a.cx + 4, y + 10]];
+        lx = a.cx + 42; ly = y + 6; anchor = "start";
+        if (textWidth(m.label, 11.2, 6.4) > cw - 50 && byId[spec.actors[Math.min(spec.actors.length - 1, spec.actors.indexOf(a.n) + 1)].id] !== a) warns.push("消息 " + (i + 1) + " 自环标签可能压到右侧生命线");
+        y += 16;
+      } else {
+        var dir = b.cx > a.cx ? 1 : -1;
+        pts = [[a.cx, y], [b.cx - dir * 3, y]];
+        lx = (a.cx + b.cx) / 2; ly = y - 6; anchor = "middle";
+        if (textWidth(m.label, 11.2, 6.4) > Math.abs(b.cx - a.cx) - 16) warns.push("消息 " + (i + 1) + " 标签比箭头长");
+      }
+      msgs.push({ i: i, m: m, pts: pts, lx: lx, ly: ly, anchor: anchor, y: y });
+      y += rh;
+    });
+    var frames = (spec.frames || []).map(function (f) {
+      var ms = msgs.slice(f.from, f.to + 1);
+      if (!ms.length) { warns.push("frame " + f.label + " 范围为空"); return null; }
+      var xs = [];
+      ms.forEach(function (mm) { xs.push(byId[mm.m.from].cx, byId[mm.m.to].cx + (mm.m.from === mm.m.to ? 34 : 0)); });
+      if (f.actors) f.actors.forEach(function (id) { xs.push(byId[id].cx); });
+      var x0 = Math.min.apply(null, xs) - 56, x1 = Math.max.apply(null, xs) + 56;
+      return { label: f.label, x: x0, y: ms[0].y - 30, w: x1 - x0, h: ms[ms.length - 1].y - ms[0].y + 44 };
+    }).filter(Boolean);
+    var W = padL + (spec.actors.length - 1) * cw + aw + 40, H = y + 6;
+    frames.forEach(function (f) { W = Math.max(W, f.x + f.w + 8); });
+    return { W: Math.ceil(W), H: Math.ceil(H), nodes: nodes, byId: byId, msgs: msgs, frames: frames, warns: warns, lifeEnd: y - rh + 20 };
+  }
+
+  function layout(spec) { return spec.type === "seq" ? layoutSeq(spec) : layoutFlow(spec); }
+
+  // ---------- 渲染 ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function v(name) { return "var(" + name + ")"; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function pathFor(pts) {
+    if (pts.length === 2) return "M" + pts[0] + "L" + pts[1];
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, l2 = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      var a1 = Math.min(10, l1 / 2), a2 = Math.min(10, l2 / 2);
+      d += "L" + (c[0] - (c[0] - p[0]) / l1 * a1) + "," + (c[1] - (c[1] - p[1]) / l1 * a1);
+      d += "Q" + c[0] + "," + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * a2) + "," + (c[1] + (n[1] - c[1]) / l2 * a2);
+    }
+    var last = pts[pts.length - 1];
+    return d + "L" + last[0] + "," + last[1];
+  }
+  function drawNode(svg, spec, g) {
+    var n = g.n, k = kindOf(spec, n.kind);
+    var grp = el("g", { class: "node", "data-id": g.id, tabindex: "0", role: "button", "aria-label": n.label + "," + k.name }, svg);
+    var stroke = v(k.color), fill = n.kind === "main" ? v("--accent-soft") : v("--surface");
+    var shape;
+    if (n.kind === "decide") {
+      var x = g.x, y = g.y, w = g.w, h = g.h, c = 14;
+      shape = el("path", { class: "shape", d: "M" + (x + c) + "," + y + "H" + (x + w - c) + "L" + (x + w) + "," + (y + h / 2) + "L" + (x + w - c) + "," + (y + h) + "H" + (x + c) + "L" + x + "," + (y + h / 2) + "Z", fill: fill, stroke: stroke, "stroke-width": 1.6 }, grp);
+    } else {
+      var r = n.kind === "model" ? g.h / 2 : n.kind === "store" ? 3 : 7;
+      shape = el("rect", { class: "shape", x: g.x, y: g.y, width: g.w, height: g.h, rx: r, fill: fill, stroke: stroke, "stroke-width": n.kind === "main" || n.kind === "user" ? 2 : 1.6 }, grp);
+      if (n.kind === "ext") shape.setAttribute("stroke-dasharray", "5 3");
+      if (n.kind === "store") el("line", { x1: g.x, y1: g.y + 7, x2: g.x + g.w, y2: g.y + 7, stroke: stroke, "stroke-width": 1.2 }, grp);
+      if (n.kind === "kernel") el("rect", { x: g.x + 3.5, y: g.y + 3.5, width: g.w - 7, height: g.h - 7, rx: 5, fill: "none", stroke: stroke, "stroke-width": 1 }, grp);
+    }
+    var dy = n.kind === "store" ? 3 : 0;
+    var l = el("text", { class: "label", x: g.cx, y: n.sub ? g.cy - 3 + dy : g.cy + 5 + dy / 2, "text-anchor": "middle" }, grp);
+    l.textContent = n.label;
+    if (n.sub) { var s = el("text", { class: "sub", x: g.cx, y: g.cy + 14 + dy, "text-anchor": "middle" }, grp); s.textContent = n.sub; }
+    return grp;
+  }
+
+  function mountOne(fig, spec) {
+    var L = layout(spec);
+    if (L.warns.length && window.console) console.warn("[flowkit] " + fig.dataset.graph + "\n  " + L.warns.join("\n  "));
+    fig.classList.add("graph-card");
+    fig.innerHTML = "";
+    var top = document.createElement("div"); top.className = "graph-top"; fig.appendChild(top);
+    var title = document.createElement("div"); title.className = "graph-title"; title.textContent = spec.title || ""; top.appendChild(title);
+    var legend = document.createElement("div"); legend.className = "legend"; top.appendChild(legend);
+    var scroll = document.createElement("div"); scroll.className = "graph-scroll"; fig.appendChild(scroll);
+    var svg = el("svg", { class: "fk", viewBox: "0 0 " + L.W + " " + L.H, role: "img", "aria-label": spec.title || "流程图" });
+    svg.style.minWidth = Math.round(Math.min(L.W, 980) * 0.78) + "px";
+    svg.style.maxWidth = L.W * 1.15 + "px";
+    scroll.appendChild(svg);
+    var defs = el("defs", {}, svg), uid = "fk-" + fig.dataset.graph;
+    [["a", "--edge"], ["al", "--accent"]].forEach(function (m) {
+      var mk = el("marker", { id: uid + "-" + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+      el("path", { d: "M0,0 L10,5 L0,10 z", fill: v(m[1]) }, mk);
+    });
+    var ARROW = "url(#" + uid + "-a)", ARROW_LIT = "url(#" + uid + "-al)";
+    var edgeEls = {}, nodeEls = {}, usedKinds = [], usedStyles = {};
+    var isSeq = spec.type === "seq";
+
+    if (!isSeq) {
+      L.bands.forEach(function (b, i) {
+        el("rect", { x: 0, y: b.y0, width: L.W, height: b.y1 - b.y0, fill: i % 2 ? "transparent" : v("--band"), rx: 6 }, svg);
+        var chars = Array.from(b.name), st = 15;
+        var t = el("text", { class: "band-label", x: 16, y: (b.y0 + b.y1) / 2 - (chars.length - 1) * st / 2, "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+        chars.forEach(function (ch, i) { var ts = el("tspan", { x: 16, dy: i === 0 ? 0 : st }, t); ts.textContent = ch; });
+      });
+      L.edges.forEach(function (ed) {
+        var e = ed.e;
+        if (e.style) usedStyles[e.style] = 1;
+        var g = el("g", { class: "edge" + (e.style ? " " + e.style : ""), "data-id": ed.id }, svg);
+        var p = el("path", { d: pathFor(ed.pts) }, g);
+        if (!e.noArrow) p.setAttribute("marker-end", ARROW);
+        if (e.label) { var t = el("text", { x: ed.lx, y: ed.ly, "text-anchor": ed.anchor }, g); t.textContent = e.label; }
+        edgeEls[ed.id] = { g: g, from: e.from, to: e.to };
+      });
+    } else {
+      L.nodes.forEach(function (g) { el("line", { class: "life", x1: g.cx, y1: g.y + g.h, x2: g.cx, y2: L.lifeEnd }, svg); });
+      L.frames.forEach(function (f) {
+        var g = el("g", { class: "frame" }, svg);
+        el("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6 }, g);
+        var t = el("text", { x: f.x + 8, y: f.y + 14 }, g); t.textContent = f.label;
+      });
+      L.msgs.forEach(function (mm) {
+        var m = mm.m;
+        if (m.style) usedStyles[m.style] = 1;
+        var g = el("g", { class: "msg edge" + (m.style ? " " + m.style : ""), "data-id": "m" + mm.i }, svg);
+        var p = el("path", { d: pathFor(mm.pts) }, g);
+        p.setAttribute("marker-end", ARROW);
+        var t = el("text", { x: mm.lx, y: mm.ly, "text-anchor": mm.anchor }, g);
+        t.textContent = m.label;
+        var nx = m.from === m.to ? mm.pts[0][0] - 8 : Math.min(mm.pts[0][0], mm.pts[1][0]) - 0;
+        var num = el("text", { class: "num", x: m.from === m.to ? nx : mm.pts[0][0] + (mm.pts[1][0] > mm.pts[0][0] ? 4 : -4), y: mm.y + 13, "text-anchor": m.from === m.to ? "end" : mm.pts[1][0] > mm.pts[0][0] ? "start" : "end" }, g);
+        num.textContent = String(mm.i + 1);
+        edgeEls["m" + mm.i] = { g: g, from: m.from, to: m.to };
+      });
+    }
+    L.nodes.forEach(function (g) {
+      nodeEls[g.id] = drawNode(svg, spec, g);
+      if (usedKinds.indexOf(g.n.kind) < 0) usedKinds.push(g.n.kind);
+    });
+
+    // 图例
+    usedKinds.forEach(function (key) {
+      var k = kindOf(spec, key), span = document.createElement("span");
+      var sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "22"); sw.setAttribute("height", "14"); sw.setAttribute("aria-hidden", "true");
+      var fill = key === "main" ? v("--accent-soft") : v("--surface");
+      var shp = key === "decide"
+        ? el("path", { d: "M5,1H17L21,7L17,13H5L1,7Z", fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw)
+        : el("rect", { x: 1, y: 1, width: 20, height: 12, rx: key === "model" ? 6 : key === "store" ? 1 : 3, fill: fill, stroke: v(k.color), "stroke-width": 1.6 }, sw);
+      if (key === "ext") shp.setAttribute("stroke-dasharray", "3 2");
+      span.appendChild(sw); span.appendChild(document.createTextNode(k.name)); legend.appendChild(span);
+    });
+    Object.keys(usedStyles).forEach(function (st) {
+      var span = document.createElement("span"), sw = document.createElementNS(NS, "svg");
+      sw.setAttribute("width", "26"); sw.setAttribute("height", "10"); sw.setAttribute("aria-hidden", "true");
+      el("line", { x1: 1, y1: 5, x2: 25, y2: 5, stroke: v("--edge"), "stroke-width": st === "dotted" ? 1.8 : 1.4, "stroke-dasharray": st === "dotted" ? "1.5 3.5" : "5 4", "stroke-linecap": "round" }, sw);
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode((spec.styleNames && spec.styleNames[st]) || STYLE_NAMES[st] || st));
+      legend.appendChild(span);
+    });
+
+    // 步进与详情
+    var steps = spec.steps;
+    if (isSeq && !steps) steps = L.msgs.map(function (mm) {
+      return { text: mm.m.note || mm.m.label, nodes: [mm.m.from, mm.m.to], edges: ["m" + mm.i], key: mm.m.to };
+    });
+    var caption = null, stepIdx = -1;
+    var intro = spec.intro || (steps && steps.length ? "按「下一步」沿流程走一遍,或点任一节点看它做什么、代码在哪。" : "点任一节点看它做什么、代码在哪。");
+    if (steps && steps.length) {
+      var bar = document.createElement("div"); bar.className = "steps"; fig.appendChild(bar);
+      var prev = document.createElement("button"); prev.type = "button"; prev.textContent = "上一步"; bar.appendChild(prev);
+      var next = document.createElement("button"); next.type = "button"; next.textContent = "下一步"; bar.appendChild(next);
+      var reset = document.createElement("button"); reset.type = "button"; reset.textContent = "全部显示"; bar.appendChild(reset);
+      caption = document.createElement("div"); caption.className = "step-caption"; caption.setAttribute("aria-live", "polite"); bar.appendChild(caption);
+      caption.textContent = intro;
+      next.addEventListener("click", function () { showStep(stepIdx + 1); });
+      prev.addEventListener("click", function () { showStep(stepIdx < 0 ? steps.length - 1 : stepIdx - 1); });
+      reset.addEventListener("click", function () { highlight(null, null); stepIdx = -1; caption.textContent = intro; clearSel(); });
+    }
+    var detail = document.createElement("div"); detail.className = "detail"; fig.appendChild(detail);
+    function clearSel() { Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("sel"); }); }
+    function showDetail(id) {
+      var g = L.byId[id]; if (!g) return;
+      var n = g.n;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("sel", k === id); });
+      detail.innerHTML = "<h3>" + esc(n.label) + '<span class="kind-tag">' + esc(kindOf(spec, n.kind).name) + "</span></h3>" +
+        (n.what && n.what.length ? "<ul>" + n.what.map(function (w) { return "<li>" + rich(w) + "</li>"; }).join("") + "</ul>" : "") +
+        (n.refs && n.refs.length ? '<div class="refs">' + n.refs.map(esc).map(function (r) { return "<span>" + r + "</span>"; }).join("") + "</div>" : "");
+    }
+    function highlight(nodes, edges) {
+      var all = !nodes;
+      Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.toggle("dim", !all && nodes.indexOf(k) < 0); });
+      Object.keys(edgeEls).forEach(function (k) {
+        var on = !all && edges.indexOf(k) >= 0, g = edgeEls[k].g;
+        g.classList.toggle("dim", !all && !on);
+        g.classList.toggle("lit", on);
+        var p = g.querySelector("path");
+        if (p.hasAttribute("marker-end")) p.setAttribute("marker-end", on ? ARROW_LIT : ARROW);
+      });
+    }
+    function edgesAmong(nodes) {
+      return Object.keys(edgeEls).filter(function (k) { return nodes.indexOf(edgeEls[k].from) >= 0 && nodes.indexOf(edgeEls[k].to) >= 0; });
+    }
+    function showStep(i) {
+      stepIdx = (i + steps.length) % steps.length;
+      var s = steps[stepIdx];
+      highlight(s.nodes, s.edges || edgesAmong(s.nodes));
+      caption.innerHTML = '<b class="mono">' + (stepIdx + 1) + "/" + steps.length + "</b> " + rich(s.text);
+      showDetail(s.key || s.nodes[s.nodes.length - 1]);
+    }
+    function focusNode(id) {
+      var es = Object.keys(edgeEls).filter(function (k) { return edgeEls[k].from === id || edgeEls[k].to === id; });
+      var ns = [id];
+      es.forEach(function (k) { ns.push(edgeEls[k].from, edgeEls[k].to); });
+      highlight(ns, es);
+      showDetail(id);
+      stepIdx = -1;
+      if (caption) caption.textContent = "已选中「" + L.byId[id].n.label + "」,亮起的是它的进出连线。";
+    }
+    Object.keys(nodeEls).forEach(function (id) {
+      var g = nodeEls[id];
+      g.addEventListener("click", function () { focusNode(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); focusNode(id); } });
+    });
+    var start = spec.start || (L.nodes[0] && L.nodes[0].id);
+    showDetail(start); clearSel();
+  }
+
+  function mount(graphs) {
+    document.querySelectorAll("figure[data-graph]").forEach(function (fig) {
+      var spec = graphs[fig.dataset.graph];
+      if (!spec) { console.warn("[flowkit] 缺图 " + fig.dataset.graph); return; }
+      try { mountOne(fig, spec); } catch (err) { console.error("[flowkit] " + fig.dataset.graph, err); }
+    });
+  }
+  return { mount: mount, layout: layout, KINDS: KINDS };
+})();
+/* flowkit:js:end */
+</script>
+<script>
+var GRAPHS = {
+  build: {
+    title: "每次采样请求的一次装配",
+    start: "src",
+    nodes: [
+      { id: "tc", c: 0, r: 0, kind: "det", label: "TurnContext", sub: "模型、权限档、开关",
+        what: ["本轮的模型元数据、权限档、feature 开关、执行环境与只读标记。", "装配的每一步都读它。"], refs: ["spec_plan.rs:142"] },
+      { id: "mcp", c: 1, r: 0, kind: "kernel", label: "MCP 工具表", sub: "built_tools 现取",
+        what: ["从 MCP 连接管理器取当前全部工具。", "`build_mcp_tool_exposure` 先分成直接可见与延迟两份。"], refs: ["session/turn.rs:1037", "session/turn.rs:1061"] },
+      { id: "ext", c: 2, r: 0, kind: "ext", label: "扩展执行器", sub: "ToolContributor",
+        what: ["扩展在装配前解析成执行器,目前有客户端 `web_search` 与独立 `image_gen`。"], refs: ["router.rs:224", "extensions.rs:51"] },
+      { id: "dyn", c: 3, r: 0, kind: "ext", label: "动态工具", sub: "DynamicToolSpec",
+        what: ["协议下发的工具定义;岛不下发。"], refs: ["spec_plan.rs:978"] },
+      { id: "src", c: 1.5, r: 1, kind: "kernel", label: "① 按序加来源", sub: "add_tool_sources",
+        what: ["九类来源按固定次序推进计划表,同名先到者赢。", "hosted 规格单独存放,最后追加。"], refs: ["spec_plan.rs:643"] },
+      { id: "srch", c: 1.5, r: 2, kind: "kernel", label: "② 挂 tool_search", sub: "有 Deferred 才挂",
+        what: ["要求 Responses wire、模型支持搜索工具、provider 支持 namespace。", "用所有 Deferred 工具的检索信息建索引。"], refs: ["spec_plan.rs:1002"] },
+      { id: "code", c: 1.5, r: 3, kind: "kernel", label: "③ exec、wait 置顶", sub: "code mode 开着时",
+        what: ["exec 与 wait 整体插到队首,所以它俩排在模型可见列表最前。", "exec 带上本轮嵌套面的全部规格。"], refs: ["spec_plan.rs:1024", "spec_plan.rs:1030"] },
+      { id: "vis", c: 1.5, r: 4, kind: "kernel", label: "④ 分出两份产物", sub: "按暴露度过滤",
+        what: ["只有 Direct 与 DirectModelOnly 进模型可见列表,code mode 下改写描述。", "全部执行器进注册表。"], refs: ["spec_plan.rs:188", "spec_plan.rs:204"] },
+      { id: "spec", c: 0.5, r: 5, kind: "store", label: "模型可见规格", sub: "Prompt.tools",
+        what: ["按 namespace 合并,追加 hosted 规格。", "provider 不支持 namespace 时滤掉 namespace 规格。"], refs: ["spec_plan.rs:218", "session/turn.rs:913"] },
+      { id: "reg", c: 2.5, r: 5, kind: "store", label: "ToolRegistry", sub: "名字到执行器",
+        what: ["重名报错并跳过后来者。", "Hidden 与 Deferred 也在表里,能被分发。"], refs: ["core/src/tools/registry.rs:336"] },
+      { id: "rt", c: 1.5, r: 6, kind: "kernel", label: "ToolRouter", sub: "本次采样用完即弃",
+        what: ["一份规格给请求,一份注册表给分发。", "下一次采样请求重算。"], refs: ["spec_plan.rs:152", "session/turn.rs:944"] }
+    ],
+    edges: [
+      { from: "tc", to: "src", ix: -50, mid: 98 },
+      { from: "mcp", to: "src", ix: -18, mid: 106 },
+      { from: "ext", to: "src", ix: 18, mid: 106 },
+      { from: "dyn", to: "src", ix: 50, mid: 98 },
+      { from: "src", to: "srch" },
+      { from: "srch", to: "code" },
+      { from: "code", to: "vis" },
+      { from: "vis", to: "spec" },
+      { from: "vis", to: "reg" },
+      { from: "spec", to: "rt" },
+      { from: "reg", to: "rt" }
+    ],
+    steps: [
+      { text: "采样请求开头,`built_tools` 取 MCP 工具表、扩展执行器与动态工具,连同 `TurnContext` 交给装配器。", nodes: ["tc", "mcp", "ext", "dyn", "src"], key: "mcp" },
+      { text: "九类来源按固定次序推进计划表。", nodes: ["src"], key: "src" },
+      { text: "有 Deferred 工具时挂上本地检索的 `tool_search`。", nodes: ["src", "srch"], key: "srch" },
+      { text: "code mode 开着时,exec 与 wait 插到队首。", nodes: ["srch", "code"], key: "code" },
+      { text: "按暴露度分出模型可见规格和注册表。", nodes: ["code", "vis", "spec", "reg"], key: "vis" },
+      { text: "两份装进 `ToolRouter`,这次采样请求用完即弃。", nodes: ["spec", "reg", "rt"], key: "rt" }
+    ]
+  },
+
+  island: {
+    type: "seq",
+    title: "要岛执行的岛内工具:从调用到回填",
+    start: "kh",
+    actors: [
+      { id: "model", kind: "model", label: "模型", sub: "回一个函数调用",
+        what: ["看到的是不带 namespace 的普通函数,如 `ticket_send`。"], refs: ["island_common.rs:368"] },
+      { id: "kh", kind: "kernel", label: "岛内工具 handler", sub: "IslandToolHandler",
+        what: ["一份定义加它所属的组;解析参数后交给 `handle_island_tool_call`。", "条目与审批按 MCP 工具发,server 名 `waisland`。", "本地组直接跑脚本或读写文件,不经下面的回调。"], refs: ["island_common.rs:339", "island_common.rs:410", "mcp_tool_call.rs:280"] },
+      { id: "as", kind: "kernel", label: "app-server", sub: "事件转发",
+        what: ["把 `IslandToolCallRequest` 转成服务端请求 `island/tool/call`。", "不另出条目;收到回复后按 call id 投回内核。"], refs: ["bespoke_event_handling.rs:671", "src/protocol/common.rs:1090"] },
+      { id: "isl", kind: "island", label: "岛的桥", sub: "AppServerBridge",
+        what: ["按本进程绑定的会话 key 认出调用方。", "子智能体线程也算在开它的会话名下。"], refs: ["AppServerBridge.swift:1108", "AppServerBridge.swift:1427"] },
+      { id: "svc", kind: "island", label: "岛内执行", sub: "callTool 按会话认",
+        what: ["和 loopback MCP 共用同一个入口;工单、侧聊查阅、`jobs_run` 在这里执行。"], refs: ["EventKitHTTPServer.swift:479", "EventKitHTTPServer.swift:486"] }
+    ],
+    msgs: [
+      { from: "model", to: "kh", label: "ticket_send 等调用", note: "模型调一个要岛执行的工具,比如 `ticket_send`。" },
+      { from: "kh", to: "kh", label: "起条目并过审批", note: "按 MCP 工具发起始条目,再按审批档翻译出的注解走审批链;被拒就以拒绝结果收尾。" },
+      { from: "kh", to: "kh", label: "挂 pending 通道", note: "把回复通道挂到当前轮,和动态工具共用一张待回复表;没有进行中的轮次就直接回失败。" },
+      { from: "kh", to: "as", label: "IslandToolCallRequest", gap: 10, note: "发事件,带 call id、轮次 id、工具名与参数。" },
+      { from: "as", to: "isl", label: "island/tool/call", note: "app-server 转成服务端请求发给岛。" },
+      { from: "isl", to: "svc", label: "按会话 key 执行", note: "岛按会话 key 认出调用方,交给 `callTool` 执行。" },
+      { from: "svc", to: "isl", label: "Outcome", style: "dashed", note: "执行结果:成功与否加一段文本。" },
+      { from: "isl", to: "as", label: "contentItems", style: "dashed", note: "回 `contentItems` 与 `success`。" },
+      { from: "as", to: "kh", label: "按 call id 投回", style: "dashed", note: "app-server 按 call id 投回内核等着的通道;轮次被中止时通道作废。" },
+      { from: "kh", to: "kh", label: "记 MCP 终态条目", note: "按 MCP 工具发完成条目,失败标成 isError。" },
+      { from: "kh", to: "model", label: "作为 MCP 结果回填", style: "dashed", note: "结果作为 MCP 工具输出回给模型。" }
+    ],
+    frames: [ { label: "交给岛执行时", from: 3, to: 8 } ]
+  },
+
+  search: {
+    title: "联网搜索:hosted 与客户端二选一",
+    start: "cap",
+    nodes: [
+      { id: "ro", c: 0, r: 0, kind: "decide", label: "只读轮?", sub: "read_only_tools",
+        what: ["信号轮这类只读轮,hosted 与客户端搜索都不挂。"], refs: ["spec_plan.rs:270", "spec_plan.rs:1072"] },
+      { id: "cap", c: 1, r: 0, kind: "decide", label: "hosted 能力位?", sub: "provider 且模型",
+        what: ["provider 位:非 Responses wire 一律置假。", "模型位:`models.json` 里缺省为假,只有 gpt 系写了真;未知 slug 的兜底按是否含 gpt 判。", "两个都成立且 `web_search_mode` 不是 disabled 才发 hosted 规格。"], refs: ["spec_plan.rs:659", "model-provider/src/provider.rs:184", "openai_models.rs:413", "model_info.rs:119"] },
+      { id: "hosted", c: 2, r: 0, kind: "ext", label: "hosted 搜索", sub: "ToolSpec::WebSearch",
+        what: ["只有规格没有本地执行器,服务端执行。", "Responses Lite 模型不发。"], refs: ["spec_plan.rs:288"] },
+      { id: "none", c: 0, r: 1, kind: "det", label: "不挂搜索", sub: "两种都不挂",
+        what: ["模型面前没有任何搜索工具。"], refs: ["spec_plan.rs:1069"] },
+      { id: "flag", c: 1, r: 1, kind: "decide", label: "扩展搜索准入?", sub: "Gemini 或开关开",
+        what: ["Gemini 模型与 Responses Lite 模型不用客户端开关也放行;其余模型看设置里的联网搜索开关。", "与 hosted 严格互斥:hosted 成立时这里恒为假。"], refs: ["spec_plan.rs:664", "spec_plan.rs:671", "AppServerBridge.swift:936"] },
+      { id: "prov", c: 1, r: 2, kind: "decide", label: "官方 OpenAI?", sub: "provider.is_openai()",
+        what: ["扩展按 provider 与当前轮模型选后端;三条 wire 都能用。"], refs: ["web-search/src/extension.rs:139"] },
+      { id: "up", c: 0, r: 2, kind: "ext", label: "上游检索", sub: "加密结果原样回",
+        what: ["暴露度 `DirectModelOnly`,不进 code mode 嵌套面。"], refs: ["web-search/src/tool.rs:124"] },
+      { id: "gemq", c: 2, r: 2, kind: "decide", label: "Gemini 模型?", sub: "slug 含 gemini",
+        what: ["主轮混挂自定义函数与 googleSearch 会被上游拒绝或剥离,改在工具内单发检索请求。"], refs: ["web-search/src/tool.rs:238"] },
+      { id: "gem", c: 1, r: 3, kind: "ext", label: "Gemini 自有搜索", sub: "Responses / v1beta",
+        what: ["Responses 网关单发低思考档 `/responses` 的 `web_search`;Google 官方及非 Responses 端点打 `v1beta` 解析 `groundingMetadata`,统一还原跳转网址。", "上报 `web_search` 作为检索来源,与 GPT 自带搜索同口径。"], refs: ["web-search/src/gemini.rs:47"] },
+      { id: "loc", c: 2, r: 3, kind: "ext", label: "本地后端", sub: "Brave、豆包",
+        what: ["联网搜索开关开启时按配置顺序装配;暴露度 `Direct`,exec 程序里也能调。"], refs: ["web-search/src/backend.rs:40", "web-search/src/extension.rs:145"] }
+    ],
+    edges: [
+      { from: "ro", to: "cap", label: "否" },
+      { from: "ro", to: "none", label: "是" },
+      { from: "cap", to: "hosted", label: "都成立" },
+      { from: "cap", to: "flag", label: "任一不成立" },
+      { from: "flag", to: "none", label: "关" },
+      { from: "flag", to: "prov", label: "开" },
+      { from: "prov", to: "up", label: "是" },
+      { from: "prov", to: "gemq", label: "否" },
+      { from: "gemq", to: "gem", label: "是" },
+      { from: "gemq", to: "loc", label: "否" },
+      { from: "gem", to: "loc", style: "dashed", label: "失败回退" }
+    ],
+    steps: [
+      { text: "只读轮不挂任何搜索工具。", nodes: ["ro", "none"], key: "ro" },
+      { text: "hosted 要 provider 与模型两个能力位都成立;非 Responses wire 上 provider 位一律为假。", nodes: ["ro", "cap", "hosted"], key: "cap" },
+      { text: "不成立时看模型是否为 Gemini 或客户端开关是否开启,都不满足就不挂搜索。", nodes: ["cap", "flag", "none"], key: "flag" },
+      { text: "官方 OpenAI 走上游加密检索;Gemini 模型优先调自身的 `googleSearch`,失败且开了联网搜索时回退到本地 Brave 或豆包。", nodes: ["flag", "prov", "up", "gemq", "gem", "loc"], key: "gem" }
+    ]
+  },
+
+  exposure: {
+    title: "ToolExposure 的四档与去向",
+    start: "E",
+    nodes: [
+      { id: "E", c: 0, r: 1.5, kind: "kernel", label: "ToolExposure", sub: "一个枚举定三件事",
+        what: ["进不进模型可见列表、进不进嵌套面、能不能被分发。", "`override_tool_exposure` 包一层透明代理改它。"], refs: ["tool_executor.rs:9", "core/src/tools/registry.rs:239"] },
+      { id: "D", c: 1, r: 0, kind: "det", label: "Direct", sub: "可见,进嵌套面",
+        what: ["绝大多数工具的缺省档。"], refs: ["tool_executor.rs:14"] },
+      { id: "DM", c: 1, r: 1, kind: "det", label: "DirectModelOnly", sub: "可见,不进嵌套面",
+        what: ["如上游检索的 `web_search`;exec 说明里点名要直接调。"], refs: ["spec_plan.rs:491", "spec_plan.rs:548"] },
+      { id: "DF", c: 1, r: 2, kind: "det", label: "Deferred", sub: "不可见,靠检索",
+        what: ["MCP 工具满 100 件时整批转入;v1 子智能体在能检索时也转入。", "仍进嵌套面,只是不写进 exec 说明。"], refs: ["spec_plan.rs:506", "spec_plan.rs:968"] },
+      { id: "H", c: 1, r: 3, kind: "det", label: "Hidden", sub: "只登记,能分发",
+        what: ["如 unified exec 打开时留着接旧调用的 `shell_command`。", "并发许可一并关掉。"], refs: ["spec_plan.rs:125", "core/src/tools/registry.rs:270"] },
+      { id: "vis", c: 2, r: 0.5, kind: "store", label: "模型可见列表", sub: "model_visible_specs",
+        what: ["只收 Direct 与 DirectModelOnly。"], refs: ["spec_plan.rs:204"] },
+      { id: "ts", c: 2, r: 2, kind: "kernel", label: "tool_search", sub: "本地 BM25",
+        what: ["对工具名、描述、参数 schema 建索引,默认返回 8 条。", "检索不出网,也不问模型。"], refs: ["handlers/tool_search.rs:112", "tools/src/tool_search.rs:78"] },
+      { id: "reg", c: 2, r: 3, kind: "store", label: "ToolRegistry", sub: "四档都在表里",
+        what: ["暴露度只管看不看得见,不管能不能执行。"], refs: ["core/src/tools/registry.rs:336"] }
+    ],
+    edges: [
+      { from: "E", to: "D", out: "r", in: "l" },
+      { from: "E", to: "DM", out: "r", in: "l" },
+      { from: "E", to: "DF", out: "r", in: "l" },
+      { from: "E", to: "H", out: "r", in: "l" },
+      { from: "D", to: "vis", out: "r", in: "l" },
+      { from: "DM", to: "vis", out: "r", in: "l" },
+      { from: "DF", to: "ts", label: "检索" },
+      { from: "H", to: "reg" },
+      { from: "ts", to: "vis", style: "dashed", label: "返回可加载规格" }
+    ]
+  },
+
+  callseq: {
+    type: "seq",
+    title: "模型发回 tool_call 到输出回填",
+    start: "reg",
+    actors: [
+      { id: "model", kind: "model", label: "模型", sub: "流式输出",
+        what: ["一次响应里可以有多个工具调用,模型支持时并行发出。"], refs: ["session/turn.rs:914"] },
+      { id: "loop", kind: "kernel", label: "采样循环", sub: "stream_events_utils",
+        what: ["每个输出项完成时 `handle_output_item_done` 处理。", "流结束后 `drain_in_flight` 等完所有工具。"], refs: ["stream_events_utils.rs:405", "session/turn.rs:2071"] },
+      { id: "rt", kind: "kernel", label: "并发闸", sub: "ToolCallRuntime",
+        what: ["一把读写锁:允许并发的拿读锁,其余拿写锁。", "处理取消:中止任务或等它自己收尾。"], refs: ["parallel.rs:82", "parallel.rs:116"] },
+      { id: "reg", kind: "kernel", label: "注册表", sub: "ToolRegistry",
+        what: ["查表、校验载荷、跑钩子、记遥测、发终态。"], refs: ["core/src/tools/registry.rs:436"] },
+      { id: "h", kind: "kernel", label: "执行器", sub: "CoreToolRuntime",
+        what: ["真正执行;MCP 与岛内工具在这里过审批,命令类工具在这里进编排器。"], refs: ["core/src/tools/registry.rs:49"] },
+      { id: "hist", kind: "store", label: "历史", sub: "ContextManager",
+        what: ["调用条目先于执行写入,输出等执行完再写。"], refs: ["session/turn.rs:1544"] }
+    ],
+    msgs: [
+      { from: "model", to: "loop", label: "回传 FunctionCall", note: "模型在流里吐出一个函数调用(或 freeform 调用、客户端 tool_search 调用)。" },
+      { from: "loop", to: "loop", label: "归一成 ToolCall", note: "`build_tool_call` 按回传形态归一成三种载荷之一;不是工具调用就当普通输出处理。" },
+      { from: "loop", to: "hist", label: "先记下调用条目", note: "调用条目立刻写进历史,先于执行。" },
+      { from: "loop", to: "rt", label: "排进 in_flight", note: "执行的 future 排进 `in_flight` 队列,本次采样标记需要后续请求。" },
+      { from: "rt", to: "rt", label: "拿读锁或写锁", note: "按工具是否允许并发拿读锁或写锁,任务在独立的 tokio task 里跑。" },
+      { from: "rt", to: "reg", label: "按名分发", note: "进注册表的统一流水线,带上共享的终态标记。" },
+      { from: "reg", to: "reg", label: "查表与 PreToolUse", note: "查表、规整注册名、校验载荷形态、通知扩展开始、跑 PreToolUse 钩子。" },
+      { from: "reg", to: "h", label: "handle()", note: "执行器真正执行,审批也在这一步里发生。" },
+      { from: "h", to: "reg", label: "ToolOutput", style: "dashed", note: "执行器返回输出,注册表记一条工具调用事实。" },
+      { from: "reg", to: "reg", label: "PostToolUse 与终态", note: "成功的调用跑 PostToolUse 钩子,再发唯一一次终态通知。" },
+      { from: "reg", to: "rt", label: "AnyToolResult", style: "dashed", note: "结果回到并发闸,释放锁。" },
+      { from: "rt", to: "loop", label: "ResponseInputItem", style: "dashed", note: "转成给模型的输出项;非致命错误也转成一条输出,致命错误让整轮结束。" },
+      { from: "loop", to: "hist", label: "drain_in_flight 记入", note: "流结束后按排队顺序等完每个 future,把输出逐条记进历史。" },
+      { from: "loop", to: "model", label: "带输出再采样", note: "需要后续请求,于是重算工具面、带上新历史再采样一次。" }
+    ],
+    frames: [ { label: "并发闸内", from: 5, to: 10 } ]
+  },
+
+  dispatch: {
+    title: "注册表的分发流水线",
+    start: "look",
+    nodes: [
+      { id: "count", c: 0, r: 0, kind: "det", label: "计数加一", sub: "turn_state.tool_calls",
+        what: ["本轮工具调用计数,同时开 rollout trace。"], refs: ["core/src/tools/registry.rs:447", "core/src/tools/registry.rs:451"] },
+      { id: "look", c: 1, r: 0, kind: "decide", label: "查表命中?", sub: "精确名,再摊平名、裸名",
+        what: ["先精确匹配;来电不带 namespace 时依次按摊平名反查、按裸名找唯一匹配。", "命中后把调用名规整成注册名。"], refs: ["core/src/tools/registry.rs:363", "core/src/tools/registry.rs:464"] },
+      { id: "miss", c: 2, r: 0, kind: "det", label: "unsupported call", sub: "回给模型",
+        what: ["作为工具输出回给模型,记一条被拒的调用事实。"], refs: ["core/src/tools/registry.rs:455"] },
+      { id: "kind", c: 1, r: 1, kind: "decide", label: "载荷形态对?", sub: "matches_kind",
+        what: ["缺省只收函数载荷与 tool_search 载荷;freeform 工具自己声明。"], refs: ["core/src/tools/registry.rs:50", "core/src/tools/registry.rs:474"] },
+      { id: "fatal", c: 2, r: 1, kind: "det", label: "Fatal 中止整轮", sub: "装配错误不让模型纠",
+        what: ["并发闸把它转成内核致命错误,整轮结束。"], refs: ["core/src/tools/registry.rs:483", "parallel.rs:74"] },
+      { id: "pre", c: 1, r: 2, kind: "decide", label: "PreToolUse 钩子", sub: "Blocked 或改写入参",
+        what: ["先通知扩展的 lifecycle 开始,再跑钩子。"], refs: ["core/src/tools/registry.rs:488", "core/src/tools/registry.rs:490"] },
+      { id: "blk", c: 2, r: 2, kind: "det", label: "Blocked", sub: "错误回给模型",
+        what: ["发 Blocked 终态,钩子给的文案回给模型。"], refs: ["core/src/tools/registry.rs:500"] },
+      { id: "rw", c: 0, r: 2, kind: "det", label: "改写入参", sub: "updated_input",
+        what: ["`with_updated_hook_input` 用钩子给的输入重建调用。"], refs: ["core/src/tools/registry.rs:513"] },
+      { id: "run", c: 1, r: 3, kind: "kernel", label: "handle() 执行", sub: "外加 track_tool_call",
+        what: ["执行器真正执行;结局落一条工具调用事实,只记标识符、耗时与退出码。"], refs: ["core/src/tools/registry.rs:567", "core/src/tools/registry.rs:700"] },
+      { id: "post", c: 1, r: 4, kind: "decide", label: "PostToolUse 钩子", sub: "只看成功的调用",
+        what: ["钩子可以追加上下文、给反馈或要求停止。"], refs: ["core/src/tools/registry.rs:590"] },
+      { id: "fb", c: 2, r: 4, kind: "det", label: "替换模型可见输出", sub: "exec 拿原始输出",
+        what: ["包成 `PostToolUseFeedbackOutput`,只换给模型的那份。"], refs: ["core/src/tools/registry.rs:628"] },
+      { id: "fin", c: 1, r: 5, kind: "det", label: "终态只发一次", sub: "AtomicBool 抢占",
+        what: ["和中止路径共享一个原子布尔,抢到的一方发终态。"], refs: ["core/src/tools/registry.rs:656", "core/src/tools/registry.rs:733"] }
+    ],
+    edges: [
+      { from: "count", to: "look" },
+      { from: "look", to: "miss", label: "否" },
+      { from: "look", to: "kind", label: "是" },
+      { from: "kind", to: "fatal", label: "否" },
+      { from: "kind", to: "pre", label: "是" },
+      { from: "pre", to: "blk", label: "Blocked" },
+      { from: "pre", to: "rw", label: "改写" },
+      { from: "rw", to: "run", ix: -40 },
+      { from: "pre", to: "run", label: "放行" },
+      { from: "run", to: "post" },
+      { from: "post", to: "fb", label: "有反馈" },
+      { from: "post", to: "fin" },
+      { from: "fb", to: "fin", ix: 40 }
+    ],
+    steps: [
+      { text: "本轮计数加一,按名查表。", nodes: ["count", "look"], key: "look" },
+      { text: "查不到:回 `unsupported call` 给模型。", nodes: ["look", "miss"], key: "miss" },
+      { text: "查到了先校验载荷形态,不对就以致命错误结束整轮。", nodes: ["look", "kind", "fatal"], key: "kind" },
+      { text: "通知扩展开始,跑 PreToolUse:可以拦下,也可以改写入参。", nodes: ["kind", "pre", "blk", "rw"], key: "pre" },
+      { text: "执行器真正执行,记一条调用事实。", nodes: ["pre", "rw", "run"], key: "run" },
+      { text: "成功的调用跑 PostToolUse,有反馈就只换模型可见输出。", nodes: ["run", "post", "fb"], key: "fb" },
+      { text: "发唯一一次终态,结果交回并发闸。", nodes: ["post", "fb", "fin"], key: "fin" }
+    ]
+  },
+
+  approval: {
+    title: "MCP 与岛内工具的审批判定",
+    start: "ro",
+    nodes: [
+      { id: "call", c: 0, r: 0, kind: "det", label: "工具调用进审批", sub: "MCP 与岛内工具共用",
+        what: ["`maybe_request_mcp_tool_approval` 在执行前跑。", "岛内工具的注解来自审批档。"], refs: ["mcp_tool_call.rs:1155", "island_common.rs:55"] },
+      { id: "ro", c: 1, r: 0, kind: "decide", label: "只读轮?", sub: "且没有只读标注",
+        what: ["只读轮里没有 `readOnlyHint` 的工具一律拒绝,先于所有自动批准。"], refs: ["mcp_tool_call.rs:1166"] },
+      { id: "deny", c: 2, r: 0, kind: "det", label: "拒绝,回给模型", sub: "Decline",
+        what: ["发跳过条目,拒绝文本作为工具结果回给模型。"], refs: ["mcp_tool_call.rs:346"] },
+      { id: "auto", c: 1, r: 1, kind: "decide", label: "全权档自动批?", sub: "never 且全盘可写",
+        what: ["单个工具配了 `approve` 直接批;配了 `prompt` 一定问。", "否则要 approval policy 为 never 且文件系统全盘可写,即岛的 Bypass 档。"], refs: ["mcp_tool_call.rs:1180", "wai-mcp/src/mcp/mod.rs:69"] },
+      { id: "run", c: 2, r: 2, kind: "kernel", label: "执行工具", sub: "不弹卡",
+        what: ["MCP 工具转发给 server;岛内工具跑本组的 `call`。"], refs: ["mcp_tool_call.rs:361"] },
+      { id: "need", c: 1, r: 2, kind: "decide", label: "注解要求审批?", sub: "破坏性或没标注",
+        what: ["标了破坏性就要;标了只读就不要;否则破坏性与开放世界任一缺省为真就要。"], refs: ["mcp_tool_call.rs:1190", "mcp_tool_call.rs:2080"] },
+      { id: "mem", c: 1, r: 3, kind: "decide", label: "本会话批过?", sub: "AcceptForSession",
+        what: ["按 server 与工具记的会话级批准。"], refs: ["mcp_tool_call.rs:1199"] },
+      { id: "hook", c: 1, r: 4, kind: "decide", label: "权限钩子?", sub: "PermissionRequest",
+        what: ["钩子可以直接放行或拒绝;没有意见才往下走。"], refs: ["mcp_tool_call.rs:1204"] },
+      { id: "card", c: 1, r: 5, kind: "island", label: "审批卡", sub: "征询卡或提问卡",
+        what: ["配了 guardian 审查就交给它;开了征询走 MCP 征询卡,否则走提问卡。", "岛在信号轮里对征询一律回拒绝。"], refs: ["mcp_tool_call.rs:1234", "mcp_tool_call.rs:1283", "AppServerBridge.swift:1455"] },
+      { id: "res", c: 2, r: 5, kind: "det", label: "按选择执行或拒绝", sub: "可记到会话或配置",
+        what: ["「本会话都允许」记进会话,「记住」写进配置。"], refs: ["mcp_tool_call.rs:1899"] }
+    ],
+    edges: [
+      { from: "call", to: "ro" },
+      { from: "ro", to: "deny", label: "是" },
+      { from: "ro", to: "auto", label: "否" },
+      { from: "auto", to: "run", out: "r", in: "t", label: "是" },
+      { from: "auto", to: "need", label: "否" },
+      { from: "need", to: "run", label: "否" },
+      { from: "need", to: "mem", label: "是" },
+      { from: "mem", to: "run", out: "r", in: "b", ix: -30, label: "是" },
+      { from: "mem", to: "hook", label: "否" },
+      { from: "hook", to: "run", out: "r", in: "b", ix: 30, label: "放行" },
+      { from: "hook", to: "card", label: "没意见" },
+      { from: "card", to: "res" }
+    ],
+    steps: [
+      { text: "只读轮先拦:没有只读标注的工具直接拒绝。", nodes: ["call", "ro", "deny"], key: "ro" },
+      { text: "Bypass 档(never 加全盘可写)自动批准。", nodes: ["ro", "auto", "run"], key: "auto" },
+      { text: "注解不要求审批的直接执行:只读与安全写都在这里放行。", nodes: ["auto", "need", "run"], edges: ["auto>need", "need>run"], key: "need" },
+      { text: "本会话已经批过的直接执行。", nodes: ["need", "mem", "run"], edges: ["need>mem", "mem>run"], key: "mem" },
+      { text: "权限钩子可以直接放行或拒绝。", nodes: ["mem", "hook", "run"], edges: ["mem>hook", "hook>run"], key: "hook" },
+      { text: "都没定下来才弹卡,按用户的选择执行或拒绝。", nodes: ["hook", "card", "res"], key: "card" }
+    ]
+  },
+
+  mode: {
+    title: "本轮 ToolMode 怎么定",
+    start: "mi",
+    nodes: [
+      { id: "mi", c: 0, r: 0, kind: "decide", label: "模型钉了档?", sub: "model_info.tool_mode",
+        what: ["模型元数据里的钉子优先于 feature 开关。"], refs: ["turn_context.rs:477"] },
+      { id: "pin", c: 0, r: 1, kind: "det", label: "用模型钉的档", sub: "grok 系钉 Direct",
+        what: ["目前唯一写它的是未知 slug 的兜底:含 grok 的钉 Direct。"], refs: ["model_info.rs:80"] },
+      { id: "only", c: 1, r: 0, kind: "decide", label: "code_mode_only?", sub: "features",
+        what: ["影响面是全部内核工具,不能只对某一个开。"], refs: ["turn_context.rs:478"] },
+      { id: "cmo", c: 1, r: 1, kind: "det", label: "CodeModeOnly", sub: "嵌套工具从直调面摘掉",
+        what: ["TS 声明汇总进 exec 的描述。"], refs: ["spec_plan.rs:451"] },
+      { id: "cm", c: 2, r: 0, kind: "decide", label: "code_mode?", sub: "features",
+        what: ["加法档:直调工具一个不摘。"], refs: ["turn_context.rs:480"] },
+      { id: "cmd", c: 2, r: 1, kind: "det", label: "CodeMode", sub: "直调全在,外加 exec",
+        what: ["TS 声明追加在各工具自己的描述末尾。"], refs: ["spec_plan.rs:228"] },
+      { id: "di", c: 3, r: 0, kind: "det", label: "Direct", sub: "没有 exec 与 wait",
+        what: ["只有直调工具。"], refs: ["spec_plan.rs:477"] }
+    ],
+    edges: [
+      { from: "mi", to: "pin", label: "是" },
+      { from: "mi", to: "only", label: "否" },
+      { from: "only", to: "cmo", label: "开" },
+      { from: "only", to: "cm", label: "关" },
+      { from: "cm", to: "cmd", label: "开" },
+      { from: "cm", to: "di", label: "关" }
+    ],
+    steps: [
+      { text: "模型元数据钉了档就用它,比如 grok 系钉 Direct。", nodes: ["mi", "pin"], key: "pin" },
+      { text: "没钉就看 feature:`code_mode_only` 优先。", nodes: ["mi", "only", "cmo"], key: "only" },
+      { text: "再看 `code_mode`,都没开就是 Direct。", nodes: ["only", "cm", "cmd", "di"], key: "cm" }
+    ]
+  },
+
+  v8: {
+    title: "一个 exec cell 的生命周期",
+    start: "ex",
+    nodes: [
+      { id: "ex", c: 0, r: 0, kind: "kernel", label: "exec 调用", sub: "CodeModeExecuteHandler",
+        what: ["函数载荷与 freeform 载荷都收。"], refs: ["execute_handler.rs:29", "execute_handler.rs:181"] },
+      { id: "pa", c: 1, r: 0, kind: "det", label: "拆 pragma", sub: "parse_exec_source",
+        what: ["首行可选 `// @exec:` 加 JSON,其余是源码。"], refs: ["description.rs:124"] },
+      { id: "sv", c: 2, r: 0, kind: "kernel", label: "分配 cell", sub: "会话内自增编号",
+        what: ["克隆一份会话级 `store` 值表交给新 cell。", "向岛发 `cell` 事件后才开调度闸门。"], refs: ["code-mode/src/service.rs:224", "code-mode/src/service.rs:290", "execute_handler.rs:81"] },
+      { id: "th", c: 3, r: 0, kind: "kernel", label: "线程与 isolate", sub: "catch_unwind 兜底",
+        what: ["一个 cell 一条 OS 线程一个 isolate;线程 panic 也要结算。"], refs: ["runtime/mod.rs:180", "runtime/mod.rs:214"] },
+      { id: "gl", c: 3, r: 1, kind: "det", label: "装全局函数", sub: "tools、text、store…",
+        what: ["删掉 V8 自带的 console 等,装上注入的全局函数。"], refs: ["globals.rs:16"] },
+      { id: "ev", c: 2, r: 1, kind: "det", label: "模块求值", sub: "ESM",
+        what: ["源码以 `exec_main.mjs` 为名作为 ES 模块编译、实例化再求值。"], refs: ["module_loader.rs:17", "module_loader.rs:31"] },
+      { id: "yd", c: 1, r: 1, kind: "decide", label: "窗口内结束?", sub: "yield_time_ms",
+        what: ["默认 10,000 毫秒。"], refs: ["runtime/mod.rs:27"] },
+      { id: "rs", c: 0, r: 1, kind: "store", label: "Result", sub: "store 写回会话",
+        what: ["只有跑出结果的 cell 才把 `store` 写回会话级值表。", "返回前等审批卡清空。"], refs: ["code-mode/src/service.rs:755", "execute_handler.rs:112"] },
+      { id: "yl", c: 1, r: 2, kind: "det", label: "Yielded", sub: "模型拿到 cell id",
+        what: ["cell 继续跑,模型拿到的状态头是「Script running with cell ID」加 cell id。"], refs: ["code_mode/mod.rs:234"] },
+      { id: "wt", c: 2, r: 2, kind: "kernel", label: "wait", sub: "取增量或终止",
+        what: ["带 cell id 取后续输出,或者终止它。", "同样等审批卡清空才返回。"], refs: ["wait_handler.rs:131"] }
+    ],
+    edges: [
+      { from: "ex", to: "pa" },
+      { from: "pa", to: "sv" },
+      { from: "sv", to: "th" },
+      { from: "th", to: "gl" },
+      { from: "gl", to: "ev" },
+      { from: "ev", to: "yd" },
+      { from: "yd", to: "rs", label: "是" },
+      { from: "yd", to: "yl", label: "否" },
+      { from: "yl", to: "wt" }
+    ],
+    steps: [
+      { text: "exec 进来,拆出 pragma 与源码。", nodes: ["ex", "pa"], key: "pa" },
+      { text: "分配 cell,起独立线程与 isolate。", nodes: ["pa", "sv", "th"], key: "th" },
+      { text: "装全局函数,按 ES 模块求值。", nodes: ["th", "gl", "ev"], key: "gl" },
+      { text: "窗口内跑完:返回结果,`store` 写回会话。", nodes: ["ev", "yd", "rs"], key: "rs" },
+      { text: "没跑完:让出给模型,之后用 wait 取增量或终止。", nodes: ["yd", "yl", "wt"], key: "wt" }
+    ]
+  },
+
+  nested: {
+    title: "嵌套调用回到注册表",
+    start: "gt",
+    nodes: [
+      { id: "js", c: 0, r: 0, kind: "det", label: "tools.foo(args)", sub: "JS 里 await",
+        what: ["程序里的工具调用,名字按 `code_mode_name_for_tool_name` 取。"], refs: ["tools/src/code_mode.rs:145"] },
+      { id: "cb", c: 1, r: 0, kind: "det", label: "建 Promise", sub: "发 ToolCall 事件",
+        what: ["运行时建一个 Promise,把调用交给会话的 delegate。"], refs: ["runtime/callbacks.rs:15"] },
+      { id: "br", c: 2, r: 0, kind: "kernel", label: "调度中转", sub: "CodeModeDispatchBroker",
+        what: ["把调用发给本轮的 worker 并等回复;取消时作废。"], refs: ["code_mode/delegate.rs:190"] },
+      { id: "gt", c: 2, r: 1, kind: "decide", label: "cell 闸门开了?", sub: "mark_cell_ready…",
+        what: ["exec handler 发完 cell 映射、开了 trace 才开闸。", "`progress()` 不过闸。"], refs: ["code_mode/delegate.rs:165", "execute_handler.rs:81"] },
+      { id: "hd", c: 3, r: 1, kind: "det", label: "挂起等待", sub: "随取消作废",
+        what: ["嵌套调用抢在映射之前到达时在这里等。"], refs: ["code_mode/delegate.rs:165"] },
+      { id: "wk", c: 2, r: 2, kind: "kernel", label: "轮次 worker", sub: "随采样请求创建",
+        what: ["持有本次采样的 router、会话与轮次;每条调用各起一个任务,所以程序里并发 await 是真并发;`notify()` 串行处理。"], refs: ["code_mode/delegate.rs:48", "code_mode/delegate.rs:120", "session/turn.rs:954"] },
+      { id: "nt", c: 1, r: 2, kind: "kernel", label: "call_nested_tool", sub: "call id 为 exec-uuid",
+        what: ["拦下 exec 调自己。", "向岛发 `nested` 事件认领子行。", "来源标成 `CodeMode`,带 cell id。"], refs: ["code_mode/mod.rs:293", "code_mode/mod.rs:304", "code_mode/mod.rs:316"] },
+      { id: "rg", c: 0, r: 2, kind: "kernel", label: "同一条分发链", sub: "ToolCallRuntime",
+        what: ["与直调完全同一条:并发闸、注册表、钩子、审批。"], refs: ["parallel.rs:82"] },
+      { id: "rt", c: 0, r: 3, kind: "det", label: "回填 Promise", sub: "code_mode_result()",
+        what: ["程序拿到的是给程序的那份出参,不是给模型的那份。"], refs: ["code_mode/mod.rs:325"] }
+    ],
+    edges: [
+      { from: "js", to: "cb" },
+      { from: "cb", to: "br" },
+      { from: "br", to: "gt" },
+      { from: "gt", to: "hd", label: "没开" },
+      { from: "hd", to: "gt", out: "t", in: "t", ix: 40, style: "dashed", label: "开闸后放行" },
+      { from: "gt", to: "wk", label: "开了" },
+      { from: "wk", to: "nt" },
+      { from: "nt", to: "rg" },
+      { from: "rg", to: "rt" }
+    ],
+    steps: [
+      { text: "程序里 await 一个工具,运行时建 Promise 交给调度中转。", nodes: ["js", "cb", "br"], key: "cb" },
+      { text: "先过 cell 的调度闸门,没开就挂起等。", nodes: ["br", "gt", "hd"], key: "gt" },
+      { text: "开了交给本轮的 worker,起一个任务调 `call_nested_tool`。", nodes: ["gt", "wk", "nt"], key: "nt" },
+      { text: "走与直调同一条分发链,结果按 `code_mode_result` 回填 Promise。", nodes: ["nt", "rg", "rt"], key: "rt" }
+    ]
+  }
+};
+FlowKit.mount(GRAPHS);
+</script>
