@@ -115,21 +115,61 @@ final class SessionPhaseTests: XCTestCase {
         XCTAssertTrue(chat.queuedApprovals.isEmpty)
     }
 
-    /// 被停止留下的排队消息不自动发,用户再起一轮后恢复照常排空。
-    func testQueueParkedByStopWaitsForTheUser() {
+    func testCancelledTurnRejectsLateSteerAndDoesNotSendItAgain() async {
+        let vm = IslandViewModel()
+        let chat = vm.activeChat
+        chat.agent = HangingBridge()
+        vm.center.runAgentTurn(on: chat, userBubble: "首轮", agentInput: [.text("首轮")])
+        vm.center.sendWhileBusy(text: "补充", attached: [], on: chat)
+        vm.center.cancel(chat)
+        XCTAssertEqual(chat.lastEndReason, .stopped)
+        vm.center.runAgentTurn(on: chat, userBubble: "新轮", agentInput: [.text("新轮")])
+        await Task.yield()
+        XCTAssertTrue(chat.pendingSteers.isEmpty)
+        XCTAssertEqual(chat.unsentInputs.map(\.text), ["补充"])
+        vm.center.cancel(chat)
+    }
+
+    func testExitConfirmationPausesNoticeDeliveryUntilCancelled() {
+        let vm = IslandViewModel()
+        let center = vm.center
+        let chat = center.mainChat
+        chat.agent = HangingBridge()
+        center.schedulingPaused = true
+        center.postToMain("notice")
+        XCTAssertFalse(chat.isBusy)
+        XCTAssertEqual(center.pendingMainNotices, ["notice"])
+        center.schedulingPaused = false
+        center.continueAfterSettle(chat)
+        XCTAssertTrue(chat.isBusy)
+        center.cancel(chat)
+        XCTAssertTrue(center.pendingMainNotices.isEmpty)
+    }
+
+    func testChildCompletionDismissesOnlyItsOwnCards() {
+        let chat = makeChat()
+        var answers: [Bool] = []
+        let first = ApprovalRequest(command: "a", cwd: nil, owner: .subagent("one")) { answers.append($0) }
+        let second = ApprovalRequest(command: "b", cwd: nil, owner: .subagent("two")) { answers.append($0) }
+        chat.present(first)
+        chat.present(second)
+        chat.dismissCards(.child("one"))
+        first.respond(approve: true)
+        XCTAssertEqual(answers, [false])
+        XCTAssertEqual(chat.pendingApproval?.id, second.id)
+    }
+
+    func testUnappliedSteerRemainsEditableAcrossTurns() {
         let vm = IslandViewModel()
         let chat = vm.activeChat
         chat.agent = HangingBridge()
         vm.center.runAgentTurn(on: chat, userBubble: "跑", agentInput: [.text("跑")])
-        chat.queuedInputs.append(QueuedInput(text: "等会儿再说", attachments: []))
-
+        vm.center.registerSteer(chat, agentText: "补充", text: "补充", attached: [], imagePaths: [], filePaths: [])
         vm.center.cancel(chat)
-        XCTAssertTrue(chat.queueParked)
-        XCTAssertFalse(vm.center.dispatchQueuedInput(chat))
-        XCTAssertFalse(chat.canHibernate, "排队条只在内存里,有它在就不休眠")
-
+        XCTAssertFalse(vm.center.continueAfterSettle(chat))
+        XCTAssertEqual(chat.unsentInputs.map(\.text), ["补充"])
         vm.center.runAgentTurn(on: chat, userBubble: "继续", agentInput: [.text("继续")])
-        XCTAssertFalse(chat.queueParked)
+        XCTAssertEqual(chat.unsentInputs.map(\.text), ["补充"])
         vm.center.cancel(chat)
     }
 

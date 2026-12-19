@@ -63,7 +63,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
 
     private struct PendingUnload {
         let token: UInt64
-        var waiters: [CheckedContinuation<Void, Error>]
+        var waiters: [UUID: CheckedContinuation<Void, Error>]
         var boxes: [UnloadCompletionBox]
     }
 
@@ -326,7 +326,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
             unloadSeq &+= 1
             let token = unloadSeq
             let generation = processGeneration
-            pendingUnloads[threadID] = PendingUnload(token: token, waiters: [], boxes: [])
+            pendingUnloads[threadID] = PendingUnload(token: token, waiters: [:], boxes: [])
             pending[rpcID] = PendingRequest(bridgeID: nil, continuation: nil) { [weak self] result in
                 self?.finishPendingUnload(threadID: threadID, token: token, result: result.map { _ in () })
             }
@@ -341,18 +341,20 @@ final class SharedAppServerDaemon: @unchecked Sendable {
     /// 等待同一 threadId 仍在途的卸载完成；若内核卸载返回错误则向调用方抛错。
     func awaitPendingUnload(for threadID: String) async throws {
         guard !threadID.isEmpty else { return }
-        let hasPending = withLock { pendingUnloads[threadID] != nil }
-        guard hasPending else { return }
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            let resumeNow = withLock { () -> Bool in
-                if var entry = pendingUnloads[threadID] {
-                    entry.waiters.append(cont)
-                    pendingUnloads[threadID] = entry
-                    return false
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                let waiting = withLock {
+                    guard !Task.isCancelled, pendingUnloads[threadID] != nil else { return false }
+                    pendingUnloads[threadID]?.waiters[id] = cont
+                    return true
                 }
-                return true
+                if !waiting { cont.resume() }
             }
-            if resumeNow { cont.resume(returning: ()) }
+            try Task.checkCancellation()
+        } onCancel: {
+            let waiter = self.withLock { self.pendingUnloads[threadID]?.waiters.removeValue(forKey: id) }
+            waiter?.resume(throwing: CancellationError())
         }
     }
 
@@ -365,7 +367,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
             return nil
         }
         guard let runningGen else { return }
-        _ = try await request("thread/unsubscribe",
+        _ = try await request(RPCMethod.threadUnsubscribe.rawValue,
                               ["threadId": threadID, "unload": true],
                               for: bridge,
                               expectedGeneration: runningGen)
@@ -420,7 +422,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
             unloadSeq &+= 1
             let token = unloadSeq
             let generation = processGeneration
-            pendingUnloads[threadID] = PendingUnload(token: token, waiters: [], boxes: [box])
+            pendingUnloads[threadID] = PendingUnload(token: token, waiters: [:], boxes: [box])
             pending[rpcID] = PendingRequest(bridgeID: nil, continuation: nil) { [weak self] result in
                 self?.finishPendingUnload(threadID: threadID, token: token, result: result.map { _ in () })
             }
@@ -451,10 +453,23 @@ final class SharedAppServerDaemon: @unchecked Sendable {
     }
 
     private func enqueueAsyncUnloadWrite(threadID: String, rpcID: Int, token: UInt64, generation: UInt64) {
+        // 超时与响应竞争同一个卸载令牌，迟到响应不能释放新线程的等待者。
+        DispatchQueue.global().asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self else { return }
+            let expired = self.withLock {
+                guard self.processGeneration == generation, self.pendingUnloads[threadID]?.token == token
+                else { return false }
+                return self.pending.removeValue(forKey: rpcID) != nil
+            }
+            if expired {
+                self.finishPendingUnload(threadID: threadID, token: token,
+                                         result: .failure(AppServerBridge.AppServerError.rpc("线程卸载超时")))
+            }
+        }
         unloadWriteQueue.async { [weak self] in
             guard let self else { return }
             let wrote = self.writeMessage(
-                ["method": "thread/unsubscribe", "id": rpcID,
+                ["method": RPCMethod.threadUnsubscribe.rawValue, "id": rpcID,
                  "params": ["threadId": threadID, "unload": true]],
                 expectedGeneration: generation
             )
@@ -484,7 +499,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
         case .failure: ok = false
         }
         for box in entry.boxes { box.finish(succeeded: ok) }
-        for waiter in entry.waiters { waiter.resume(with: result) }
+        for waiter in entry.waiters.values { waiter.resume(with: result) }
     }
 
     private func forceBeginShutdown() -> AppServerBridge.ShutdownToken? {
@@ -515,6 +530,13 @@ final class SharedAppServerDaemon: @unchecked Sendable {
                 cont.resume(throwing: AppServerBridge.AppServerError.rpc("app-server 已切换进程代际"))
                 return
             }
+            if method == RPCMethod.threadUnsubscribe.rawValue || method == RPCMethod.threadBackgroundTerminalsStop.rawValue {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 12) { [weak self] in
+                    guard let self else { return }
+                    let waiter = self.withLock { self.pending.removeValue(forKey: id)?.continuation }
+                    waiter?.resume(throwing: AppServerBridge.AppServerError.rpc("内核未确认操作：\(method)"))
+                }
+            }
             if !writeMessage(["method": method, "id": id, "params": params],
                              expectedGeneration: expectedGeneration) {
                 let c = withLock { pending.removeValue(forKey: id)?.continuation }
@@ -533,7 +555,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
             let n = nextID; nextID += 1; return n
         }
         guard let id else { return }
-        writeMessage(["method": "turn/interrupt", "id": id,
+        writeMessage(["method": RPCMethod.turnInterrupt.rawValue, "id": id,
                       "params": ["threadId": thread, "turnId": turn]],
                      expectedGeneration: expectedGeneration)
     }
@@ -612,11 +634,11 @@ final class SharedAppServerDaemon: @unchecked Sendable {
 
         startReader(stdout.fileHandleForReading, generation: generation)
 
-        _ = try await request("initialize", [
+        _ = try await request(RPCMethod.initialize.rawValue, [
             "clientInfo": ["name": "wai-island", "version": "0.1"],
             "capabilities": ["experimentalApi": true],
         ], for: nil)
-        notify("initialized", [:])
+        notify(RPCMethod.initialized.rawValue, [:])
     }
 
     private func daemonLaunchArguments() -> [String] {
@@ -681,7 +703,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
         }
         for unload in unloadsNow {
             for box in unload.boxes { box.finish(succeeded: true) }
-            for waiter in unload.waiters { waiter.resume(returning: ()) }
+            for waiter in unload.waiters.values { waiter.resume(returning: ()) }
         }
         for waiter in waiters {
             waiter.resume(throwing: AppServerBridge.AppServerError.rpc("wai 内核进程已退出"))
@@ -711,7 +733,7 @@ final class SharedAppServerDaemon: @unchecked Sendable {
                 for waiter in waiters { waiter.resume(throwing: err) }
                 for unload in unloadsNow {
                     for box in unload.boxes { box.finish(succeeded: true) }
-                    for waiter in unload.waiters { waiter.resume(returning: ()) }
+                    for waiter in unload.waiters.values { waiter.resume(returning: ()) }
                 }
             }
         }
@@ -752,21 +774,21 @@ final class SharedAppServerDaemon: @unchecked Sendable {
         let params = msg["params"] as? [String: Any] ?? [:]
 
         // 子智能体线程创建通知带 parentThreadId，先建立子→父归属映射再转发给父会话。
-        if method == "thread/started",
+        if method == RPCMethod.threadStarted.rawValue,
            let threadInfo = params["thread"] as? [String: Any],
            let childID = threadInfo["id"] as? String, !childID.isEmpty,
            let parentID = threadInfo["parentThreadId"] as? String, !parentID.isEmpty {
             registerChildThread(childID, parent: parentID)
         }
 
-        let target = resolveTargetBridge(method: method, params: params)
+        let target = resolveTargetBridge(params: params)
         if let target {
             target.handleDaemonMessage(generation: generation, id: id, method: method, params: params)
             return
         }
 
         if id == nil,
-           (method == "turn/completed" || method == "turn/failed" || method == "thread/closed"),
+           (method == RPCMethod.turnCompleted.rawValue || method == RPCMethod.threadClosed.rawValue),
            let tid = (params["threadId"] as? String) ?? ((params["thread"] as? [String: Any])?["id"] as? String),
            !tid.isEmpty {
             withLock {
@@ -782,11 +804,10 @@ final class SharedAppServerDaemon: @unchecked Sendable {
         }
     }
 
-    private func resolveTargetBridge(method: String, params: [String: Any]) -> AppServerBridge? {
-        let eventThreadID = (params["threadId"] as? String)
-            ?? ((params["thread"] as? [String: Any])?["id"] as? String)
-        let eventTurnID = (params["turnId"] as? String)
-            ?? ((params["turn"] as? [String: Any])?["id"] as? String)
+    private func resolveTargetBridge(params: [String: Any]) -> AppServerBridge? {
+        let identity = EventIdentity(params)
+        let eventThreadID = identity.thread
+        let eventTurnID = identity.turn
 
         return withLock { () -> AppServerBridge? in
             if let tid = eventThreadID, !tid.isEmpty {
@@ -825,24 +846,6 @@ final class SharedAppServerDaemon: @unchecked Sendable {
     }
 
     private func replyOrphanedServerRequest(id: Int, method: String, generation: UInt64) {
-        if method.hasSuffix("/requestApproval") {
-            let result: [String: Any] = method.hasPrefix("item/permissions")
-                ? ["permissions": [:], "scope": "turn"]
-                : ["decision": "cancel"]
-            writeMessage(["id": id, "result": result], expectedGeneration: generation)
-        } else if method == "item/tool/requestUserInput" {
-            writeMessage(["id": id, "result": ["answers": [:]]], expectedGeneration: generation)
-        } else if method == "mcpServer/elicitation/request" {
-            writeMessage(["id": id, "result": ["action": "cancel", "content": NSNull(), "_meta": NSNull()]],
-                         expectedGeneration: generation)
-        } else if method == "island/tool/call" {
-            writeMessage(["id": id, "result": [
-                "contentItems": [["type": "inputText", "text": "会话已关闭"]],
-                "success": false,
-            ]], expectedGeneration: generation)
-        } else {
-            writeMessage(["id": id, "error": ["code": -32000, "message": "thread closed"]],
-                         expectedGeneration: generation)
-        }
+        writeMessage(ServerCall.cancel(id, method), expectedGeneration: generation)
     }
 }

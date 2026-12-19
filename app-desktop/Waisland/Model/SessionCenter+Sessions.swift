@@ -1,12 +1,6 @@
 import Foundation
 
-/// 会话管理面:**一条主会话 + 若干侧聊**(笔记 .agents/notes/implemented/architecture/2026-10-22-main-session-and-sidechats.md)。
-/// - 主会话:当前线程 id(`SettingsKeys.mainThreadID`),启动即后台 resume,不休眠、不可关闭,
-///   所有岛内主动通知(后台工作回执、定时任务、知识库通知)都投递到它。静置满 6 小时换一条新线程
-///   (`SessionCenter+MainRotation`),会话区照旧连续显示。
-/// - 侧聊:用户按话题分出的独立线程(`/side`、「+」、`/new`),共享 `~/.wai` 记忆;
-///   空闲超时转**休眠**(进程掐断、chip 留着),点 chip 或再发消息即 resume。
-///   主会话要看侧聊里说了什么,用岛内工具 `list_sidechats` / `read_sidechat`(`sidechatList` / `sidechatTranscript`)。
+/// 主会话常驻，侧聊按需休眠，科研会话按课题恢复。
 @MainActor
 extension SessionCenter {
 
@@ -17,7 +11,7 @@ extension SessionCenter {
         chatSessions.first { $0.role == .main } ?? chatSessions[0]
     }
 
-    /// 仍有子进程在跑的侧聊(并发上限只数它们;休眠的不占额度)。
+    /// 休眠侧聊不占并发额度。
     var liveSideSessions: [ChatSession] {
         chatSessions.filter { $0.role == .side && !$0.isDormant }
     }
@@ -217,11 +211,12 @@ extension SessionCenter {
     /// 静置轮换换下来的旧线程一并交还会话列表:重启后会话区不再把它们接回来,没投出去的交接也作废。
     func resetMainSession() {
         let main = mainChat
-        guard !main.isReconfiguring else { return }
+        guard !main.isReconfiguring, !mainContextInFlight, !main.hasRunningBackgroundWork else { return }
         if main.isBusy { cancel(main) }
         if let old = main.threadID { retireOversizedFromExtraction(old) }   // 超大旧线程不再交给内核整条抽取
         pendingMainNotices = []
         pendingMainContext = []
+        noticeRetryAt = .distantPast
         Task { @MainActor in
             main.agent.reset()
             main.memoryEnabled = true
@@ -248,14 +243,15 @@ extension SessionCenter {
 
     /// 把积压的通知合成一轮投给主会话。只需要模型知道的(`pendingMainContext`)先记进历史,不起轮。
     func flushMainNotices() {
-        defer { flushSignals() }   // 通知轮优先;没起轮(主会话仍空闲)才轮到观察信号
+        guard !schedulingPaused, !isShuttingDown, !mainContextInFlight else { return }
+        defer { if !mainContextInFlight { flushSignals() } }   // 通知轮优先;没起轮(主会话仍空闲)才轮到观察信号
         drainWikiNotices()
         let main = mainChat
         guard main.isIdle, !main.isReconfiguring else { return }
         flushMainContext()
-        guard !pendingMainNotices.isEmpty else { return }
+        guard !mainContextInFlight, !pendingMainNotices.isEmpty, Date() >= noticeRetryAt else { return }
         let text = pendingMainNotices.joined(separator: "\n\n")
-        pendingMainNotices = []
+        let count = pendingMainNotices.count
         let agentText = """
             <island_notice \(Self.hiddenBodyAttribute)>
             \(text)
@@ -263,13 +259,14 @@ extension SessionCenter {
             这是岛投递给主会话的后台通知，不是用户发言。这一轮你写的正文用户看不到。\
             值得对用户说的，用 tell_user 一次说完；不值得打扰就直接结束。
             """
-        runAgentTurn(on: main, userBubble: text, agentInput: [.text(agentText)], islandNotice: true)
-    }
-
-    /// 只需要主会话的模型知道、不用它当场做事的通知:排着,主会话空闲且有线程时记进历史,不起轮。
-    func postToMainContext(_ notice: String) {
-        pendingMainContext.append(notice)
-        flushMainNotices()
+        runAgentTurn(on: main, userBubble: text, agentInput: [.text(agentText)], islandNotice: true) { [weak self, weak main] _, error in
+            guard let self else { return }
+            if error != nil, main?.lastEndReason != .stopped {
+                self.noticeRetryAt = Date().addingTimeInterval(60)
+            } else {
+                self.pendingMainNotices.removeFirst(min(count, self.pendingMainNotices.count))
+            }
+        }
     }
 
     /// 积压的「只记历史」通知合成一条开发者消息写进主会话的线程。还没线程(刚换线程、第一轮没跑)就接着排。
@@ -279,10 +276,14 @@ extension SessionCenter {
               let bridge = main.agent as? AppServerBridge else { return }
         let text = pendingMainContext.joined(separator: "\n\n")
         pendingMainContext = []
+        mainContextInFlight = true
         Task {
             do {
                 try await bridge.injectDeveloperNote("<island_notice kind=\"context\">\n\(text)\n</island_notice>")
+                mainContextInFlight = false
+                flushMainNotices()
             } catch {
+                mainContextInFlight = false
                 NSLog("WAI main context inject failed: \(error)")
                 self.pendingMainContext.insert(text, at: 0)   // 下次歇下来再写
             }
@@ -291,17 +292,15 @@ extension SessionCenter {
 
     // MARK: - 休眠与唤醒(侧聊)
 
-    /// 后台空闲超时阈值:侧聊超过即**休眠**(子进程终止,chip 留在条上)。
+    /// 侧聊空闲超时后释放线程租约。
     /// 设置 ▸ 通用 ▸ 运行 可选 5/10/15/30 分钟;0 = 未注册默认值的环境(单测)→ 兜底 15。
     nonisolated static var idleReapTimeout: TimeInterval {
         let raw = UserDefaults.standard.integer(forKey: SettingsKeys.idleSuspendMinutes)
         return TimeInterval((raw > 0 ? raw : 15) * 60)
     }
 
-    /// 扫一遍侧聊:刚聊完(空闲满 5 分钟、不在用户眼前)且有新内容的交给后台分身整理;空闲超时的转休眠。
-    /// 两件事互不等待:整理在另一个进程里跑。主会话永不回收;有未发草稿的不休眠(草稿只在内存)。
-    /// 由 AppDelegate 每分钟驱动一次;`olderThan` 可注入(测试传 0 立即回收)。
-    /// `hibernate` 跟着「空闲挂起」开关:关掉时只做收尾整理,不休眠——整理不能跟着休眠一起被关掉。
+    /// 收尾使用独立临时线程，关闭自动休眠仍可整理侧聊。
+    /// 主会话和有未发草稿的会话保持驻留。
     func reapIdleSessions(olderThan timeout: TimeInterval = SessionCenter.idleReapTimeout,
                           hibernate allowHibernate: Bool = true) {
         let now = Date()
@@ -319,7 +318,7 @@ extension SessionCenter {
         }
     }
 
-    /// 休眠:掐断子进程、线程 id 留在会话对象上;transcript 与 chip 原样保留。
+    /// 休眠保留会话入口、消息与线程 ID。
     func hibernate(_ chat: ChatSession) {
         guard chat.role != .main, !chat.isDormant, chat.canHibernate else { return }
         releaseComputerLease(endedBy: chat)
@@ -330,9 +329,9 @@ extension SessionCenter {
         chat.isDormant = true
     }
 
-    /// 唤醒:后台起进程 + `thread/resume`,UI 不等;没有线程的空会话只翻标志并重挂后台订阅。
+    /// 已有线程异步恢复，空会话只需重新订阅。
     func wake(_ chat: ChatSession) {
-        guard chat.isDormant else { return }
+        guard !isShuttingDown, chat.isDormant else { return }
         chat.isDormant = false
         chat.lastActivityAt = Date()
         bindBackground(chat)
@@ -340,8 +339,12 @@ extension SessionCenter {
         chat.dormantThreadID = nil
         chat.agent.beginResume(id: tid)
         let label = chat.role == .research ? "科研会话" : "侧聊"
-        Task { [weak self] in
-            do { try await chat.agent.awaitResume() } catch {
+        let agent = chat.agent
+        Task { [weak self, weak chat] in
+            do { try await agent.awaitResume() } catch {
+                guard let chat, !chat.isBusy, !chat.isDormant, chat.threadID == tid else { return }
+                chat.dormantThreadID = tid
+                chat.isDormant = true
                 self?.noteSystem("⚠️ 唤醒\(label)失败：\(error.localizedDescription)。再发一条会自动重试。")
             }
         }
@@ -371,6 +374,7 @@ extension SessionCenter {
             onResearchSessionClosed?(runID)
         }
         releaseComputerLease(endedBy: chat)
+        interruptBackgroundCommands(chat)
         chat.shutdown()
         detachSideChat(chat)
     }
@@ -386,14 +390,16 @@ extension SessionCenter {
         var token: AppServerBridge.ShutdownToken?
         if let chat, chat.role == .side {
             releaseComputerLease(endedBy: chat)
+            interruptBackgroundCommands(chat)
             token = chat.beginShutdown()
             detachSideChat(chat)
         }
         guard let threadID else { return }
-        cancelSidechatWrapup(thread: threadID)
+        let wrapup = cancelSidechatWrapup(thread: threadID)
         SideChatArchive.shared.restore(threadID)
         SessionPostures.remove(thread: threadID)
         Task.detached(priority: .utility) { [token] in
+            await wrapup?.value
             if let token, !AppServerBridge.awaitShutdown(token, grace: 12) {
                 NSLog("WAI deleteSideChat: thread \(threadID) unload timed out or failed; keeping rollout file")
                 return
@@ -407,7 +413,7 @@ extension SessionCenter {
     func renameSideChat(threadID: String?, open chat: ChatSession?, to name: String) {
         chat?.setManualTitle(name)
         guard let threadID else { return }
-        // 开着且醒着的走它自己的连接(线程在那个进程里加载着);休眠的、关掉的走主会话的连接,不为改名唤醒进程
+        // 休眠或已关闭的线程借用主会话的桥改名。
         let own = chat.flatMap { $0.isDormant ? nil : $0.agent as? AppServerBridge }
         let bridge = own ?? (mainChat.agent as? AppServerBridge)
         Task {
@@ -494,15 +500,31 @@ extension SessionCenter {
         for surface in surfaces where surface.selectedChat === chat { surface.showMainAfterClose() }
     }
 
-    /// App 退出:收掉全部会话的 wai 内核子进程,连同它们派生的命令进程。
-    ///
-    /// 两段式是必需的:先给每个会话关 stdin 写端(内核据此走「无连接即退出」的正常路径,
-    /// 执行析构、回收自己派生的命令),再统一等——否则逐个等会把耗时累加起来。
+    /// 先释放所有会话的租约，再统一等待卸载和共享进程退出。
     func shutdownAllSessions() {
+        schedulingPaused = true
+        isShuttingDown = true
         queuedWrapups = []
+        runningWrapup?.cancelled = true
+        let active = chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values)
+        for chat in active {
+            releaseComputerLease(endedBy: chat)
+            interruptBackgroundCommands(chat)
+            if let run = chat.jobRun {
+                run.timeout?.cancel()
+                run.outcome = .interrupted
+                JobStore.update(id: run.job.id) {
+                    guard $0.lastRun?.id == run.id else { return }
+                    $0.lastRun?.status = .interrupted
+                    $0.lastResult = ScheduledJob.failureMark + " 应用退出，任务中断"
+                }
+            }
+        }
         let wrapup = (runningWrapup?.agent as? AppServerBridge)?.beginShutdown()
-        let victims = (chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values))
+        let victims = active
             .compactMap { $0.beginShutdown() } + [wrapup].compactMap { $0 }
+        jobRuns.removeAll()
+        backgroundTasks.flush()
         for victim in victims { AppServerBridge.awaitShutdown(victim) }
         SharedAppServerDaemon.shutdownAll()
     }

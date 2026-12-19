@@ -143,7 +143,6 @@ struct UserFenceRail: View {
         } label: {
             let edge: Alignment = style == .desktop ? .leading : .trailing
             let themedSpec = themeStore.active.slot(.chatFenceRail)
-                .flatMap { themeStore.isOrnamentActive(for: $0.requiredLevel) ? $0 : nil }
             let accentColor: Color? = isCurrent
                 ? themedSpec.map {
                     ($0.colors?.first.flatMap(ThemeColor.init(hex:)) ?? themeStore.active.tokens.accent).swiftUIColor
@@ -217,7 +216,7 @@ struct UserFenceRail: View {
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
-                    (themeStore.active.slot(.chatFenceRail).map { themeStore.isOrnamentActive(for: $0.requiredLevel) } == true)
+                    (themeStore.active.slot(.chatFenceRail) != nil)
                         ? themeStore.active.tokens.userBubbleBorder.swiftUIColor
                         : Color.white.opacity(0.1),
                     lineWidth: 1
@@ -571,7 +570,6 @@ final class UserFenceRailNSView: FlippedNSView {
 
         let store = ThemeStore.shared
         let fenceSpec = store.active.slot(.chatFenceRail)
-            .flatMap { store.isOrnamentActive(for: $0.requiredLevel) ? $0 : nil }
         let activeTint = fenceSpec.map {
             ($0.colors?.first.flatMap(ThemeColor.init(hex:)) ?? store.active.tokens.accent).cgColor
         }
@@ -830,8 +828,7 @@ private final class FencePreviewCardNSView: FlippedNSView {
 
     private func applyTheme() {
         let store = ThemeStore.shared
-        let active = store.active.slot(.chatFenceRail)
-            .map { store.isOrnamentActive(for: $0.requiredLevel) } ?? false
+        let active = store.active.slot(.chatFenceRail) != nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.borderColor = active

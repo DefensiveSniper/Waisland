@@ -10,8 +10,6 @@
   ./analyze.py --since 2026-06-08
   ./analyze.py --emit               # 把 episodes 落 ~/.wai/evolve/episodes.jsonl
                                     #(配方由 pipeline 经模型精炼产出,不在此)
-  ./analyze.py --md docs/done/self-evolution-FINDINGS.md   # 报告同时写文件
-  ./analyze.py --emit --md docs/done/self-evolution-FINDINGS.md --top 12
 
 依赖:仅标准库 + 随包的 evolve / eval 模块。
 """
@@ -55,7 +53,7 @@ def collect_episodes(sessions_dir: str, since: str | None) -> list[dict]:
     return eps
 
 
-def build_report(eps: list[dict], args) -> tuple[str, list[dict]]:
+def build_report(eps: list[dict], args) -> str:
     out: list[str] = []
     w = out.append
 
@@ -106,7 +104,7 @@ def build_report(eps: list[dict], args) -> tuple[str, list[dict]]:
           f"{ep['struggle']['slow_roundtrips']} | {reasons} | {wpath} | {intent} |")
     w("")
 
-    # 展示一条完整 candidate recipe 骨架 —— 优先快路(更能体现确定性 recipe 的价值)
+    # 优先展示有快速命令的成功轨迹。
     showcase = None
     for ep in top:
         win = ep.get("winning") or {}
@@ -129,29 +127,16 @@ def build_report(eps: list[dict], args) -> tuple[str, list[dict]]:
           "过 `tools/eval` 的 run.py 重放,PASS 才升 verified。`anti[]` 是从失败分支自动攒的负知识。_")
         w("")
 
-    return "\n".join(out), top
-
-
-def emit(eps: list[dict], top: list[dict]) -> list[str]:
-    written = []
-    # 所有 episode 落 jsonl(真实系统用 claim/lease 去重;原型简单 append)
-    p = None
-    for ep in eps:
-        p = st.append_episode(ep)
-    if p:
-        written.append(p)
-    # 配方不在这里铸:它必须由对抗式蒸馏的模型精炼出可迁移的通用做法(具体值抽成参数),
-    # 确定性骨架只会把一次操作的录像当成配方(实测 51/51 条如此)。
-    return written
+    return "\n".join(out)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="wai 自进化 — 发现挣扎→成功 + 蒸馏 candidate recipe")
+    ap = argparse.ArgumentParser(description="wai 自进化 — 发现并排序挣扎后成功的轨迹")
     ap.add_argument("--sessions", default="~/.wai/sessions")
     ap.add_argument("--since")
     ap.add_argument("--system-only", action="store_true")
     ap.add_argument("--top", type=int, default=12)
-    ap.add_argument("--emit", action="store_true", help="落 episodes.jsonl + candidate recipes 到 ~/.wai/evolve")
+    ap.add_argument("--emit", action="store_true", help="将全部 episode 追加到 episodes.jsonl")
     ap.add_argument("--md", help="报告同时写到此文件")
     args = ap.parse_args()
 
@@ -160,7 +145,7 @@ def main():
         print("没找到会话。检查 --sessions 路径。", file=sys.stderr)
         sys.exit(1)
 
-    report, top = build_report(eps, args)
+    report = build_report(eps, args)
     print(report)
 
     if args.md:
@@ -169,10 +154,9 @@ def main():
         print(f"\n[报告已写入 {args.md}]", file=sys.stderr)
 
     if args.emit:
-        written = emit(eps, top)
-        print(f"[已落盘 {len(written)} 个文件到 ~/.wai/evolve:"
-              f" episodes.jsonl + {sum(1 for x in written if x.endswith('.toml'))} 条 candidate recipe]",
-              file=sys.stderr)
+        for ep in eps:
+            path = st.append_episode(ep)
+        print(f"[已追加 {len(eps)} 条记录到 {path}]", file=sys.stderr)
 
 
 if __name__ == "__main__":

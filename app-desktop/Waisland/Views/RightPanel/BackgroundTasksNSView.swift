@@ -32,6 +32,11 @@ final class BackgroundTasksNSView: DetailScrollHostNSView, RightPanelTabContentL
         store.$records.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] records in self?.sync(records) }
             .store(in: &cancellables)
+        store.$stopping.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] ids in
+                for (id, card) in self?.cards ?? [:] { card.isStopping = ids.contains(id) }
+            }
+            .store(in: &cancellables)
         focus.receive(on: DispatchQueue.main)
             .sink { [weak self] id in self?.focus(id) }
             .store(in: &cancellables)
@@ -90,6 +95,7 @@ final class BackgroundTasksNSView: DetailScrollHostNSView, RightPanelTabContentL
                 card.record = record
             } else {
                 let card = BackgroundTaskCardNSView(record: record)
+                card.isStopping = store.stopping.contains(record.id)
                 card.isFocused = record.id == focusedID
                 card.onStop = { [weak self] in self?.onStop(record.id) }
                 card.onOpenLog = { [weak self] in self?.onOpenLog($0) }
@@ -159,6 +165,7 @@ private final class BackgroundTaskCardNSView: FlippedNSView {
     var record: BackgroundTaskRecord {
         didSet { if record != oldValue { apply() } }
     }
+    var isStopping = false { didSet { if oldValue != isStopping { apply() } } }
     var isFocused = false { didSet { updateBorder() } }
     var onStop: (() -> Void)?
     var onOpenLog: ((URL) -> Void)?
@@ -251,8 +258,8 @@ private final class BackgroundTaskCardNSView: FlippedNSView {
         let subtitle = record.isRunning
             ? (tail?.split(separator: "\n").last.map(String.init) ?? record.command)
             : Self.outcome(record)
-        header.configure(title: record.title, subtitle: subtitle, dot: Self.color(record.status),
-                         clock: Self.clock(record), showsStop: record.isRunning, expanded: expanded)
+        header.configure(title: record.title, subtitle: isStopping && record.isRunning ? "正在停止" : subtitle, dot: Self.color(record.status),
+                         clock: Self.clock(record), showsStop: record.isRunning && !isStopping, expanded: expanded)
 
         for view in [divider, commandField, logBox, openLogButton, copyButton, sessionLabel] { view.isHidden = !expanded }
         guard expanded else { return }
@@ -352,7 +359,7 @@ private final class BackgroundTaskCardNSView: FlippedNSView {
 
 /// 圆点、名称、末行日志或结果、时长、停止、展开箭头。
 @MainActor
-private final class BackgroundTaskHeaderNSView: FlippedNSView {
+private final class BackgroundTaskHeaderNSView: HoverTrackingNSView {
     static let height: CGFloat = 52
 
     var onToggle: (() -> Void)?
@@ -364,7 +371,6 @@ private final class BackgroundTaskHeaderNSView: FlippedNSView {
     private let clockLabel = NSTextField(labelWithString: "")
     private let stopButton = BackgroundTaskLinkNSView(title: "停止", color: PixelCardNSInk.homeDangerText)
     private let chevron = NSImageView()
-    private var tracking: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -438,15 +444,6 @@ private final class BackgroundTaskHeaderNSView: FlippedNSView {
         subtitleLabel.frame = NSRect(x: x, y: top + th + 2, width: w, height: sh)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard tracking == nil else { return }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !WaiHoverGate.isSuppressed else { return }
         layer?.backgroundColor = RightPanelNSInk.hoverFill.cgColor
@@ -461,11 +458,10 @@ private final class BackgroundTaskHeaderNSView: FlippedNSView {
 
 /// 卡片里的文字按钮,悬停变亮。
 @MainActor
-private final class BackgroundTaskLinkNSView: FlippedNSView {
+private final class BackgroundTaskLinkNSView: HoverTrackingNSView {
     var action: (() -> Void)?
     private let label: NSTextField
     private let color: NSColor
-    private var tracking: NSTrackingArea?
 
     init(title: String, color: NSColor = RightPanelNSInk.pathText) {
         self.label = NSTextField(labelWithString: title)
@@ -490,15 +486,6 @@ private final class BackgroundTaskLinkNSView: FlippedNSView {
     override func layout() {
         super.layout()
         label.frame = bounds
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard tracking == nil else { return }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
     }
 
     override func mouseEntered(with event: NSEvent) {

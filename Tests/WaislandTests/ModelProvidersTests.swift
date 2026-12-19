@@ -185,3 +185,32 @@ final class ModelProvidersTests: XCTestCase {
         XCTAssertFalse(ProviderTester.isImageOnlyModel("gemini-4-hydrogen"))
     }
 }
+
+final class ProviderNetworkPolicyTests: XCTestCase {
+    func testProviderLoopbackPolicy() throws {
+        for host in ["localhost", "LOCALHOST", "127.0.0.1"] {
+            let url = try XCTUnwrap(URL(string: "http://\(host):8080/v1"))
+            XCTAssertTrue(NetworkPolicy.isLoopback(url))
+            XCTAssertNil(NetworkPolicy.insecureKeyTransport(baseURL: url.absoluteString))
+        }
+        for host in ["example.com", "localhost.example.com", "127.0.0.1.example.com"] {
+            let url = try XCTUnwrap(URL(string: "http://\(host)/v1"))
+            XCTAssertFalse(NetworkPolicy.isLoopback(url))
+            XCTAssertNotNil(NetworkPolicy.insecureKeyTransport(baseURL: url.absoluteString))
+            XCTAssertNil(NetworkPolicy.insecureKeyTransport(baseURL: "https://\(host)/v1"))
+        }
+    }
+
+    func testProviderConfigurationsKeepSeparateProxyAndTimeoutSettings() {
+        let local = NetworkPolicy.providerConfiguration(direct: true, requestTimeout: 15, resourceTimeout: 20)
+        let remote = NetworkPolicy.providerConfiguration(direct: false, requestTimeout: 60)
+        XCTAssertEqual(local.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(local.timeoutIntervalForResource, 20)
+        XCTAssertEqual(local.connectionProxyDictionary?[kCFNetworkProxiesHTTPEnable as String] as? Bool, false)
+        XCTAssertEqual(local.connectionProxyDictionary?[kCFNetworkProxiesHTTPSEnable as String] as? Bool, false)
+        XCTAssertEqual(remote.timeoutIntervalForRequest, 60)
+        XCTAssertEqual(remote.timeoutIntervalForResource, URLSessionConfiguration.ephemeral.timeoutIntervalForResource)
+        XCTAssertNil(remote.connectionProxyDictionary?[kCFNetworkProxiesHTTPEnable as String])
+        XCTAssertNil(remote.connectionProxyDictionary?[kCFNetworkProxiesHTTPSEnable as String])
+    }
+}

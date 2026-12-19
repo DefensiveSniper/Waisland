@@ -131,13 +131,9 @@ final class BackgroundCommandDockNSView: FlippedNSView {
     private var cancellables: Set<AnyCancellable> = []
     private var refreshScheduled = false
     private nonisolated(unsafe) var clockTimer: Timer?
-    private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
     private var tick = 0
 
-    private let borderLayer = CAShapeLayer()
-    private let sheenHostLayer = CALayer()
-    private let sheenBandLayer = CAGradientLayer()
-    private let sheenLineLayer = CAGradientLayer()
+    private let chrome = TaskDockChrome()
     private var lastSheenSize: CGSize = .zero
 
     private let headerView = FlippedNSView()
@@ -165,26 +161,7 @@ final class BackgroundCommandDockNSView: FlippedNSView {
         wantsLayer = true
         clipsToBounds = true
         isHidden = true
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.035).cgColor
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-        layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-
-        sheenHostLayer.masksToBounds = true
-        let blue = WaiNSInk.running
-        sheenBandLayer.colors = [NSColor.clear.cgColor, blue.withAlphaComponent(0.08).cgColor, NSColor.clear.cgColor]
-        sheenLineLayer.colors = [NSColor.clear.cgColor, blue.cgColor, NSColor.clear.cgColor]
-        for gradient in [sheenBandLayer, sheenLineLayer] {
-            gradient.startPoint = CGPoint(x: 0, y: 0.5)
-            gradient.endPoint = CGPoint(x: 1, y: 0.5)
-            sheenHostLayer.addSublayer(gradient)
-        }
-        layer?.addSublayer(sheenHostLayer)
-
-        borderLayer.fillColor = NSColor.clear.cgColor
-        borderLayer.strokeColor = NSColor.white.withAlphaComponent(0.08).cgColor
-        borderLayer.lineWidth = 1
-        layer?.addSublayer(borderLayer)
+        chrome.install(on: layer)
 
         headlineLabel.font = .systemFont(ofSize: 12)
         headlineLabel.textColor = NSColor.white.withAlphaComponent(0.8)
@@ -203,13 +180,6 @@ final class BackgroundCommandDockNSView: FlippedNSView {
         headerView.addSubview(totalClockLabel)
         headerView.addSubview(chevronIcon)
         addSubview(headerView)
-
-        themeObserver = NotificationCenter.default.addObserver(
-            forName: .waiThemeDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyTheme() }
-        }
-        applyTheme()
     }
 
     @available(*, unavailable)
@@ -217,41 +187,6 @@ final class BackgroundCommandDockNSView: FlippedNSView {
 
     deinit {
         clockTimer?.invalidate()
-        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
-    }
-
-    private func applyTheme() {
-        let store = ThemeStore.shared
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let spec = store.active.slot(.chatDockSheen),
-           store.isOrnamentActive(for: spec.requiredLevel) {
-            let sheen = store.active.tokens.dockSheen
-            let lineColors = (spec.colors ?? []).compactMap { ThemeColor(hex: $0)?.cgColor }
-            sheenBandLayer.colors = [
-                NSColor.clear.cgColor,
-                sheen.withAlpha(0.09).cgColor,
-                NSColor.clear.cgColor,
-            ]
-            sheenLineLayer.colors = lineColors.count >= 2
-                ? lineColors
-                : [NSColor.clear.cgColor, sheen.cgColor, NSColor.clear.cgColor]
-            borderLayer.strokeColor = sheen.withAlpha(0.24).cgColor
-        } else {
-            let blue = WaiNSInk.running
-            sheenBandLayer.colors = [
-                NSColor.clear.cgColor,
-                blue.withAlphaComponent(0.08).cgColor,
-                NSColor.clear.cgColor,
-            ]
-            sheenLineLayer.colors = [
-                NSColor.clear.cgColor,
-                blue.cgColor,
-                NSColor.clear.cgColor,
-            ]
-            borderLayer.strokeColor = NSColor.white.withAlphaComponent(0.08).cgColor
-        }
-        CATransaction.commit()
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -318,7 +253,7 @@ final class BackgroundCommandDockNSView: FlippedNSView {
                 guard let self, let vm = self.vm, let chat = self.chat else { return }
                 vm.center.stopBackgroundCommand(chat, stepID: id)
             }
-            row.onOpen = { [weak self] id in self?.onOpen?(id) }
+            row.onOpen = { [weak self, weak chat] id in if let chat { self?.onOpen?(BackgroundTaskStore.key(id, in: chat)) } }
             addSubview(row)
             rowViews.append(row)
             let divider = FlippedNSView()
@@ -360,12 +295,11 @@ final class BackgroundCommandDockNSView: FlippedNSView {
             clockTimer = nil
         }
         let sheen = running && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        sheenHostLayer.isHidden = !sheen
+        chrome.isSheenHidden = !sheen
         if !sheen {
-            sheenBandLayer.removeAnimation(forKey: "sheen")
-            sheenLineLayer.removeAnimation(forKey: "sheen")
+            chrome.stopSheen()
             lastSheenSize = .zero
-        } else if sheenBandLayer.animation(forKey: "sheen") == nil {
+        } else if !chrome.isSheenAnimating {
             lastSheenSize = .zero
             needsLayout = true
         }
@@ -375,28 +309,14 @@ final class BackgroundCommandDockNSView: FlippedNSView {
         let w = bounds.width
         guard w > 1 else { return }
         lastSheenSize = bounds.size
-        for (gradient, width, height) in [(sheenBandLayer, w * 0.45, bounds.height), (sheenLineLayer, w * 0.35, 1.5)] {
-            gradient.removeAnimation(forKey: "sheen")
-            gradient.frame = CGRect(x: 0, y: 0, width: width, height: height)
-            let anim = CABasicAnimation(keyPath: "position.x")
-            anim.fromValue = -0.4 * w + width * 0.5
-            anim.toValue = 1.05 * w + width * 0.5
-            anim.duration = 2.2
-            anim.repeatCount = .infinity
-            gradient.add(anim, forKey: "sheen")
-        }
+        chrome.restartSheen(in: bounds)
     }
 
     override func layout() {
         super.layout()
         let w = bounds.width
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        sheenHostLayer.frame = bounds
-        borderLayer.frame = bounds
-        borderLayer.path = Self.topOpenPath(in: bounds, radius: 10)
-        CATransaction.commit()
-        if !sheenHostLayer.isHidden, lastSheenSize != bounds.size { restartSheen() }
+        chrome.layout(in: bounds)
+        if !chrome.isSheenHidden, lastSheenSize != bounds.size { restartSheen() }
 
         var y: CGFloat = 0
         for i in rowViews.indices {
@@ -428,20 +348,6 @@ final class BackgroundCommandDockNSView: FlippedNSView {
         rebuildRows()
         refreshNow()
         onHeightChanged?()
-    }
-
-    private static func topOpenPath(in rect: CGRect, radius: CGFloat) -> CGPath {
-        let r = min(radius, rect.width / 2, rect.height)
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: rect.minX + 0.5, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + 0.5, y: rect.minY + r))
-        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r - 0.5,
-                 startAngle: .pi, endAngle: .pi * 1.5, clockwise: false)
-        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY + 0.5))
-        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r - 0.5,
-                 startAngle: .pi * 1.5, endAngle: 0, clockwise: false)
-        p.addLine(to: CGPoint(x: rect.maxX - 0.5, y: rect.maxY))
-        return p
     }
 
     /// 一条后台命令:圆点、说明、日志末行、已跑时长、停止。

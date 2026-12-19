@@ -2,8 +2,7 @@ import AppKit
 
 // MARK: - 设计令牌(B 案「像素窗」)
 
-/// 表格视觉常量:SwiftUI(MarkdownTableView)与 NSTextView(MarkdownNSRenderer/LayoutManager)
-/// 两条渲染路径共用,保证同一张表在岛内与设置页里视觉一致。设计稿见 docs/mockups/island-md-table.html。
+/// 岛内正文和设置页共用表格样式。
 enum MarkdownTableStyle {
     // 几何
     static let cellHPad: CGFloat = 10
@@ -14,11 +13,6 @@ enum MarkdownTableStyle {
     static let pixelStep: CGFloat = 4          // 阶梯像素角步长(两阶)
     static let borderWidth: CGFloat = 1.5
     static let spriteSize: CGFloat = 16
-    static let spriteReserve: CGFloat = 22     // 精灵本身占的车道(16 + 右内边距)
-    /// 复制按钮 18 + 与精灵的间距 7(SwiftUI 路径仍在表头右侧放精灵,要让出这条车道)。
-    static let copyReserve: CGFloat = 25
-    /// SwiftUI 路径表头右侧的 chrome 车道:复制按钮 + 精灵。文本视图路径已改成窗头,不占列宽。
-    static var chromeReserve: CGFloat { spriteReserve + copyReserve }
     /// 列宽保底:装不下时各列先压到这里(短于它的列按自然宽),再不够就整表横滚
     static let minColumn: CGFloat = 88
     /// 已经要横滚时,文字列放宽到这里 —— 反正要滚,不必把每格压成细高条

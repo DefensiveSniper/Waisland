@@ -2,7 +2,6 @@ use super::threads::ThreadFilterOptions;
 use super::threads::push_thread_filters;
 use super::*;
 use crate::SortDirection;
-use crate::model::Phase2JobClaimOutcome;
 use crate::model::Stage1JobClaim;
 use crate::model::Stage1JobClaimOutcome;
 use crate::model::Stage1Output;
@@ -10,20 +9,15 @@ use crate::model::Stage1StartupClaimParams;
 use crate::model::ThreadRow;
 use chrono::DateTime;
 use chrono::Duration;
-use sqlx::Executor;
 use sqlx::QueryBuilder;
 use sqlx::Sqlite;
 use uuid::Uuid;
 
 const JOB_KIND_MEMORY_STAGE1: &str = "memory_stage1";
 const JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL: &str = "memory_consolidate_global";
-const MEMORY_CONSOLIDATION_JOB_KEY: &str = "global";
-const PHASE2_SUCCESS_COOLDOWN_SECONDS: i64 = 6 * 60 * 60;
-const PHASE2_INPUT_SELECTION_PAGE_SIZE: usize = 512;
-
 const DEFAULT_RETRY_REMAINING: i64 = 3;
 
-/// Store for generated memory state and memory extraction/consolidation jobs.
+/// Store for generated memory state and memory extraction jobs.
 #[derive(Clone)]
 pub struct MemoryStore {
     pool: Arc<SqlitePool>,
@@ -266,26 +260,10 @@ FROM threads
     }
 
     pub(super) async fn delete_thread_memory(&self, thread_id: ThreadId) -> anyhow::Result<()> {
-        let now = Utc::now().timestamp();
         let thread_id = thread_id.to_string();
         let mut tx = self.pool.begin().await?;
 
-        let existing_output = sqlx::query(
-            r#"
-SELECT selected_for_phase2
-FROM stage1_outputs
-WHERE thread_id = ?
-            "#,
-        )
-        .bind(thread_id.as_str())
-        .fetch_optional(&mut *tx)
-        .await?;
-        let was_selected_for_phase2 = existing_output
-            .map(|row| row.try_get::<i64, _>("selected_for_phase2"))
-            .transpose()?
-            .is_some_and(|selected| selected != 0);
-
-        let deleted_rows = sqlx::query(
+        sqlx::query(
             r#"
 DELETE FROM stage1_outputs
 WHERE thread_id = ?
@@ -293,8 +271,7 @@ WHERE thread_id = ?
         )
         .bind(thread_id.as_str())
         .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        .await?;
 
         sqlx::query(
             r#"
@@ -307,15 +284,11 @@ WHERE kind = ? AND job_key = ?
         .execute(&mut *tx)
         .await?;
 
-        if deleted_rows > 0 && was_selected_for_phase2 {
-            enqueue_global_consolidation_with_executor(&mut *tx, now).await?;
-        }
-
         tx.commit().await?;
         Ok(())
     }
 
-    /// Lists the most recent non-empty stage-1 outputs for global consolidation.
+    /// Lists non-empty extractions from enabled threads.
     ///
     /// Query behavior:
     /// - filters out rows where both `raw_memory` and `rollout_summary` are blank
@@ -323,10 +296,7 @@ WHERE kind = ? AND job_key = ?
     /// - filters out missing or non-enabled threads
     /// - orders by `source_updated_at DESC, thread_id DESC`
     /// - returns the first `n` visible outputs
-    pub async fn list_stage1_outputs_for_global(
-        &self,
-        n: usize,
-    ) -> anyhow::Result<Vec<Stage1Output>> {
+    pub async fn list_stage1_outputs(&self, n: usize) -> anyhow::Result<Vec<Stage1Output>> {
         if n == 0 {
             return Ok(Vec::new());
         }
@@ -361,8 +331,7 @@ ORDER BY so.source_updated_at DESC, so.thread_id DESC
         Ok(outputs)
     }
 
-    /// Prunes stale stage-1 outputs while preserving the latest phase-2
-    /// baseline and stage-1 job watermarks.
+    /// Historical selections retain their original exemption from age-based pruning.
     ///
     /// Query behavior:
     /// - considers only rows with `selected_for_phase2 = 0`
@@ -402,118 +371,6 @@ WHERE thread_id IN (
         .rows_affected();
 
         Ok(rows_affected as usize)
-    }
-
-    /// Returns the current phase-2 input set.
-    ///
-    /// Query behavior:
-    /// - current selection keeps only non-empty stage-1 outputs whose
-    ///   `last_usage` is within `max_unused_days`, or whose
-    ///   `source_updated_at` is within that window when the memory has never
-    ///   been used
-    /// - eligible rows are ranked by `usage_count DESC`,
-    ///   `COALESCE(last_usage, source_updated_at) DESC`, `source_updated_at DESC`,
-    ///   `thread_id DESC`
-    /// - the selected top-N rows are returned in stable `thread_id ASC` order
-    ///
-    /// The returned rows are the complete Phase 2 filesystem input. Phase 2
-    /// syncs these rows directly; deletions are represented by the workspace
-    /// diff against the previous successful memory baseline.
-    pub async fn get_phase2_input_selection(
-        &self,
-        n: usize,
-        max_unused_days: i64,
-    ) -> anyhow::Result<Vec<Stage1Output>> {
-        if n == 0 {
-            return Ok(Vec::new());
-        }
-        let cutoff = (Utc::now() - Duration::days(max_unused_days.max(0))).timestamp();
-
-        let page_size = n.clamp(1, PHASE2_INPUT_SELECTION_PAGE_SIZE);
-        let page_size_i64 = i64::try_from(page_size).unwrap_or(i64::MAX);
-        let mut offset = 0_i64;
-        let mut selected_keys = Vec::with_capacity(n);
-
-        while selected_keys.len() < n {
-            let candidate_rows = sqlx::query(
-                r#"
-SELECT
-    so.thread_id,
-    so.source_updated_at
-FROM stage1_outputs AS so
-WHERE (length(trim(so.raw_memory)) > 0 OR length(trim(so.rollout_summary)) > 0)
-  AND (
-        (so.last_usage IS NOT NULL AND so.last_usage >= ?)
-        OR (so.last_usage IS NULL AND so.source_updated_at >= ?)
-  )
-ORDER BY
-    COALESCE(so.usage_count, 0) DESC,
-    COALESCE(so.last_usage, so.source_updated_at) DESC,
-    so.source_updated_at DESC,
-    so.thread_id DESC
-LIMIT ? OFFSET ?
-            "#,
-            )
-            .bind(cutoff)
-            .bind(cutoff)
-            .bind(page_size_i64)
-            .bind(offset)
-            .fetch_all(self.pool.as_ref())
-            .await?;
-
-            if candidate_rows.is_empty() {
-                break;
-            }
-
-            let candidate_count = i64::try_from(candidate_rows.len()).unwrap_or(i64::MAX);
-            for row in candidate_rows {
-                let thread_id: String = row.try_get("thread_id")?;
-                let source_updated_at: i64 = row.try_get("source_updated_at")?;
-                if self
-                    .enabled_thread_metadata(ThreadId::try_from(thread_id.as_str())?)
-                    .await?
-                    .is_some()
-                {
-                    selected_keys.push((thread_id, source_updated_at));
-                    if selected_keys.len() >= n {
-                        break;
-                    }
-                }
-            }
-
-            offset = offset.saturating_add(candidate_count);
-        }
-
-        let mut selected = Vec::with_capacity(selected_keys.len());
-        for (thread_id, source_updated_at) in selected_keys {
-            let Some(row) = sqlx::query(
-                r#"
-SELECT
-    so.thread_id,
-    so.source_updated_at,
-    so.raw_memory,
-    so.rollout_summary,
-    so.rollout_slug,
-    so.generated_at
-FROM stage1_outputs AS so
-WHERE so.thread_id = ? AND so.source_updated_at = ?
-            "#,
-            )
-            .bind(thread_id.as_str())
-            .bind(source_updated_at)
-            .fetch_optional(self.pool.as_ref())
-            .await?
-            else {
-                continue;
-            };
-            if let Some(output) = self.stage1_output_from_row_if_thread_enabled(&row).await? {
-                selected.push(output);
-            }
-        }
-
-        selected.sort_by_key(|entry| entry.thread_id.to_string());
-
-        Ok(selected)
     }
 
     async fn stage1_output_from_row_if_thread_enabled(
@@ -573,25 +430,11 @@ WHERE threads.id = ? AND threads.memory_mode = 'enabled'
             .transpose()
     }
 
-    /// Marks a thread as polluted and enqueues phase-2 forgetting when the
-    /// thread participated in the last successful phase-2 baseline.
     pub async fn mark_thread_memory_mode_polluted(
         &self,
         thread_id: ThreadId,
     ) -> anyhow::Result<bool> {
-        let now = Utc::now().timestamp();
         let thread_id = thread_id.to_string();
-        let selected_for_phase2 = sqlx::query_scalar::<_, i64>(
-            r#"
-SELECT selected_for_phase2
-FROM stage1_outputs
-WHERE thread_id = ?
-            "#,
-        )
-        .bind(thread_id.as_str())
-        .fetch_optional(self.pool.as_ref())
-        .await?
-        .unwrap_or(0);
         let rows_affected = sqlx::query(
             r#"
 UPDATE threads
@@ -603,10 +446,6 @@ WHERE id = ? AND memory_mode != 'polluted'
         .execute(self.state_pool.as_ref())
         .await?
         .rows_affected();
-
-        if selected_for_phase2 != 0 {
-            self.enqueue_global_consolidation(now).await?;
-        }
 
         Ok(rows_affected > 0)
     }
@@ -808,12 +647,6 @@ WHERE kind = ? AND job_key = ?
     /// - sets `status='done'` and `last_success_watermark = input_watermark`
     /// - upserts `stage1_outputs` for the thread, replacing existing output only
     ///   when `source_updated_at` is newer or equal
-    /// - preserves any existing `selected_for_phase2` baseline until the next
-    ///   successful phase-2 run rewrites the baseline selection, including the
-    ///   snapshot timestamp chosen during that run
-    /// - persists optional `rollout_slug` for rollout summary artifact naming
-    /// - enqueues/advances the global phase-2 job watermark using
-    ///   `source_updated_at`
     pub async fn mark_stage1_job_succeeded(
         &self,
         thread_id: ThreadId,
@@ -881,8 +714,6 @@ WHERE excluded.source_updated_at >= stage1_outputs.source_updated_at
         .execute(&mut *tx)
         .await?;
 
-        enqueue_global_consolidation_with_executor(&mut *tx, source_updated_at).await?;
-
         tx.commit().await?;
         Ok(true)
     }
@@ -893,8 +724,6 @@ WHERE excluded.source_updated_at >= stage1_outputs.source_updated_at
     /// - updates `jobs` only for the currently owned running row
     /// - sets `status='done'` and `last_success_watermark = input_watermark`
     /// - deletes any existing `stage1_outputs` row for the thread
-    /// - enqueues/advances the global phase-2 job watermark using the claimed
-    ///   `input_watermark` only when deleting an existing `stage1_outputs` row
     pub async fn mark_stage1_job_succeeded_no_output(
         &self,
         thread_id: ThreadId,
@@ -930,21 +759,7 @@ WHERE kind = ? AND job_key = ?
             return Ok(false);
         }
 
-        let source_updated_at = sqlx::query(
-            r#"
-SELECT input_watermark
-FROM jobs
-WHERE kind = ? AND job_key = ? AND ownership_token = ?
-            "#,
-        )
-        .bind(JOB_KIND_MEMORY_STAGE1)
-        .bind(thread_id.as_str())
-        .bind(ownership_token)
-        .fetch_one(&mut *tx)
-        .await?
-        .try_get::<i64, _>("input_watermark")?;
-
-        let deleted_rows = sqlx::query(
+        sqlx::query(
             r#"
 DELETE FROM stage1_outputs
 WHERE thread_id = ?
@@ -952,13 +767,7 @@ WHERE thread_id = ?
         )
         .bind(thread_id.as_str())
         .execute(&mut *tx)
-        .await?
-        .rows_affected();
-
-        if deleted_rows > 0 {
-            enqueue_global_consolidation_with_executor(&mut *tx, source_updated_at).await?;
-        }
-
+        .await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -1007,370 +816,6 @@ WHERE kind = ? AND job_key = ?
 
         Ok(rows_affected > 0)
     }
-
-    /// Enqueues or advances the global phase-2 consolidation job watermark.
-    ///
-    /// The underlying upsert keeps the job `running` when already running, resets
-    /// `pending/error` jobs to `pending`, and advances `input_watermark` as
-    /// bookkeeping even when `source_updated_at` is older than prior maxima.
-    /// Phase 2 does not use this watermark as a dirty check; git workspace diffing
-    /// decides whether consolidation work exists after the lock is claimed.
-    pub async fn enqueue_global_consolidation(&self, input_watermark: i64) -> anyhow::Result<()> {
-        enqueue_global_consolidation_with_executor(self.pool.as_ref(), input_watermark).await
-    }
-
-    /// Attempts to claim the global phase-2 consolidation lock.
-    ///
-    /// Claim semantics:
-    /// - reads the singleton global job row (`kind='memory_consolidate_global'`)
-    /// - creates and claims the singleton row when it does not exist yet
-    /// - does not use DB watermarks to decide whether Phase 2 has work; git workspace
-    ///   dirtiness is the source of truth after the caller materializes inputs
-    /// - returns `SkippedRetryUnavailable` when retry backoff is active
-    /// - returns `SkippedRunning` when an active running lease exists
-    /// - returns `SkippedCooldown` when the latest successful run finished
-    ///   within the phase-2 success cooldown
-    /// - otherwise updates the row to `running`, sets ownership + lease, and
-    ///   returns `Claimed`
-    pub async fn try_claim_global_phase2_job(
-        &self,
-        worker_id: ThreadId,
-        lease_seconds: i64,
-    ) -> anyhow::Result<Phase2JobClaimOutcome> {
-        let now = Utc::now().timestamp();
-        let lease_until = now.saturating_add(lease_seconds.max(0));
-        let cooldown_cutoff = now.saturating_sub(PHASE2_SUCCESS_COOLDOWN_SECONDS);
-        let ownership_token = Uuid::new_v4().to_string();
-        let worker_id = worker_id.to_string();
-
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-
-        let existing_job = sqlx::query(
-            r#"
-SELECT status, lease_until, retry_at, input_watermark, finished_at, last_error
-FROM jobs
-WHERE kind = ? AND job_key = ?
-            "#,
-        )
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let Some(existing_job) = existing_job else {
-            let rows_affected = sqlx::query(
-                r#"
-INSERT INTO jobs (
-    kind,
-    job_key,
-    status,
-    worker_id,
-    ownership_token,
-    started_at,
-    finished_at,
-    lease_until,
-    retry_at,
-    retry_remaining,
-    last_error,
-    input_watermark,
-    last_success_watermark
-) VALUES (?, ?, 'running', ?, ?, ?, NULL, ?, NULL, ?, NULL, 0, 0)
-                "#,
-            )
-            .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-            .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-            .bind(worker_id.as_str())
-            .bind(ownership_token.as_str())
-            .bind(now)
-            .bind(lease_until)
-            .bind(DEFAULT_RETRY_REMAINING)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-
-            tx.commit().await?;
-            return if rows_affected == 0 {
-                Ok(Phase2JobClaimOutcome::SkippedRunning)
-            } else {
-                Ok(Phase2JobClaimOutcome::Claimed {
-                    ownership_token,
-                    input_watermark: 0,
-                })
-            };
-        };
-
-        let input_watermark: Option<i64> = existing_job.try_get("input_watermark")?;
-        let input_watermark_value = input_watermark.unwrap_or(0);
-        let status: String = existing_job.try_get("status")?;
-        let existing_lease_until: Option<i64> = existing_job.try_get("lease_until")?;
-        let retry_at: Option<i64> = existing_job.try_get("retry_at")?;
-        let finished_at: Option<i64> = existing_job.try_get("finished_at")?;
-        let last_error: Option<String> = existing_job.try_get("last_error")?;
-        if retry_at.is_some_and(|retry_at| retry_at > now) {
-            tx.commit().await?;
-            return Ok(Phase2JobClaimOutcome::SkippedRetryUnavailable);
-        }
-        if status == "running" && existing_lease_until.is_some_and(|lease_until| lease_until > now)
-        {
-            tx.commit().await?;
-            return Ok(Phase2JobClaimOutcome::SkippedRunning);
-        }
-        if last_error.is_none()
-            && finished_at.is_some_and(|finished_at| finished_at > cooldown_cutoff)
-        {
-            tx.commit().await?;
-            return Ok(Phase2JobClaimOutcome::SkippedCooldown);
-        }
-
-        let rows_affected = sqlx::query(
-            r#"
-UPDATE jobs
-SET
-    status = 'running',
-    worker_id = ?,
-    ownership_token = ?,
-    started_at = ?,
-    finished_at = NULL,
-    lease_until = ?,
-    retry_at = NULL,
-    last_error = NULL
-WHERE kind = ? AND job_key = ?
-  AND (status != 'running' OR lease_until IS NULL OR lease_until <= ?)
-  AND (retry_at IS NULL OR retry_at <= ?)
-  AND (last_error IS NOT NULL OR finished_at IS NULL OR finished_at <= ?)
-            "#,
-        )
-        .bind(worker_id.as_str())
-        .bind(ownership_token.as_str())
-        .bind(now)
-        .bind(lease_until)
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .bind(now)
-        .bind(now)
-        .bind(cooldown_cutoff)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-
-        tx.commit().await?;
-        if rows_affected == 0 {
-            Ok(Phase2JobClaimOutcome::SkippedRunning)
-        } else {
-            Ok(Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark: input_watermark_value,
-            })
-        }
-    }
-
-    /// Extends the lease for an owned running phase-2 global job.
-    ///
-    /// Query behavior:
-    /// - `UPDATE jobs SET lease_until = ?` for the singleton global row
-    /// - requires `status='running'` and matching `ownership_token`
-    pub async fn heartbeat_global_phase2_job(
-        &self,
-        ownership_token: &str,
-        lease_seconds: i64,
-    ) -> anyhow::Result<bool> {
-        let now = Utc::now().timestamp();
-        let lease_until = now.saturating_add(lease_seconds.max(0));
-        let rows_affected = sqlx::query(
-            r#"
-UPDATE jobs
-SET lease_until = ?
-WHERE kind = ? AND job_key = ?
-  AND status = 'running' AND ownership_token = ?
-            "#,
-        )
-        .bind(lease_until)
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .bind(ownership_token)
-        .execute(self.pool.as_ref())
-        .await?
-        .rows_affected();
-
-        Ok(rows_affected > 0)
-    }
-
-    /// Marks the owned running global phase-2 job as succeeded.
-    ///
-    /// Query behavior:
-    /// - updates only the owned running singleton global row
-    /// - sets `status='done'`, clears lease/errors
-    /// - advances `last_success_watermark` to
-    ///   `max(existing_last_success_watermark, completed_watermark)`
-    /// - rewrites `selected_for_phase2` so only the exact selected stage-1
-    ///   snapshots remain marked as part of the latest successful phase-2
-    ///   selection, and persists each selected snapshot's `source_updated_at`
-    pub async fn mark_global_phase2_job_succeeded(
-        &self,
-        ownership_token: &str,
-        completed_watermark: i64,
-        selected_outputs: &[Stage1Output],
-    ) -> anyhow::Result<bool> {
-        let mut tx = self.pool.begin().await?;
-        let rows_affected =
-            mark_global_phase2_job_succeeded_row(&mut *tx, ownership_token, completed_watermark)
-                .await?;
-
-        if rows_affected == 0 {
-            tx.commit().await?;
-            return Ok(false);
-        }
-
-        sqlx::query(
-            r#"
-UPDATE stage1_outputs
-SET
-    selected_for_phase2 = 0,
-    selected_for_phase2_source_updated_at = NULL
-WHERE selected_for_phase2 != 0 OR selected_for_phase2_source_updated_at IS NOT NULL
-            "#,
-        )
-        .execute(&mut *tx)
-        .await?;
-
-        for output in selected_outputs {
-            sqlx::query(
-                r#"
-UPDATE stage1_outputs
-SET
-    selected_for_phase2 = 1,
-    selected_for_phase2_source_updated_at = ?
-WHERE thread_id = ? AND source_updated_at = ?
-                "#,
-            )
-            .bind(output.source_updated_at.timestamp())
-            .bind(output.thread_id.to_string())
-            .bind(output.source_updated_at.timestamp())
-            .execute(&mut *tx)
-            .await?;
-        }
-
-        tx.commit().await?;
-        Ok(true)
-    }
-
-    /// Marks the owned running global phase-2 job as failed and schedules retry.
-    ///
-    /// Query behavior:
-    /// - updates only the owned running singleton global row
-    /// - sets `status='error'`, clears lease
-    /// - writes failure reason and retry time
-    /// - decrements `retry_remaining` without going below zero
-    pub async fn mark_global_phase2_job_failed(
-        &self,
-        ownership_token: &str,
-        failure_reason: &str,
-        retry_delay_seconds: i64,
-    ) -> anyhow::Result<bool> {
-        let now = Utc::now().timestamp();
-        let retry_at = now.saturating_add(retry_delay_seconds.max(0));
-        let rows_affected = sqlx::query(
-            r#"
-UPDATE jobs
-SET
-    status = 'error',
-    finished_at = ?,
-    lease_until = NULL,
-    retry_at = ?,
-    retry_remaining = max(retry_remaining - 1, 0),
-    last_error = ?
-WHERE kind = ? AND job_key = ?
-  AND status = 'running' AND ownership_token = ?
-            "#,
-        )
-        .bind(now)
-        .bind(retry_at)
-        .bind(failure_reason)
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .bind(ownership_token)
-        .execute(self.pool.as_ref())
-        .await?
-        .rows_affected();
-
-        Ok(rows_affected > 0)
-    }
-
-    /// Fallback failure finalization when ownership may have been lost.
-    ///
-    /// Query behavior:
-    /// - same state transition as [`Self::mark_global_phase2_job_failed`]
-    /// - matches rows where `ownership_token = ? OR ownership_token IS NULL`
-    /// - allows recovering a stuck unowned running row
-    pub async fn mark_global_phase2_job_failed_if_unowned(
-        &self,
-        ownership_token: &str,
-        failure_reason: &str,
-        retry_delay_seconds: i64,
-    ) -> anyhow::Result<bool> {
-        let now = Utc::now().timestamp();
-        let retry_at = now.saturating_add(retry_delay_seconds.max(0));
-        let rows_affected = sqlx::query(
-            r#"
-UPDATE jobs
-SET
-    status = 'error',
-    finished_at = ?,
-    lease_until = NULL,
-    retry_at = ?,
-    retry_remaining = max(retry_remaining - 1, 0),
-    last_error = ?
-WHERE kind = ? AND job_key = ?
-  AND status = 'running'
-  AND (ownership_token = ? OR ownership_token IS NULL)
-            "#,
-        )
-        .bind(now)
-        .bind(retry_at)
-        .bind(failure_reason)
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .bind(ownership_token)
-        .execute(self.pool.as_ref())
-        .await?
-        .rows_affected();
-
-        Ok(rows_affected > 0)
-    }
-}
-
-async fn mark_global_phase2_job_succeeded_row<'e, E>(
-    executor: E,
-    ownership_token: &str,
-    completed_watermark: i64,
-) -> anyhow::Result<u64>
-where
-    E: Executor<'e, Database = Sqlite>,
-{
-    let now = Utc::now().timestamp();
-    let rows_affected = sqlx::query(
-        r#"
-UPDATE jobs
-SET
-    status = 'done',
-    finished_at = ?,
-    lease_until = NULL,
-    last_error = NULL,
-    last_success_watermark = max(COALESCE(last_success_watermark, 0), ?)
-WHERE kind = ? AND job_key = ?
-  AND status = 'running' AND ownership_token = ?
-            "#,
-    )
-    .bind(now)
-    .bind(completed_watermark)
-    .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-    .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-    .bind(ownership_token)
-    .execute(executor)
-    .await?
-    .rows_affected();
-
-    Ok(rows_affected)
 }
 
 pub(super) async fn clear_memory_data_in_pool(pool: &SqlitePool) -> anyhow::Result<()> {
@@ -1425,57 +870,6 @@ fn datetime_from_epoch_seconds(secs: i64) -> anyhow::Result<DateTime<Utc>> {
         .ok_or_else(|| anyhow::anyhow!("invalid unix timestamp: {secs}"))
 }
 
-async fn enqueue_global_consolidation_with_executor<'e, E>(
-    executor: E,
-    input_watermark: i64,
-) -> anyhow::Result<()>
-where
-    E: Executor<'e, Database = Sqlite>,
-{
-    sqlx::query(
-        r#"
-INSERT INTO jobs (
-    kind,
-    job_key,
-    status,
-    worker_id,
-    ownership_token,
-    started_at,
-    finished_at,
-    lease_until,
-    retry_at,
-    retry_remaining,
-    last_error,
-    input_watermark,
-    last_success_watermark
-) VALUES (?, ?, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 0)
-ON CONFLICT(kind, job_key) DO UPDATE SET
-    status = CASE
-        WHEN jobs.status = 'running' THEN 'running'
-        ELSE 'pending'
-    END,
-    retry_at = CASE
-        WHEN jobs.status = 'running' THEN jobs.retry_at
-        ELSE NULL
-    END,
-    retry_remaining = max(jobs.retry_remaining, excluded.retry_remaining),
-    input_watermark = CASE
-        WHEN excluded.input_watermark > COALESCE(jobs.input_watermark, 0)
-            THEN excluded.input_watermark
-        ELSE COALESCE(jobs.input_watermark, 0) + 1
-    END
-        "#,
-    )
-    .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-    .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-    .bind(DEFAULT_RETRY_REMAINING)
-    .bind(input_watermark)
-    .execute(executor)
-    .await?;
-
-    Ok(())
-}
-
 #[cfg(test)]
 impl StateRuntime {
     async fn clear_memory_data(&self) -> anyhow::Result<()> {
@@ -1496,8 +890,8 @@ impl StateRuntime {
             .await
     }
 
-    async fn list_stage1_outputs_for_global(&self, n: usize) -> anyhow::Result<Vec<Stage1Output>> {
-        self.memories.list_stage1_outputs_for_global(n).await
+    async fn list_stage1_outputs(&self, n: usize) -> anyhow::Result<Vec<Stage1Output>> {
+        self.memories.list_stage1_outputs(n).await
     }
 
     async fn prune_stage1_outputs_for_retention(
@@ -1507,16 +901,6 @@ impl StateRuntime {
     ) -> anyhow::Result<usize> {
         self.memories
             .prune_stage1_outputs_for_retention(max_unused_days, limit)
-            .await
-    }
-
-    async fn get_phase2_input_selection(
-        &self,
-        n: usize,
-        max_unused_days: i64,
-    ) -> anyhow::Result<Vec<Stage1Output>> {
-        self.memories
-            .get_phase2_input_selection(n, max_unused_days)
             .await
     }
 
@@ -1592,101 +976,27 @@ impl StateRuntime {
             )
             .await
     }
-
-    async fn enqueue_global_consolidation(&self, input_watermark: i64) -> anyhow::Result<()> {
-        self.memories
-            .enqueue_global_consolidation(input_watermark)
-            .await
-    }
-
-    async fn try_claim_global_phase2_job(
-        &self,
-        worker_id: ThreadId,
-        lease_seconds: i64,
-    ) -> anyhow::Result<Phase2JobClaimOutcome> {
-        self.memories
-            .try_claim_global_phase2_job(worker_id, lease_seconds)
-            .await
-    }
-
-    async fn mark_global_phase2_job_succeeded(
-        &self,
-        ownership_token: &str,
-        completed_watermark: i64,
-        selected_outputs: &[Stage1Output],
-    ) -> anyhow::Result<bool> {
-        self.memories
-            .mark_global_phase2_job_succeeded(
-                ownership_token,
-                completed_watermark,
-                selected_outputs,
-            )
-            .await
-    }
-
-    async fn mark_global_phase2_job_failed(
-        &self,
-        ownership_token: &str,
-        failure_reason: &str,
-        retry_delay_seconds: i64,
-    ) -> anyhow::Result<bool> {
-        self.memories
-            .mark_global_phase2_job_failed(ownership_token, failure_reason, retry_delay_seconds)
-            .await
-    }
-
-    async fn mark_global_phase2_job_failed_if_unowned(
-        &self,
-        ownership_token: &str,
-        failure_reason: &str,
-        retry_delay_seconds: i64,
-    ) -> anyhow::Result<bool> {
-        self.memories
-            .mark_global_phase2_job_failed_if_unowned(
-                ownership_token,
-                failure_reason,
-                retry_delay_seconds,
-            )
-            .await
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL;
     use super::JOB_KIND_MEMORY_STAGE1;
-    use super::MEMORY_CONSOLIDATION_JOB_KEY;
-    use super::PHASE2_SUCCESS_COOLDOWN_SECONDS;
     use super::StateRuntime;
     use super::test_support::test_thread_metadata;
     use super::test_support::unique_temp_dir;
-    use crate::model::Phase2JobClaimOutcome;
     use crate::model::Stage1JobClaimOutcome;
     use crate::model::Stage1StartupClaimParams;
     use chrono::Duration;
     use chrono::Utc;
-    use wai_protocol::ThreadId;
     use pretty_assertions::assert_eq;
     use sqlx::Row;
     use std::sync::Arc;
     use uuid::Uuid;
-
-    fn stable_thread_id(value: &str) -> ThreadId {
-        ThreadId::from_string(value).expect("thread id")
-    }
+    use wai_protocol::ThreadId;
 
     fn memory_pool(runtime: &StateRuntime) -> &sqlx::SqlitePool {
         runtime.memories().pool.as_ref()
-    }
-
-    async fn age_phase2_success_beyond_cooldown(runtime: &StateRuntime) {
-        sqlx::query("UPDATE jobs SET finished_at = ? WHERE kind = ? AND job_key = ?")
-            .bind(Utc::now().timestamp() - PHASE2_SUCCESS_COOLDOWN_SECONDS - 1)
-            .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-            .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-            .execute(memory_pool(runtime))
-            .await
-            .expect("age phase2 success beyond cooldown");
     }
 
     #[tokio::test]
@@ -2275,11 +1585,16 @@ mod tests {
                 .expect("mark enabled thread succeeded"),
             "stage1 success should be recorded"
         );
-        runtime
-            .enqueue_global_consolidation(enabled.updated_at.timestamp())
-            .await
-            .expect("enqueue global consolidation");
 
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = ?")
+            .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
+            .fetch_one(memory_pool(&runtime))
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        sqlx::query("INSERT INTO jobs(kind, job_key, status, retry_remaining) VALUES (?, 'global', 'pending', 3)")
+            .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
+            .execute(memory_pool(&runtime)).await.unwrap();
         let mut disabled =
             test_thread_metadata(&codex_home, disabled_thread_id, codex_home.join("disabled"));
         disabled.created_at = now;
@@ -2548,7 +1863,7 @@ WHERE kind = 'memory_stage1'
     }
 
     #[tokio::test]
-    async fn delete_thread_removes_stage1_output_and_enqueues_phase2_when_selected() {
+    async fn delete_thread_removes_protected_stage1_output() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
             .await
@@ -2598,34 +1913,11 @@ WHERE kind = 'memory_stage1'
                 .expect("count value");
         assert_eq!(count_before, 1);
 
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
+        sqlx::query("UPDATE stage1_outputs SET selected_for_phase2 = 1 WHERE thread_id = ?")
+            .bind(thread_id.to_string())
+            .execute(memory_pool(&runtime))
             .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 succeeded"),
-            "phase2 success should mark selected stage1 output"
-        );
-
-        let before_delete = Utc::now().timestamp();
+            .unwrap();
         assert_eq!(
             runtime
                 .delete_thread(thread_id)
@@ -2643,31 +1935,6 @@ WHERE kind = 'memory_stage1'
                 .try_get::<i64, _>("count")
                 .expect("count value");
         assert_eq!(count_after, 0);
-
-        let phase2_job = sqlx::query(
-            r#"
-SELECT status, input_watermark
-FROM jobs
-WHERE kind = ? AND job_key = ?
-            "#,
-        )
-        .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
-        .bind(MEMORY_CONSOLIDATION_JOB_KEY)
-        .fetch_one(memory_pool(&runtime))
-        .await
-        .expect("load phase2 job after delete");
-        let status: String = phase2_job.try_get("status").expect("status");
-        let input_watermark: i64 = phase2_job
-            .try_get("input_watermark")
-            .expect("input watermark");
-        assert_eq!(status, "pending");
-        assert!(input_watermark >= before_delete);
-
-        let visible_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs after thread delete");
-        assert_eq!(visible_outputs.len(), 0);
 
         let _ = tokio::fs::remove_dir_all(codex_home).await;
     }
@@ -2748,7 +2015,7 @@ WHERE kind = ? AND job_key = ?
     }
 
     #[tokio::test]
-    async fn mark_stage1_job_succeeded_no_output_enqueues_phase2_when_deleting_output() {
+    async fn mark_stage1_job_succeeded_no_output_removes_previous_output() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
             .await
@@ -2792,30 +2059,6 @@ WHERE kind = ? AND job_key = ?
             "initial stage1 success should create stage1 output"
         );
 
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after initial output");
-        let (phase2_token, phase2_input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim after initial output: {other:?}"),
-        };
-        assert_eq!(phase2_input_watermark, 100);
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    phase2_input_watermark,
-                    &[],
-                )
-                .await
-                .expect("mark initial phase2 succeeded"),
-            "initial phase2 success should finalize the global job"
-        );
-
         let no_output_claim = runtime
             .try_claim_stage1_job(
                 thread_id, owner_b, /*source_updated_at*/ 101, /*lease_seconds*/ 3600,
@@ -2844,30 +2087,6 @@ WHERE kind = ? AND job_key = ?
                 .try_get::<i64, _>("count")
                 .expect("stage1 output count");
         assert_eq!(output_row_count, 0);
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let claim_phase2 = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after no-output deletion");
-        let (phase2_token, phase2_input_watermark) = match claim_phase2 {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim after no-output deletion: {other:?}"),
-        };
-        assert_eq!(phase2_input_watermark, 101);
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    phase2_input_watermark,
-                    &[],
-                )
-                .await
-                .expect("mark phase2 succeeded after no-output delete")
-        );
 
         let _ = tokio::fs::remove_dir_all(codex_home).await;
     }
@@ -2969,139 +2188,7 @@ WHERE kind = ? AND job_key = ?
     }
 
     #[tokio::test]
-    async fn phase2_global_lock_respects_success_cooldown() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 100)
-            .await
-            .expect("enqueue global consolidation");
-
-        let claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (ownership_token, input_watermark) = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(ownership_token.as_str(), input_watermark, &[],)
-                .await
-                .expect("mark phase2 succeeded"),
-            "phase2 success should finalize for current token"
-        );
-
-        let claim_after_success = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after success");
-        assert_eq!(claim_after_success, Phase2JobClaimOutcome::SkippedCooldown);
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 101)
-            .await
-            .expect("enqueue global consolidation after success");
-        let claim_after_enqueue = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after enqueue");
-        assert_eq!(claim_after_enqueue, Phase2JobClaimOutcome::SkippedCooldown);
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let claim_after_cooldown = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after cooldown");
-        assert!(matches!(
-            claim_after_cooldown,
-            Phase2JobClaimOutcome::Claimed { .. }
-        ));
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn phase2_global_lock_can_be_claimed_after_retry_budget_is_exhausted() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 100)
-            .await
-            .expect("enqueue global consolidation");
-
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        for attempt in 0..3 {
-            let claim = runtime
-                .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3_600)
-                .await
-                .expect("claim phase2 before retry exhaustion");
-            let ownership_token = match claim {
-                Phase2JobClaimOutcome::Claimed {
-                    ownership_token, ..
-                } => ownership_token,
-                other => panic!(
-                    "attempt {} should claim phase2 before retries are exhausted: {other:?}",
-                    attempt + 1
-                ),
-            };
-            assert!(
-                runtime
-                    .mark_global_phase2_job_failed(
-                        ownership_token.as_str(),
-                        "boom",
-                        /*retry_delay_seconds*/ 0,
-                    )
-                    .await
-                    .expect("mark phase2 failed"),
-                "attempt {} should decrement retry budget",
-                attempt + 1
-            );
-        }
-
-        let job_row =
-            sqlx::query("SELECT retry_remaining FROM jobs WHERE kind = ? AND job_key = ?")
-                .bind("memory_consolidate_global")
-                .bind("global")
-                .fetch_one(memory_pool(&runtime))
-                .await
-                .expect("load phase2 job row after retry exhaustion");
-        assert_eq!(
-            job_row
-                .try_get::<i64, _>("retry_remaining")
-                .expect("retry_remaining"),
-            0
-        );
-
-        let claim_after_exhaustion = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim phase2 after retry exhaustion");
-        assert!(
-            matches!(
-                claim_after_exhaustion,
-                Phase2JobClaimOutcome::Claimed { .. }
-            ),
-            "phase2 claim should only lock; workspace diffing decides whether there is work"
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn list_stage1_outputs_for_global_returns_latest_outputs() {
+    async fn list_stage1_outputs_returns_latest_outputs() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
             .await
@@ -3185,7 +2272,7 @@ WHERE kind = ? AND job_key = ?
         );
 
         let outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
+            .list_stage1_outputs(/*n*/ 10)
             .await
             .expect("list stage1 outputs for global");
         assert_eq!(outputs.len(), 2);
@@ -3204,7 +2291,7 @@ WHERE kind = ? AND job_key = ?
     }
 
     #[tokio::test]
-    async fn list_stage1_outputs_for_global_skips_empty_payloads() {
+    async fn list_stage1_outputs_skips_empty_payloads() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
             .await
@@ -3261,7 +2348,7 @@ VALUES (?, ?, ?, ?, ?)
         .expect("insert empty stage1 output");
 
         let outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 1)
+            .list_stage1_outputs(/*n*/ 1)
             .await
             .expect("list stage1 outputs for global");
         assert_eq!(outputs.len(), 1);
@@ -3273,7 +2360,7 @@ VALUES (?, ?, ?, ?, ?)
     }
 
     #[tokio::test]
-    async fn list_stage1_outputs_for_global_skips_polluted_threads() {
+    async fn list_stage1_outputs_skips_polluted_threads() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
             .await
@@ -3326,940 +2413,16 @@ VALUES (?, ?, ?, ?, ?)
         }
 
         runtime
-            .set_thread_memory_mode(thread_id_polluted, "polluted")
+            .mark_thread_memory_mode_polluted(thread_id_polluted)
             .await
             .expect("mark thread polluted");
 
         let outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
+            .list_stage1_outputs(/*n*/ 10)
             .await
             .expect("list stage1 outputs for global");
         assert_eq!(outputs.len(), 1);
         assert_eq!(outputs[0].thread_id, thread_id_enabled);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_returns_current_selected_rows() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id_a = stable_thread_id("00000000-0000-4000-8000-000000000001");
-        let thread_id_b = stable_thread_id("00000000-0000-4000-8000-000000000002");
-        let thread_id_c = stable_thread_id("00000000-0000-4000-8000-000000000003");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-
-        for (thread_id, workspace) in [
-            (thread_id_a, "workspace-a"),
-            (thread_id_b, "workspace-b"),
-            (thread_id_c, "workspace-c"),
-        ] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(workspace),
-                ))
-                .await
-                .expect("upsert thread");
-        }
-
-        for (thread_id, updated_at, slug) in [
-            (thread_id_a, 100, Some("rollout-a")),
-            (thread_id_b, 101, Some("rollout-b")),
-            (thread_id_c, 102, Some("rollout-c")),
-        ] {
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id, owner, updated_at, /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        updated_at,
-                        &format!("raw-{updated_at}"),
-                        &format!("summary-{updated_at}"),
-                        slug,
-                    )
-                    .await
-                    .expect("mark stage1 succeeded"),
-                "stage1 success should persist output"
-            );
-        }
-
-        let claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (ownership_token, input_watermark) = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        assert_eq!(input_watermark, 102);
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs for global")
-            .into_iter()
-            .filter(|output| output.thread_id == thread_id_c || output.thread_id == thread_id_a)
-            .collect::<Vec<_>>();
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    ownership_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success with selection"),
-            "phase2 success should persist selected rows"
-        );
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 2, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-
-        assert_eq!(selection.len(), 2);
-        assert_eq!(
-            selection
-                .iter()
-                .map(|output| output.thread_id)
-                .collect::<Vec<_>>(),
-            vec![thread_id_b, thread_id_c]
-        );
-        let selected_c = selection
-            .iter()
-            .find(|output| output.thread_id == thread_id_c)
-            .expect("thread c should be selected");
-        assert_eq!(
-            selected_c.rollout_path,
-            codex_home.join(format!("rollout-{thread_id_c}.jsonl"))
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_excludes_polluted_previous_selection() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id_enabled =
-            ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let thread_id_polluted =
-            ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-
-        for (thread_id, updated_at) in [(thread_id_enabled, 100), (thread_id_polluted, 101)] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(thread_id.to_string()),
-                ))
-                .await
-                .expect("upsert thread");
-
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id, owner, updated_at, /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        updated_at,
-                        &format!("raw-{updated_at}"),
-                        &format!("summary-{updated_at}"),
-                        /*rollout_slug*/ None,
-                    )
-                    .await
-                    .expect("mark stage1 succeeded"),
-                "stage1 success should persist output"
-            );
-        }
-
-        let claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (ownership_token, input_watermark) = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs for global");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    ownership_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should persist selected rows"
-        );
-
-        runtime
-            .set_thread_memory_mode(thread_id_polluted, "polluted")
-            .await
-            .expect("mark thread polluted");
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 2, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-
-        assert_eq!(selection.len(), 1);
-        assert_eq!(selection[0].thread_id, thread_id_enabled);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn mark_thread_memory_mode_polluted_enqueues_phase2_for_selected_threads() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_id,
-                codex_home.join("workspace"),
-            ))
-            .await
-            .expect("upsert thread");
-
-        let claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim stage1");
-        let ownership_token = match claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    ownership_token.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw",
-                    "summary",
-                    /*rollout_slug*/ None,
-                )
-                .await
-                .expect("mark stage1 succeeded"),
-            "stage1 success should persist output"
-        );
-
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should persist selected rows"
-        );
-
-        assert!(
-            runtime
-                .mark_thread_memory_mode_polluted(thread_id)
-                .await
-                .expect("mark thread polluted"),
-            "thread should transition to polluted"
-        );
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let next_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after pollution");
-        assert!(matches!(next_claim, Phase2JobClaimOutcome::Claimed { .. }));
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn mark_thread_memory_mode_polluted_enqueues_phase2_when_already_polluted() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_id,
-                codex_home.join("workspace"),
-            ))
-            .await
-            .expect("upsert thread");
-
-        let claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim stage1");
-        let ownership_token = match claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    ownership_token.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw",
-                    "summary",
-                    /*rollout_slug*/ None,
-                )
-                .await
-                .expect("mark stage1 succeeded"),
-            "stage1 success should persist output"
-        );
-
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 10)
-            .await
-            .expect("list stage1 outputs");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should persist selected rows"
-        );
-
-        sqlx::query("UPDATE threads SET memory_mode = 'polluted' WHERE id = ?")
-            .bind(thread_id.to_string())
-            .execute(runtime.pool.as_ref())
-            .await
-            .expect("mark thread polluted before memory enqueue");
-
-        assert!(
-            !runtime
-                .mark_thread_memory_mode_polluted(thread_id)
-                .await
-                .expect("mark already polluted thread"),
-            "already polluted thread should not report a state transition"
-        );
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let next_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2 after already-polluted enqueue");
-        assert!(matches!(next_claim, Phase2JobClaimOutcome::Claimed { .. }));
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_returns_regenerated_selected_rows() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_id,
-                codex_home.join("workspace"),
-            ))
-            .await
-            .expect("upsert thread");
-
-        let first_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim initial stage1");
-        let first_token = match first_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    first_token.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw-100",
-                    "summary-100",
-                    Some("rollout-100"),
-                )
-                .await
-                .expect("mark initial stage1 success"),
-            "initial stage1 success should persist output"
-        );
-
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 1)
-            .await
-            .expect("list selected outputs");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should persist selected rows"
-        );
-
-        let refreshed_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 101, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim refreshed stage1");
-        let refreshed_token = match refreshed_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    refreshed_token.as_str(),
-                    /*source_updated_at*/ 101,
-                    "raw-101",
-                    "summary-101",
-                    Some("rollout-101"),
-                )
-                .await
-                .expect("mark refreshed stage1 success"),
-            "refreshed stage1 success should persist output"
-        );
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 1, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-        assert_eq!(selection.len(), 1);
-        assert_eq!(selection[0].thread_id, thread_id);
-        assert_eq!(selection[0].source_updated_at.timestamp(), 101);
-
-        let (selected_for_phase2, selected_for_phase2_source_updated_at) =
-            sqlx::query_as::<_, (i64, Option<i64>)>(
-                "SELECT selected_for_phase2, selected_for_phase2_source_updated_at FROM stage1_outputs WHERE thread_id = ?",
-            )
-        .bind(thread_id.to_string())
-        .fetch_one(memory_pool(&runtime))
-        .await
-        .expect("load selected_for_phase2");
-        assert_eq!(selected_for_phase2, 1);
-        assert_eq!(selected_for_phase2_source_updated_at, Some(100));
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_uses_current_ranking_after_refreshes() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id_a = stable_thread_id("00000000-0000-4000-8000-000000000001");
-        let thread_id_b = stable_thread_id("00000000-0000-4000-8000-000000000002");
-        let thread_id_c = stable_thread_id("00000000-0000-4000-8000-000000000003");
-        let thread_id_d = stable_thread_id("00000000-0000-4000-8000-000000000004");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-
-        for (thread_id, workspace) in [
-            (thread_id_a, "workspace-a"),
-            (thread_id_b, "workspace-b"),
-            (thread_id_c, "workspace-c"),
-            (thread_id_d, "workspace-d"),
-        ] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(workspace),
-                ))
-                .await
-                .expect("upsert thread");
-        }
-
-        for (thread_id, updated_at, slug) in [
-            (thread_id_a, 100, Some("rollout-a-100")),
-            (thread_id_b, 101, Some("rollout-b-101")),
-            (thread_id_c, 99, Some("rollout-c-99")),
-            (thread_id_d, 98, Some("rollout-d-98")),
-        ] {
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id, owner, updated_at, /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim initial stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        updated_at,
-                        &format!("raw-{updated_at}"),
-                        &format!("summary-{updated_at}"),
-                        slug,
-                    )
-                    .await
-                    .expect("mark stage1 succeeded"),
-                "stage1 success should persist output"
-            );
-        }
-
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 2)
-            .await
-            .expect("list selected outputs");
-        assert_eq!(
-            selected_outputs
-                .iter()
-                .map(|output| output.thread_id)
-                .collect::<Vec<_>>(),
-            vec![thread_id_b, thread_id_a]
-        );
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should persist selected rows"
-        );
-
-        for (thread_id, updated_at, slug) in [
-            (thread_id_a, 102, Some("rollout-a-102")),
-            (thread_id_c, 103, Some("rollout-c-103")),
-            (thread_id_d, 104, Some("rollout-d-104")),
-        ] {
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id, owner, updated_at, /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim refreshed stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        updated_at,
-                        &format!("raw-{updated_at}"),
-                        &format!("summary-{updated_at}"),
-                        slug,
-                    )
-                    .await
-                    .expect("mark refreshed stage1 success"),
-                "refreshed stage1 success should persist output"
-            );
-        }
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 2, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-        assert_eq!(
-            selection
-                .iter()
-                .map(|output| output.thread_id)
-                .collect::<Vec<_>>(),
-            vec![thread_id_c, thread_id_d]
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn mark_global_phase2_job_succeeded_updates_selected_snapshot_timestamp() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_id,
-                codex_home.join("workspace"),
-            ))
-            .await
-            .expect("upsert thread");
-
-        let initial_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim initial stage1");
-        let initial_token = match initial_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    initial_token.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw-100",
-                    "summary-100",
-                    Some("rollout-100"),
-                )
-                .await
-                .expect("mark initial stage1 success"),
-            "initial stage1 success should persist output"
-        );
-
-        let first_phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim first phase2");
-        let (first_phase2_token, first_input_watermark) = match first_phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected first phase2 claim outcome: {other:?}"),
-        };
-        let first_selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 1)
-            .await
-            .expect("list first selected outputs");
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    first_phase2_token.as_str(),
-                    first_input_watermark,
-                    &first_selected_outputs,
-                )
-                .await
-                .expect("mark first phase2 success"),
-            "first phase2 success should persist selected rows"
-        );
-
-        let refreshed_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 101, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim refreshed stage1");
-        let refreshed_token = match refreshed_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected refreshed stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    refreshed_token.as_str(),
-                    /*source_updated_at*/ 101,
-                    "raw-101",
-                    "summary-101",
-                    Some("rollout-101"),
-                )
-                .await
-                .expect("mark refreshed stage1 success"),
-            "refreshed stage1 success should persist output"
-        );
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let second_phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim second phase2");
-        let (second_phase2_token, second_input_watermark) = match second_phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected second phase2 claim outcome: {other:?}"),
-        };
-        let second_selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 1)
-            .await
-            .expect("list second selected outputs");
-        assert_eq!(
-            second_selected_outputs[0].source_updated_at.timestamp(),
-            101
-        );
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    second_phase2_token.as_str(),
-                    second_input_watermark,
-                    &second_selected_outputs,
-                )
-                .await
-                .expect("mark second phase2 success"),
-            "second phase2 success should persist selected rows"
-        );
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 1, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection after refresh");
-        assert_eq!(selection.len(), 1);
-        assert_eq!(selection[0].thread_id, thread_id);
-
-        let (selected_for_phase2, selected_for_phase2_source_updated_at) =
-            sqlx::query_as::<_, (i64, Option<i64>)>(
-                "SELECT selected_for_phase2, selected_for_phase2_source_updated_at FROM stage1_outputs WHERE thread_id = ?",
-            )
-            .bind(thread_id.to_string())
-            .fetch_one(memory_pool(&runtime))
-            .await
-            .expect("load selected snapshot after phase2");
-        assert_eq!(selected_for_phase2, 1);
-        assert_eq!(selected_for_phase2_source_updated_at, Some(101));
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn mark_global_phase2_job_succeeded_only_marks_exact_selected_snapshots() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_id = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_id,
-                codex_home.join("workspace"),
-            ))
-            .await
-            .expect("upsert thread");
-
-        let initial_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim initial stage1");
-        let initial_token = match initial_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    initial_token.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw-100",
-                    "summary-100",
-                    Some("rollout-100"),
-                )
-                .await
-                .expect("mark initial stage1 success"),
-            "initial stage1 success should persist output"
-        );
-
-        let phase2_claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim phase2");
-        let (phase2_token, input_watermark) = match phase2_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected phase2 claim outcome: {other:?}"),
-        };
-        let selected_outputs = runtime
-            .list_stage1_outputs_for_global(/*n*/ 1)
-            .await
-            .expect("list selected outputs");
-        assert_eq!(selected_outputs[0].source_updated_at.timestamp(), 100);
-
-        let refreshed_claim = runtime
-            .try_claim_stage1_job(
-                thread_id, owner, /*source_updated_at*/ 101, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim refreshed stage1");
-        let refreshed_token = match refreshed_claim {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_id,
-                    refreshed_token.as_str(),
-                    /*source_updated_at*/ 101,
-                    "raw-101",
-                    "summary-101",
-                    Some("rollout-101"),
-                )
-                .await
-                .expect("mark refreshed stage1 success"),
-            "refreshed stage1 success should persist output"
-        );
-
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    phase2_token.as_str(),
-                    input_watermark,
-                    &selected_outputs,
-                )
-                .await
-                .expect("mark phase2 success"),
-            "phase2 success should still complete"
-        );
-
-        let (selected_for_phase2, selected_for_phase2_source_updated_at) =
-            sqlx::query_as::<_, (i64, Option<i64>)>(
-                "SELECT selected_for_phase2, selected_for_phase2_source_updated_at FROM stage1_outputs WHERE thread_id = ?",
-            )
-            .bind(thread_id.to_string())
-            .fetch_one(memory_pool(&runtime))
-            .await
-            .expect("load selected_for_phase2");
-        assert_eq!(selected_for_phase2, 0);
-        assert_eq!(selected_for_phase2_source_updated_at, None);
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 1, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-        assert_eq!(selection.len(), 1);
-        assert_eq!(selection[0].source_updated_at.timestamp(), 101);
 
         let _ = tokio::fs::remove_dir_all(codex_home).await;
     }
@@ -4379,284 +2542,6 @@ VALUES (?, ?, ?, ?, ?)
         let last_usage_b = row_b.try_get::<i64, _>("last_usage").expect("last_usage b");
         assert_eq!(last_usage_a, last_usage_b);
         assert!(last_usage_a > 0);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_prioritizes_usage_count_then_recent_usage() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let now = Utc::now();
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        let thread_a = stable_thread_id("00000000-0000-4000-8000-000000000001");
-        let thread_b = stable_thread_id("00000000-0000-4000-8000-000000000002");
-        let thread_c = stable_thread_id("00000000-0000-4000-8000-000000000003");
-
-        for (thread_id, workspace) in [
-            (thread_a, "workspace-a"),
-            (thread_b, "workspace-b"),
-            (thread_c, "workspace-c"),
-        ] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(workspace),
-                ))
-                .await
-                .expect("upsert thread");
-        }
-
-        for (thread_id, generated_at, summary) in [
-            (thread_a, now - Duration::days(3), "summary-a"),
-            (thread_b, now - Duration::days(2), "summary-b"),
-            (thread_c, now - Duration::days(1), "summary-c"),
-        ] {
-            let source_updated_at = generated_at.timestamp();
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id,
-                    owner,
-                    source_updated_at,
-                    /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        source_updated_at,
-                        &format!("raw-{summary}"),
-                        summary,
-                        /*rollout_slug*/ None,
-                    )
-                    .await
-                    .expect("mark stage1 success"),
-                "stage1 success should persist output"
-            );
-        }
-
-        for (thread_id, usage_count, last_usage) in [
-            (thread_a, 5_i64, now - Duration::days(10)),
-            (thread_b, 5_i64, now - Duration::days(1)),
-            (thread_c, 1_i64, now - Duration::hours(1)),
-        ] {
-            sqlx::query(
-                "UPDATE stage1_outputs SET usage_count = ?, last_usage = ? WHERE thread_id = ?",
-            )
-            .bind(usage_count)
-            .bind(last_usage.timestamp())
-            .bind(thread_id.to_string())
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("update usage metadata");
-        }
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 1, /*max_unused_days*/ 30)
-            .await
-            .expect("load phase2 input selection");
-
-        assert_eq!(
-            selection
-                .iter()
-                .map(|output| output.thread_id)
-                .collect::<Vec<_>>(),
-            vec![thread_b]
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_excludes_stale_used_memories_but_keeps_fresh_never_used() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let now = Utc::now();
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        let thread_a = stable_thread_id("00000000-0000-4000-8000-000000000001");
-        let thread_b = stable_thread_id("00000000-0000-4000-8000-000000000002");
-        let thread_c = stable_thread_id("00000000-0000-4000-8000-000000000003");
-
-        for (thread_id, workspace) in [
-            (thread_a, "workspace-a"),
-            (thread_b, "workspace-b"),
-            (thread_c, "workspace-c"),
-        ] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(workspace),
-                ))
-                .await
-                .expect("upsert thread");
-        }
-
-        for (thread_id, generated_at, summary) in [
-            (thread_a, now - Duration::days(40), "summary-a"),
-            (thread_b, now - Duration::days(2), "summary-b"),
-            (thread_c, now - Duration::days(50), "summary-c"),
-        ] {
-            let source_updated_at = generated_at.timestamp();
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id,
-                    owner,
-                    source_updated_at,
-                    /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        source_updated_at,
-                        &format!("raw-{summary}"),
-                        summary,
-                        /*rollout_slug*/ None,
-                    )
-                    .await
-                    .expect("mark stage1 success"),
-                "stage1 success should persist output"
-            );
-        }
-
-        for (thread_id, usage_count, last_usage) in [
-            (thread_a, Some(9_i64), Some(now - Duration::days(31))),
-            (thread_b, None, None),
-            (thread_c, Some(1_i64), Some(now - Duration::days(1))),
-        ] {
-            sqlx::query(
-                "UPDATE stage1_outputs SET usage_count = ?, last_usage = ? WHERE thread_id = ?",
-            )
-            .bind(usage_count)
-            .bind(last_usage.map(|value| value.timestamp()))
-            .bind(thread_id.to_string())
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("update usage metadata");
-        }
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 3, /*max_unused_days*/ 30)
-            .await
-            .expect("load phase2 input selection");
-
-        assert_eq!(
-            selection
-                .iter()
-                .map(|output| output.thread_id)
-                .collect::<Vec<_>>(),
-            vec![thread_b, thread_c]
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn get_phase2_input_selection_prefers_recent_thread_updates_over_recent_generation() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-        let older_thread =
-            ThreadId::from_string(&Uuid::new_v4().to_string()).expect("older thread id");
-        let newer_thread =
-            ThreadId::from_string(&Uuid::new_v4().to_string()).expect("newer thread id");
-
-        for (thread_id, workspace) in [
-            (older_thread, "workspace-older"),
-            (newer_thread, "workspace-newer"),
-        ] {
-            runtime
-                .upsert_thread(&test_thread_metadata(
-                    &codex_home,
-                    thread_id,
-                    codex_home.join(workspace),
-                ))
-                .await
-                .expect("upsert thread");
-        }
-
-        for (thread_id, source_updated_at, summary) in [
-            (older_thread, 100_i64, "summary-older"),
-            (newer_thread, 200_i64, "summary-newer"),
-        ] {
-            let claim = runtime
-                .try_claim_stage1_job(
-                    thread_id,
-                    owner,
-                    source_updated_at,
-                    /*lease_seconds*/ 3600,
-                    /*max_running_jobs*/ 64,
-                )
-                .await
-                .expect("claim stage1");
-            let ownership_token = match claim {
-                Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-                other => panic!("unexpected stage1 claim outcome: {other:?}"),
-            };
-            assert!(
-                runtime
-                    .mark_stage1_job_succeeded(
-                        thread_id,
-                        ownership_token.as_str(),
-                        source_updated_at,
-                        &format!("raw-{summary}"),
-                        summary,
-                        /*rollout_slug*/ None,
-                    )
-                    .await
-                    .expect("mark stage1 success"),
-                "stage1 success should persist output"
-            );
-        }
-
-        sqlx::query("UPDATE stage1_outputs SET generated_at = ? WHERE thread_id = ?")
-            .bind(300_i64)
-            .bind(older_thread.to_string())
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("update older generated_at");
-        sqlx::query("UPDATE stage1_outputs SET generated_at = ? WHERE thread_id = ?")
-            .bind(150_i64)
-            .bind(newer_thread.to_string())
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("update newer generated_at");
-
-        let selection = runtime
-            .get_phase2_input_selection(/*n*/ 1, /*max_unused_days*/ 36_500)
-            .await
-            .expect("load phase2 input selection");
-
-        assert_eq!(selection.len(), 1);
-        assert_eq!(selection[0].thread_id, newer_thread);
-        assert_eq!(selection[0].source_updated_at.timestamp(), 200);
 
         let _ = tokio::fs::remove_dir_all(codex_home).await;
     }
@@ -4804,6 +2689,54 @@ VALUES (?, ?, ?, ?, ?)
     }
 
     #[tokio::test]
+    async fn extraction_preserves_historical_selections_and_dormant_job() -> anyhow::Result<()> {
+        let dir = unique_temp_dir();
+        let runtime = StateRuntime::init(dir.clone(), "test-provider".into()).await?;
+        let pool = memory_pool(&runtime);
+        let id = ThreadId::from_string(&Uuid::new_v4().to_string())?;
+        let owner = ThreadId::from_string(&Uuid::new_v4().to_string())?;
+        let old = (Utc::now() - Duration::days(60)).timestamp();
+        sqlx::query("INSERT INTO jobs(kind,job_key,status,retry_remaining,input_watermark) VALUES (?, 'global', 'pending', 3, 42)")
+            .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL).execute(pool).await?;
+        sqlx::query("INSERT INTO stage1_outputs(thread_id, source_updated_at, raw_memory, rollout_summary, generated_at, selected_for_phase2, selected_for_phase2_source_updated_at) VALUES (?, ?, 'raw', 'summary', ?, 1, ?)")
+            .bind(id.to_string()).bind(old).bind(old).bind(old).execute(pool).await?;
+        let Stage1JobClaimOutcome::Claimed { ownership_token } = runtime
+            .try_claim_stage1_job(id, owner, old + 1, 3600, 64)
+            .await?
+        else {
+            anyhow::bail!("expected renewed extraction");
+        };
+        assert!(
+            runtime
+                .mark_stage1_job_succeeded(
+                    id,
+                    &ownership_token,
+                    old + 1,
+                    "updated",
+                    "updated",
+                    None
+                )
+                .await?
+        );
+        assert_eq!(
+            runtime.prune_stage1_outputs_for_retention(30, 200).await?,
+            0
+        );
+        let row: (i64, i64, String) = sqlx::query_as("SELECT selected_for_phase2, selected_for_phase2_source_updated_at, raw_memory FROM stage1_outputs WHERE thread_id = ?")
+            .bind(id.to_string()).fetch_one(pool).await?;
+        assert_eq!(row, (1, old, "updated".to_string()));
+        let job: (String, i64) =
+            sqlx::query_as("SELECT status, input_watermark FROM jobs WHERE kind = ?")
+                .bind(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL)
+                .fetch_one(pool)
+                .await?;
+        assert_eq!(job, ("pending".to_string(), 42));
+        drop(runtime);
+        tokio::fs::remove_dir_all(dir).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn prune_stage1_outputs_for_retention_respects_batch_limit() {
         let codex_home = unique_temp_dir();
         let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
@@ -4877,387 +2810,6 @@ VALUES (?, ?, ?, ?, ?)
             .await
             .expect("count remaining stage1 outputs");
         assert_eq!(remaining_count, 1);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn mark_stage1_job_succeeded_enqueues_global_consolidation() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let thread_a = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id a");
-        let thread_b = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("thread id b");
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner id");
-
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_a,
-                codex_home.join("workspace-a"),
-            ))
-            .await
-            .expect("upsert thread a");
-        runtime
-            .upsert_thread(&test_thread_metadata(
-                &codex_home,
-                thread_b,
-                codex_home.join("workspace-b"),
-            ))
-            .await
-            .expect("upsert thread b");
-
-        let claim_a = runtime
-            .try_claim_stage1_job(
-                thread_a, owner, /*source_updated_at*/ 100, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim stage1 a");
-        let token_a = match claim_a {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome for thread a: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_a,
-                    token_a.as_str(),
-                    /*source_updated_at*/ 100,
-                    "raw-a",
-                    "summary-a",
-                    /*rollout_slug*/ None,
-                )
-                .await
-                .expect("mark stage1 succeeded a"),
-            "stage1 success should persist output for thread a"
-        );
-
-        let claim_b = runtime
-            .try_claim_stage1_job(
-                thread_b, owner, /*source_updated_at*/ 101, /*lease_seconds*/ 3600,
-                /*max_running_jobs*/ 64,
-            )
-            .await
-            .expect("claim stage1 b");
-        let token_b = match claim_b {
-            Stage1JobClaimOutcome::Claimed { ownership_token } => ownership_token,
-            other => panic!("unexpected stage1 claim outcome for thread b: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_stage1_job_succeeded(
-                    thread_b,
-                    token_b.as_str(),
-                    /*source_updated_at*/ 101,
-                    "raw-b",
-                    "summary-b",
-                    /*rollout_slug*/ None,
-                )
-                .await
-                .expect("mark stage1 succeeded b"),
-            "stage1 success should persist output for thread b"
-        );
-
-        let claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim global consolidation");
-        let input_watermark = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                input_watermark, ..
-            } => input_watermark,
-            other => panic!("unexpected global consolidation claim outcome: {other:?}"),
-        };
-        assert_eq!(input_watermark, 101);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn phase2_global_lock_allows_only_one_fresh_runner() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 200)
-            .await
-            .expect("enqueue global consolidation");
-
-        let owner_a = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner a");
-        let owner_b = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner b");
-
-        let running_claim = runtime
-            .try_claim_global_phase2_job(owner_a, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim global lock");
-        assert!(
-            matches!(running_claim, Phase2JobClaimOutcome::Claimed { .. }),
-            "first owner should claim global lock"
-        );
-
-        let second_claim = runtime
-            .try_claim_global_phase2_job(owner_b, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim global lock from second owner");
-        assert_eq!(second_claim, Phase2JobClaimOutcome::SkippedRunning);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn phase2_global_lock_creates_missing_job_row() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        let owner_a = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner a");
-        let owner_b = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner b");
-
-        let claim = runtime
-            .try_claim_global_phase2_job(owner_a, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim global phase2 lock");
-        let ownership_token = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => {
-                assert_eq!(input_watermark, 0);
-                ownership_token
-            }
-            other => panic!("unexpected phase2 lock claim outcome: {other:?}"),
-        };
-
-        let second_claim = runtime
-            .try_claim_global_phase2_job(owner_b, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim global phase2 lock from second owner");
-        assert_eq!(second_claim, Phase2JobClaimOutcome::SkippedRunning);
-
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    ownership_token.as_str(),
-                    /*completed_watermark*/ 0,
-                    &[]
-                )
-                .await
-                .expect("mark phase2 lock success")
-        );
-        let claim_after_success = runtime
-            .try_claim_global_phase2_job(owner_b, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim global phase2 lock after success");
-        assert_eq!(claim_after_success, Phase2JobClaimOutcome::SkippedCooldown);
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn phase2_global_lock_stale_lease_allows_takeover() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 300)
-            .await
-            .expect("enqueue global consolidation");
-
-        let owner_a = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner a");
-        let owner_b = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner b");
-
-        let initial_claim = runtime
-            .try_claim_global_phase2_job(owner_a, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim initial global lock");
-        let token_a = match initial_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token, ..
-            } => ownership_token,
-            other => panic!("unexpected initial claim outcome: {other:?}"),
-        };
-
-        sqlx::query("UPDATE jobs SET lease_until = ? WHERE kind = ? AND job_key = ?")
-            .bind(Utc::now().timestamp() - 1)
-            .bind("memory_consolidate_global")
-            .bind("global")
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("expire global consolidation lease");
-
-        let takeover_claim = runtime
-            .try_claim_global_phase2_job(owner_b, /*lease_seconds*/ 3600)
-            .await
-            .expect("claim stale global lock");
-        let (token_b, input_watermark) = match takeover_claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => (ownership_token, input_watermark),
-            other => panic!("unexpected takeover claim outcome: {other:?}"),
-        };
-        assert_ne!(token_a, token_b);
-        assert_eq!(input_watermark, 300);
-
-        assert_eq!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    token_a.as_str(),
-                    /*completed_watermark*/ 300,
-                    &[]
-                )
-                .await
-                .expect("mark stale owner success result"),
-            false,
-            "stale owner should lose finalization ownership after takeover"
-        );
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    token_b.as_str(),
-                    /*completed_watermark*/ 300,
-                    &[]
-                )
-                .await
-                .expect("mark takeover owner success"),
-            "takeover owner should finalize consolidation"
-        );
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn enqueue_global_consolidation_keeps_phase2_input_watermark_monotonic() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 500)
-            .await
-            .expect("enqueue initial consolidation");
-        let owner_a = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner a");
-        let claim_a = runtime
-            .try_claim_global_phase2_job(owner_a, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim initial consolidation");
-        let token_a = match claim_a {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token,
-                input_watermark,
-            } => {
-                assert_eq!(input_watermark, 500);
-                ownership_token
-            }
-            other => panic!("unexpected initial phase2 claim outcome: {other:?}"),
-        };
-        assert!(
-            runtime
-                .mark_global_phase2_job_succeeded(
-                    token_a.as_str(),
-                    /*completed_watermark*/ 500,
-                    &[]
-                )
-                .await
-                .expect("mark initial phase2 success"),
-            "initial phase2 success should finalize"
-        );
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 400)
-            .await
-            .expect("enqueue lower-watermark consolidation");
-
-        age_phase2_success_beyond_cooldown(&runtime).await;
-        let owner_b = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner b");
-        let claim_b = runtime
-            .try_claim_global_phase2_job(owner_b, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim lower-watermark consolidation");
-        match claim_b {
-            Phase2JobClaimOutcome::Claimed {
-                input_watermark, ..
-            } => {
-                assert!(
-                    input_watermark > 500,
-                    "lower-watermark enqueue should still advance the bookkeeping watermark"
-                );
-            }
-            other => panic!("unexpected lower-watermark phase2 claim outcome: {other:?}"),
-        }
-
-        let _ = tokio::fs::remove_dir_all(codex_home).await;
-    }
-
-    #[tokio::test]
-    async fn phase2_failure_fallback_updates_unowned_running_job() {
-        let codex_home = unique_temp_dir();
-        let runtime = StateRuntime::init(codex_home.clone(), "test-provider".to_string())
-            .await
-            .expect("initialize runtime");
-
-        runtime
-            .enqueue_global_consolidation(/*input_watermark*/ 400)
-            .await
-            .expect("enqueue global consolidation");
-
-        let owner = ThreadId::from_string(&Uuid::new_v4().to_string()).expect("owner");
-        let claim = runtime
-            .try_claim_global_phase2_job(owner, /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim global consolidation");
-        let ownership_token = match claim {
-            Phase2JobClaimOutcome::Claimed {
-                ownership_token, ..
-            } => ownership_token,
-            other => panic!("unexpected claim outcome: {other:?}"),
-        };
-
-        sqlx::query("UPDATE jobs SET ownership_token = NULL WHERE kind = ? AND job_key = ?")
-            .bind("memory_consolidate_global")
-            .bind("global")
-            .execute(memory_pool(&runtime))
-            .await
-            .expect("clear ownership token");
-
-        assert_eq!(
-            runtime
-                .mark_global_phase2_job_failed(
-                    ownership_token.as_str(),
-                    "lost",
-                    /*retry_delay_seconds*/ 3_600
-                )
-                .await
-                .expect("mark phase2 failed with strict ownership"),
-            false,
-            "strict failure update should not match unowned running job"
-        );
-        assert!(
-            runtime
-                .mark_global_phase2_job_failed_if_unowned(
-                    ownership_token.as_str(),
-                    "lost",
-                    /*retry_delay_seconds*/ 3_600
-                )
-                .await
-                .expect("fallback failure update should match unowned running job"),
-            "fallback failure update should transition the unowned running job"
-        );
-
-        let claim = runtime
-            .try_claim_global_phase2_job(ThreadId::new(), /*lease_seconds*/ 3_600)
-            .await
-            .expect("claim after fallback failure");
-        assert_eq!(claim, Phase2JobClaimOutcome::SkippedRetryUnavailable);
 
         let _ = tokio::fs::remove_dir_all(codex_home).await;
     }

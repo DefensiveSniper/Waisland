@@ -1,6 +1,4 @@
-//! 侧聊的会话记忆:session_memory_read、session_memory_note、session_memory_organize。
-//! 落在 `~/.wai/evolve/sidechats/<线程 id>/`:`memory.json` 是真相源,`memory.md` 是渲染给人看的视图。
-//! 格式与岛上的 `SidechatMemoryStore` 一致,岛的收尾整理也读写这两份文件。
+//! 线程记忆与桌面端共用数据格式，JSON 保存原始记录，Markdown 供用户阅读。
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -17,9 +15,7 @@ use super::island_common::IslandResult;
 use super::island_common::wai_home;
 use super::island_memory::short_time;
 
-pub(crate) const SPECS: &str = include_str!("island_specs/session_memory.json");
-
-const ONLY_SIDE: &str = "会话记忆只属于侧聊与 wai-worker;主会话的长期内容写进共享记忆(remember)。";
+const SESSION_MEMORY_UNAVAILABLE: &str = "会话记忆需要带线程 ID 的侧聊、科研会话或工单 bot。";
 /// 单条笔记或结论的字数上限,与每类最多保留的条数(超出丢最旧的)。
 const ENTRY_CAP: usize = 600;
 const LIST_CAP: usize = 80;
@@ -241,7 +237,7 @@ pub(crate) fn render(m: &SidechatMemory) -> String {
             .collect();
         list(&lines)
     }
-    let mut out = format!("# 侧聊「{}」的会话记忆\n\n", m.title);
+    let mut out = format!("# 「{}」的会话记忆\n\n", m.title);
     out += &format!(
         "线程 {},更新于 {}。\n\n",
         m.thread,
@@ -254,7 +250,7 @@ pub(crate) fn render(m: &SidechatMemory) -> String {
         Some(a) => {
             out += &format!("整理于 {}。\n\n", short_time(&a.at, true));
             out += &format!("### 已写入共享记忆\n\n{}\n\n", list(&a.synced));
-            out += &format!("### 只留在本侧聊\n\n{}\n\n", list(&a.local));
+            out += &format!("### 只留在本会话\n\n{}\n\n", list(&a.local));
             out += &format!("### 还没定的\n\n{}\n", list(&a.open));
         }
         None => out += "还没有整理过。\n",
@@ -306,9 +302,8 @@ impl IslandSessionMemory {
 #[async_trait::async_trait]
 impl IslandGroup for IslandSessionMemory {
     async fn call(&self, name: &str, args: &JsonValue, caller: &Caller) -> IslandResult {
-        // 调用方必须是有线程的侧聊或 wai-worker。
         if !caller.has_session_memory() || caller.thread.is_empty() {
-            return Err(ONLY_SIDE.to_string());
+            return Err(SESSION_MEMORY_UNAVAILABLE.to_string());
         }
         let a = Args(args);
         let title = caller.title().await;
@@ -316,7 +311,7 @@ impl IslandGroup for IslandSessionMemory {
         match name {
             "session_memory_read" => Ok(match self.store.load(thread) {
                 Some(m) => render(&m),
-                None => "这条侧聊还没有会话记忆。".to_string(),
+                None => "当前会话还没有会话记忆。".to_string(),
             }),
             "session_memory_note" => {
                 let (notes, conclusions) = (a.list("notes"), a.list("conclusions"));

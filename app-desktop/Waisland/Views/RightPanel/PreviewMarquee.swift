@@ -11,6 +11,39 @@ import WebKit
 
 /// 虚线框加纸飞机，机头是光标的热点。坐标在 32×32 的画布上，左上为原点。
 enum MarqueeArt {
+    private static let edgeColor = NSColor(srgbRed: 0x8D / 255, green: 0xC8 / 255, blue: 0xEA / 255, alpha: 1)
+
+    static let minimumSide: CGFloat = 6
+
+    static func rect(from start: CGPoint, to point: CGPoint, in bounds: CGRect) -> CGRect {
+        let x = min(max(point.x, 0), bounds.width), y = min(max(point.y, 0), bounds.height)
+        return CGRect(x: min(start.x, x), y: min(start.y, y), width: abs(x - start.x), height: abs(y - start.y))
+    }
+
+    static func makeBox() -> CAShapeLayer {
+        let boxLayer = CAShapeLayer()
+        boxLayer.fillColor = Self.edgeColor.withAlphaComponent(0.16).cgColor
+        boxLayer.strokeColor = Self.edgeColor.cgColor
+        boxLayer.lineWidth = 1.5
+        boxLayer.lineDashPattern = [5, 3.5]
+        boxLayer.isHidden = true
+        return boxLayer
+    }
+
+    static func update(_ boxLayer: CAShapeLayer, rect: CGRect?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let rect {
+            boxLayer.isHidden = false
+            boxLayer.frame = rect
+            boxLayer.path = CGPath(roundedRect: CGRect(origin: .zero, size: rect.size),
+                                   cornerWidth: 2, cornerHeight: 2, transform: nil)
+        } else {
+            boxLayer.isHidden = true
+        }
+        CATransaction.commit()
+    }
+
     static let frame = CGRect(x: 10, y: 11, width: 18, height: 16)
     private static let tip = CGPoint(x: 4, y: 4)
     private static let wingLeft = CGPoint(x: 9.1, y: 18.4)
@@ -95,12 +128,10 @@ enum MarqueeArt {
 
 @MainActor
 final class PreviewMarqueeOverlayNSView: FlippedNSView {
-    private static let edgeColor = NSColor(srgbRed: 0x8D / 255, green: 0xC8 / 255, blue: 0xEA / 255, alpha: 1)
-
     let url: URL
     private let reply = PageReply()
     private let catcher = MarqueeCatcherView()
-    private let boxLayer = CAShapeLayer()
+    private let boxLayer = MarqueeArt.makeBox()
     private var replyOverlay: PageReplyOverlayNSView?
     private var anchorCancellable: AnyCancellable?
 
@@ -115,11 +146,6 @@ final class PreviewMarqueeOverlayNSView: FlippedNSView {
         catcher.exit = exit
         addSubview(catcher)
 
-        boxLayer.fillColor = Self.edgeColor.withAlphaComponent(0.16).cgColor
-        boxLayer.strokeColor = Self.edgeColor.cgColor
-        boxLayer.lineWidth = 1.5
-        boxLayer.lineDashPattern = [5, 3.5]
-        boxLayer.isHidden = true
         layer?.addSublayer(boxLayer)
 
         if let surface {
@@ -152,17 +178,7 @@ final class PreviewMarqueeOverlayNSView: FlippedNSView {
     }
 
     private func updateBox(_ rect: CGRect?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let rect {
-            boxLayer.isHidden = false
-            boxLayer.frame = rect
-            boxLayer.path = CGPath(roundedRect: CGRect(origin: .zero, size: rect.size),
-                                   cornerWidth: 2, cornerHeight: 2, transform: nil)
-        } else {
-            boxLayer.isHidden = true
-        }
-        CATransaction.commit()
+        MarqueeArt.update(boxLayer, rect: rect)
     }
 }
 
@@ -184,19 +200,27 @@ final class MarqueeCatcherView: NSView {
     private var wasOnReply = false
     private var tracking: NSTrackingArea?
 
-    private static let minimumSide: CGFloat = 6
     private static let baseDelay: Duration = .milliseconds(60)
+    // 非零透明度背景拦住 WindowServer 跨进程图层命中测试，避免穿透到 QuickLook 的 NSRemoteView。
+    private static let hitTestFill = CGColor(gray: 0, alpha: 1.0 / 255.0)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         clipsToBounds = true
+        wantsLayer = true
+        layer?.backgroundColor = Self.hitTestFill
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = Self.hitTestFill
+    }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: MarqueeArt.cursor)
@@ -339,8 +363,7 @@ final class MarqueeCatcherView: NSView {
         guard let start else { return }
         MarqueeArt.cursor.set()
         let point = convert(event.locationInWindow, from: nil)
-        let x = min(max(point.x, 0), bounds.width), y = min(max(point.y, 0), bounds.height)
-        let rect = CGRect(x: min(start.x, x), y: min(start.y, y), width: abs(x - start.x), height: abs(y - start.y))
+        let rect = MarqueeArt.rect(from: start, to: point, in: bounds)
         latest = rect
         if !waitingForBase { showBox?(rect) }
     }
@@ -348,7 +371,7 @@ final class MarqueeCatcherView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard start != nil else { return }
         start = nil
-        guard let rect = latest, rect.width >= Self.minimumSide, rect.height >= Self.minimumSide else {
+        guard let rect = latest, rect.width >= MarqueeArt.minimumSide, rect.height >= MarqueeArt.minimumSide else {
             clear()
             return
         }
@@ -395,7 +418,8 @@ final class MarqueeCatcherView: NSView {
             return
         }
         let file = await Task.detached(priority: .userInitiated) {
-            Self.savePNG(image)
+            NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                .flatMap(PastedImageStore.savePNG)
         }.value
         guard drag == current else { return }
         guard let file else {
@@ -439,13 +463,6 @@ final class MarqueeCatcherView: NSView {
         cfg.showsCursor = false
         cfg.ignoreShadowsSingleWindow = true
         return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
-    }
-
-    private nonisolated static func savePNG(_ image: CGImage) -> URL? {
-        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
-              let file = try? PastedImageStore.newPasteURL(),
-              (try? data.write(to: file, options: .atomic)) != nil else { return nil }
-        return file
     }
 
     private func preview() -> NSView? {

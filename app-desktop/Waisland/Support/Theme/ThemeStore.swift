@@ -35,8 +35,6 @@ final class ThemeStore: ObservableObject {
 
     @Published private(set) var active: ResolvedTheme = .default
     @Published private(set) var available: [ThemeSummary] = [ThemeSummary(from: .default)]
-    /// 主题统一以完整模式运行，不再暴露多档装饰开关。
-    let ornamentLevel: ThemeOrnamentLevel = .full
 
     private let defaults: UserDefaults
     private let bundledRoot: URL?
@@ -77,10 +75,6 @@ final class ThemeStore: ObservableObject {
         active = target
         rebuildWatchers()
         NotificationCenter.default.post(name: .waiThemeDidChange, object: self)
-    }
-
-    func isOrnamentActive(for required: ThemeOrnamentLevel = .subtle) -> Bool {
-        !active.isDefault
     }
 
     func theme(for id: String) -> ResolvedTheme? {
@@ -200,13 +194,11 @@ final class ThemeStore: ObservableObject {
 
 /// 基于 kqueue 的轻量目录变更监听，仅在用户主题目录存在时挂载。
 private final class DirectoryWatcher: @unchecked Sendable {
-    private var fd: CInt = -1
     private var source: DispatchSourceFileSystemObject?
 
     init?(url: URL, onChange: @escaping @Sendable () -> Void) {
         let descriptor = open(url.path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
-        fd = descriptor
         let src = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor,
             eventMask: [.write, .delete, .rename, .extend, .attrib],
@@ -221,7 +213,6 @@ private final class DirectoryWatcher: @unchecked Sendable {
     func stop() {
         source?.cancel()
         source = nil
-        fd = -1
     }
 
     deinit {

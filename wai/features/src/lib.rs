@@ -129,7 +129,7 @@ pub enum Feature {
     /// Experimental shell snapshotting.
     ShellSnapshot,
     /// Enable runtime metrics snapshots via a manual reader.
-    /// Enable startup memory extraction and file-backed memory consolidation.
+    /// Enable memory extraction and summary injection.
     MemoryTool,
     /// Compress cold local thread-store rollout files.
     LocalThreadStoreCompression,

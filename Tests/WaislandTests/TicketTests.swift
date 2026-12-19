@@ -34,10 +34,6 @@ final class TicketTests: XCTestCase {
         XCTAssertEqual(BotCluster.stage(of: t, turnRunning: true, hasCard: true), .needsAnswer)
         XCTAssertEqual(BotCluster.stage(of: t, turnRunning: false, hasCard: false), .idle)
 
-        t.inputs = ["再查一下 443"]
-        XCTAssertEqual(BotCluster.stage(of: t, turnRunning: false, hasCard: false), .queued)
-        t.inputs = []
-
         t.reports = [report(.progress, at: 5), report(.blocked, at: 10), report(.progress, at: 12)]
         XCTAssertEqual(BotCluster.stage(of: t, turnRunning: false, hasCard: false), .needsBlocked, "进展不盖掉受阻")
         t.lastInputAt = epoch.addingTimeInterval(20)
@@ -59,8 +55,8 @@ final class TicketTests: XCTestCase {
         t.lastTurnStartedAt = epoch
         t.lastTurnEndedAt = epoch.addingTimeInterval(5)
         cluster.insert(t, chat: chat)
-        cluster.update("t-abc123") { $0.cursor = 4; $0.inputs = ["排队的一句"]; $0.reports = [self.report(.waiting)] }
-        XCTAssertEqual(cluster.stage("t-abc123"), .queued)
+        cluster.update("t-abc123") { $0.cursor = 4; $0.reports = [self.report(.waiting)] }
+        XCTAssertEqual(cluster.stage("t-abc123"), .idle)
         chat.isBusy = true
         XCTAssertEqual(cluster.stage("t-abc123"), .working)
         chat.pendingApproval = ApprovalRequest(command: "rm x", cwd: nil) { _ in }
@@ -69,11 +65,10 @@ final class TicketTests: XCTestCase {
 
         let reloaded = BotCluster(directory: dir)
         XCTAssertEqual(reloaded.ticket("t-abc123")?.cursor, 4)
-        XCTAssertEqual(reloaded.ticket("t-abc123")?.inputs, ["排队的一句"], "没投递的输入跨重启保留")
         XCTAssertEqual(reloaded.ticket("t-abc123")?.conclusion?.state, .waiting)
         XCTAssertEqual(reloaded.threadIDs, ["th-1"])
         XCTAssertEqual(reloaded.stage("t-nope"), .ended)
-        XCTAssertTrue(reloaded.takeInterrupted().isEmpty)
+        XCTAssertTrue(reloaded.pendingRecoveries().isEmpty)
     }
 
     func testInterruptedTurnsAreQueuedForRecoveryUnlessAlreadyReportedDone() {
@@ -95,8 +90,10 @@ final class TicketTests: XCTestCase {
         XCTAssertEqual(reloaded.ticket("t-cut")?.outcome, .aborted)
         XCTAssertEqual(reloaded.ticket("t-done")?.ended, TicketEnd(at: epoch.addingTimeInterval(120), by: .bot,
                                                                    outcome: .completed), "打断前已汇报做完的就此结束")
-        XCTAssertEqual(reloaded.takeInterrupted().map(\.id), ["t-cut"])
-        XCTAssertTrue(reloaded.takeInterrupted().isEmpty, "恢复名单只用一次")
+        XCTAssertEqual(reloaded.pendingRecoveries().map(\.id), ["t-cut"])
+        XCTAssertEqual(reloaded.pendingRecoveries().count, 1)
+        reloaded.acknowledgeRecovery("t-cut")
+        XCTAssertTrue(reloaded.pendingRecoveries().isEmpty)
     }
 
     func testLegacyRegistryBecomesTickets() throws {

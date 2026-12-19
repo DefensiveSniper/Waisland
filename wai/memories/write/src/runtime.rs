@@ -1,11 +1,11 @@
+use futures::StreamExt;
+use std::sync::Arc;
 use wai_analytics::AnalyticsEventsClient;
 use wai_analytics::MemoryExtractionFact;
 use wai_core::CodexThread;
 use wai_core::ModelClient;
-use wai_core::NewThread;
 use wai_core::Prompt;
 use wai_core::ResponseEvent;
-use wai_core::StartThreadOptions;
 use wai_core::ThreadManager;
 use wai_core::config::Config;
 use wai_core::content_items_to_text;
@@ -17,23 +17,9 @@ use wai_protocol::ThreadId;
 use wai_protocol::config_types::ReasoningSummary;
 use wai_protocol::openai_models::ModelInfo;
 use wai_protocol::openai_models::ReasoningEffort;
-use wai_protocol::protocol::InitialHistory;
-use wai_protocol::protocol::InternalSessionSource;
-use wai_protocol::protocol::Op;
-use wai_protocol::protocol::SessionSource;
-use wai_protocol::protocol::ThreadSource;
 use wai_protocol::protocol::TokenUsage;
-use wai_protocol::user_input::UserInput;
 use wai_rollout_trace::InferenceTraceContext;
 use wai_state::StateRuntime;
-use futures::StreamExt;
-use std::sync::Arc;
-use std::time::Duration;
-
-pub(crate) struct SpawnedConsolidationAgent {
-    pub(crate) thread_id: ThreadId,
-    pub(crate) thread: Arc<CodexThread>,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct StageOneRequestContext {
@@ -175,76 +161,5 @@ impl MemoryStartupContext {
         }
 
         Ok((result, token_usage))
-    }
-
-    pub(crate) async fn spawn_consolidation_agent(
-        &self,
-        config: Config,
-        prompt: Vec<UserInput>,
-    ) -> anyhow::Result<SpawnedConsolidationAgent> {
-        let environments = self
-            .thread_manager
-            .default_environment_selections(&config.cwd);
-        let NewThread {
-            thread_id, thread, ..
-        } = self
-            .thread_manager
-            .start_thread_with_options(StartThreadOptions {
-                config,
-                initial_history: InitialHistory::New,
-                session_source: Some(SessionSource::Internal(
-                    InternalSessionSource::MemoryConsolidation,
-                )),
-                thread_source: Some(ThreadSource::MemoryConsolidation),
-                dynamic_tools: Vec::new(),
-                environments,
-            })
-            .await?;
-
-        // Let app-server clients (the evolve background script) see the agent's steps; the
-        // thread itself stays ephemeral, so nothing is written to disk or fed back into memories.
-        self.thread_manager.announce_thread_created(thread_id);
-        let agent = SpawnedConsolidationAgent { thread_id, thread };
-        if let Err(err) = agent
-            .thread
-            .submit(Op::UserInput {
-                items: prompt,
-                environments: None,
-                final_output_json_schema: None,
-                responsesapi_client_metadata: None,
-                additional_context: Default::default(),
-                thread_settings: Default::default(),
-            })
-            .await
-        {
-            if let Err(shutdown_err) = self.shutdown_consolidation_agent(agent).await {
-                tracing::warn!(
-                    "failed to shut down consolidation agent after submit error: {shutdown_err}"
-                );
-            }
-            return Err(err.into());
-        }
-
-        Ok(agent)
-    }
-
-    pub(crate) async fn shutdown_consolidation_agent(
-        &self,
-        agent: SpawnedConsolidationAgent,
-    ) -> anyhow::Result<()> {
-        let SpawnedConsolidationAgent { thread_id, thread } = agent;
-        let thread = self
-            .thread_manager
-            .remove_thread(&thread_id)
-            .await
-            .unwrap_or(thread);
-
-        tokio::time::timeout(Duration::from_secs(10), thread.shutdown_and_wait())
-            .await
-            .map_err(|_| {
-                anyhow::anyhow!("memory consolidation agent {thread_id} shutdown timed out")
-            })??;
-
-        Ok(())
     }
 }

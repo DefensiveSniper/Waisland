@@ -1,5 +1,7 @@
 # 主窗口的知识库页
 
+Status: implemented
+
 ## Problem
 
 - 知识库有 250 页和 7 页「关于你」，界面上只能看投稿，看不到页面本身。想读一页要去 `~/.wai/wiki` 或 Drive 里翻文件。

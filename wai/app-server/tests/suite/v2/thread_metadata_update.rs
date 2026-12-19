@@ -1,3 +1,4 @@
+use super::create_sqlite_config_toml;
 use anyhow::Result;
 use app_test_support::TestAppServer;
 use app_test_support::create_fake_rollout;
@@ -39,7 +40,7 @@ const INVALID_REQUEST_ERROR_CODE: i64 = -32600;
 async fn thread_metadata_update_patches_git_branch_and_returns_updated_thread() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
 
     let mut mcp = TestAppServer::new(codex_home.path()).await?;
     timeout(DEFAULT_READ_TIMEOUT, mcp.initialize()).await??;
@@ -134,7 +135,7 @@ async fn thread_metadata_update_patches_git_branch_and_returns_updated_thread() 
 async fn thread_metadata_update_rejects_empty_git_info_patch() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
 
     let mut mcp = TestAppServer::new(codex_home.path()).await?;
     timeout(DEFAULT_READ_TIMEOUT, mcp.initialize()).await??;
@@ -180,7 +181,7 @@ async fn thread_metadata_update_rejects_empty_git_info_patch() -> Result<()> {
 async fn thread_metadata_update_rejects_ephemeral_thread() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
 
     let mut mcp = TestAppServer::new(codex_home.path()).await?;
     timeout(DEFAULT_READ_TIMEOUT, mcp.initialize()).await??;
@@ -231,7 +232,7 @@ async fn thread_metadata_update_rejects_ephemeral_thread() -> Result<()> {
 async fn thread_metadata_update_repairs_missing_sqlite_row_for_stored_thread() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
     let _state_db = init_state_db(codex_home.path()).await?;
 
     let preview = "Stored thread preview";
@@ -284,7 +285,7 @@ async fn thread_metadata_update_repairs_missing_sqlite_row_for_stored_thread() -
 async fn thread_metadata_update_repairs_loaded_thread_without_resetting_summary() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
     let state_db = init_state_db(codex_home.path()).await?;
 
     let preview = "Loaded thread preview";
@@ -364,7 +365,7 @@ async fn thread_metadata_update_repairs_loaded_thread_without_resetting_summary(
 async fn thread_metadata_update_repairs_missing_sqlite_row_for_archived_thread() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
     let _state_db = init_state_db(codex_home.path()).await?;
 
     let preview = "Archived thread preview";
@@ -427,7 +428,7 @@ async fn thread_metadata_update_repairs_missing_sqlite_row_for_archived_thread()
 async fn thread_metadata_update_can_clear_stored_git_fields() -> Result<()> {
     let server = create_mock_responses_server_repeating_assistant("Done").await;
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    create_sqlite_config_toml(codex_home.path(), &server.uri())?;
 
     let thread_id = create_fake_rollout(
         codex_home.path(),
@@ -491,31 +492,4 @@ async fn init_state_db(codex_home: &Path) -> Result<Arc<StateRuntime>> {
         .mark_backfill_complete(/*last_watermark*/ None)
         .await?;
     Ok(state_db)
-}
-
-fn create_config_toml(codex_home: &Path, server_uri: &str) -> std::io::Result<()> {
-    let config_toml = codex_home.join("config.toml");
-    std::fs::write(
-        config_toml,
-        format!(
-            r#"
-model = "mock-model"
-approval_policy = "never"
-sandbox_mode = "read-only"
-
-model_provider = "mock_provider"
-suppress_unstable_features_warning = true
-
-[features]
-sqlite = true
-
-[model_providers.mock_provider]
-name = "Mock provider for test"
-base_url = "{server_uri}/v1"
-wire_api = "responses"
-request_max_retries = 0
-stream_max_retries = 0
-"#
-        ),
-    )
 }

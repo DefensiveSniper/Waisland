@@ -46,7 +46,11 @@ EventKit 本身做不到的(邀请参与者、提醒的标签 / 旗标 / 子任�
 ### 文件
 
 `EventKitService`(actor,串行化 `EKEventStore` 访问,授权与日历解析)、`+Events`、`+Reminders`、`EventKitCodec`(参数解析、DTO、
-重复规则 / 优先级 / 提醒编解码)、`EventKitTools`(schema 与分发);`EventKitHTTPServer.toolAnnotations` 仍是审批注解的唯一登记处。
+重复规则 / 优先级 / 提醒编解码)、`EventKitTools`（参数定义、审批注解与分发）。每个工具在定义旁标明审批类别，HTTP 清单与调用入口使用同一组定义。
+
+## Alternatives considered
+
+独立注解表便于集中查看哪些操作需要审批，但同一个工具要在两处按名称登记。日历与提醒工具把注解放在各自的定义里，测试逐项核对读写类别。
 
 ## Consequences
 
@@ -55,3 +59,7 @@ EventKit 本身做不到的(邀请参与者、提醒的标签 / 旗标 / 子任�
 - 无法通过 EventKit 完成的几项从此不再有界面兜底,由模型告知用户。
 - 验证:`swift test --filter "EventKitCodecTests|McpToolAnnotationsTests"` 覆盖参数解析与工具面;
   `tools/eventkit-mcp-smoke.py` 对真实数据跑只读核对与 2030 年测试项的增改查删往返(可配无界面实例,不动正在用的岛)。
+
+## 系统授权与工具边界
+
+系统能力由有相应签名和权限的 GUI 进程发起。展示权限时区分系统授权状态与本次操作需要的访问范围，日历仅写授权不能证明可查询。通知权限在有应用身份时异步查询。只读、添加与修改删除分别声明审批语义，入口限定具体操作和参数。

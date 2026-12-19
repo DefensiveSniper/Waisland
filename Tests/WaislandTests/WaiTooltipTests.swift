@@ -86,6 +86,36 @@ final class WaiTooltipTests: XCTestCase {
         overlay.dismiss()
     }
 
+    func testHoverTrackingSurvivesResizeWithoutDuplicateAreas() throws {
+        let view = HoverTrackingNSView(frame: NSRect(x: 0, y: 0, width: 40, height: 20))
+        view.updateTrackingAreas()
+        let area = try XCTUnwrap(view.trackingAreas.first)
+        XCTAssertTrue(area.options.contains([.mouseEnteredAndExited, .activeAlways, .inVisibleRect]))
+        XCTAssertTrue(area.owner as? NSView === view)
+        view.setFrameSize(NSSize(width: 120, height: 32))
+        view.updateTrackingAreas()
+        XCTAssertEqual(view.trackingAreas.count, 1)
+        XCTAssertTrue(view.trackingAreas.first === area)
+    }
+
+    func testTextTrackingPreservesIndicesAndIsolatesOverlays() throws {
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let first = TextTrackingAreas(indexKey: "first")
+        let second = TextTrackingAreas(indexKey: "second")
+        let rect = NSRect(x: 20, y: 10, width: 70, height: 12)
+        first.rebuild(in: view, frames: [.zero, rect])
+        second.rebuild(in: view, frames: [rect])
+        XCTAssertEqual(first.count, 1)
+        let area = try XCTUnwrap(view.trackingAreas.first { $0.userInfo?["first"] as? Int == 1 })
+        XCTAssertEqual(area.rect, rect)
+        first.rebuild(in: view, frames: [rect])
+        XCTAssertFalse(view.trackingAreas.contains { $0 === area })
+        first.remove(from: view)
+        XCTAssertFalse(view.trackingAreas.contains { $0.userInfo?["first"] != nil })
+        XCTAssertTrue(view.trackingAreas.contains { $0.userInfo?["second"] as? Int == 0 })
+        second.remove(from: view)
+    }
+
     func testScreenAnchorUsesButtonBoundsNotWindowVisibleRect() throws {
         let win = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 400, height: 200),
                            styleMask: [.borderless], backing: .buffered, defer: false)

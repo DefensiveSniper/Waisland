@@ -1,3 +1,4 @@
+use super::create_config_toml;
 use anyhow::Context;
 use anyhow::Result;
 use app_test_support::TestAppServer;
@@ -17,7 +18,6 @@ use wai_protocol::protocol::InitialHistory;
 use wai_protocol::protocol::RolloutItem;
 use core_test_support::responses;
 use serde_json::Value;
-use std::path::Path;
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -248,29 +248,6 @@ async fn thread_inject_items_adds_raw_response_items_after_a_turn() -> Result<()
     );
 
     Ok(())
-}
-
-fn create_config_toml(codex_home: &Path, server_uri: &str) -> std::io::Result<()> {
-    let config_toml = codex_home.join("config.toml");
-    std::fs::write(
-        config_toml,
-        format!(
-            r#"
-model = "mock-model"
-approval_policy = "never"
-sandbox_mode = "read-only"
-
-model_provider = "mock_provider"
-
-[model_providers.mock_provider]
-name = "Mock provider for test"
-base_url = "{server_uri}/v1"
-wire_api = "responses"
-request_max_retries = 0
-stream_max_retries = 0
-"#
-        ),
-    )
 }
 
 fn response_item_text_position(items: &[Value], needle: &str) -> Option<usize> {

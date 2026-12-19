@@ -207,7 +207,6 @@ final class DesktopSidebarNSView: FlippedNSView, NSTableViewDataSource, NSTableV
     private var renamingKey: String?
     private var collapsedForReporting = false
     private var initialHistoryRefreshed = false
-    private var needsHistoryRefreshOnExpand = false
     private var syncScheduled = false
 
     private var rootCancellables: Set<AnyCancellable> = []
@@ -280,15 +279,7 @@ final class DesktopSidebarNSView: FlippedNSView, NSTableViewDataSource, NSTableV
 
     /// 展开落定或会话关闭后重扫已关闭的侧聊记录。
     func refreshHistory() {
-        needsHistoryRefreshOnExpand = false
         services.sideChats.refresh(excluding: notSideChats())
-    }
-
-    func refreshHistoryIfNeeded() {
-        if needsHistoryRefreshOnExpand || !initialHistoryRefreshed {
-            initialHistoryRefreshed = true
-            refreshHistory()
-        }
     }
 
     /// 侧边栏收起时停报飞入坐标并清掉改名焦点；展开后恢复上报。
@@ -572,11 +563,7 @@ final class DesktopSidebarNSView: FlippedNSView, NSTableViewDataSource, NSTableV
             }
             if !initialHistoryRefreshed {
                 initialHistoryRefreshed = true
-                if collapsedForReporting {
-                    needsHistoryRefreshOnExpand = true
-                } else {
-                    refreshHistory()
-                }
+                if !collapsedForReporting { refreshHistory() }
             }
         } else {
             HomeExitEffects.shared.mainSessionFrame = .zero
@@ -817,11 +804,7 @@ final class DesktopSidebarNSView: FlippedNSView, NSTableViewDataSource, NSTableV
                     return SideChatHistory.Entry(id: id, title: side.title, lastActivityAt: side.lastActivityAt,
                                                  isIncognito: !side.memoryEnabled)
                 })
-                if collapsedForReporting {
-                    needsHistoryRefreshOnExpand = true
-                } else {
-                    refreshHistory()
-                }
+                if !collapsedForReporting { refreshHistory() }
             }
             lastOpenSides = nextOpen
         }
@@ -2001,7 +1984,7 @@ private final class MainSessionRowNSView: SidebarInteractiveRowNSView, ContextMe
 // MARK: - 行右侧「…」按钮
 
 @MainActor
-private final class SidebarMoreButtonNSView: FlippedNSView {
+private final class SidebarMoreButtonNSView: HoverTrackingNSView {
     static let side: CGFloat = 22
 
     var isMenuOpen = false {
@@ -2010,7 +1993,6 @@ private final class SidebarMoreButtonNSView: FlippedNSView {
     var onClick: (() -> Void)?
 
     private let iconView = NSImageView()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -2044,12 +2026,6 @@ private final class SidebarMoreButtonNSView: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()

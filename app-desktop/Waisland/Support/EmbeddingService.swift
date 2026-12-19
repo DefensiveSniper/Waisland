@@ -1,10 +1,6 @@
 import Foundation
 
-/// Local embedding service for the personal vector layer (docs/done/self-evolution.md §9):
-/// llama-server + a GGUF embedding model (Qwen3-Embedding), managed from Settings.
-/// Detection → one-click install (Homebrew) → start/stop → health probe. Everything
-/// stays on this Mac; when the service comes online we write its URL into
-/// `~/.wai/evolve/config.json` so the evolution pipeline (embed.py) picks it up.
+/// 管理本机向量服务，健康检查通过后向学习管线提供服务地址。
 @MainActor
 final class EmbeddingService: ObservableObject {
     static let shared = EmbeddingService()

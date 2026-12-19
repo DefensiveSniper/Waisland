@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationManager.shared.configure()   // delegate + (re)request auth if enabled
         EventKitHTTPServer.shared.start()         // loopback bridge: native Reminders/Calendar for the model
         EvolveAutomationScheduler.shared.migrateLegacyLaunchAgentIfNeeded()
-        kickoffEvolvePipeline()                   // 自进化固结:后台跑一轮学习闭环(docs/done/self-evolution.md)
+        kickoffEvolvePipeline()
         EvolveAutomationScheduler.shared.startIfEnabled() // App 存活期间每 6 小时固结
         WikiTickScheduler.shared.start()                  // 知识库每 30 分钟轻量消费收件箱(没活不调模型)
         WikiInboxWatcher.shared.start()                   // 每分钟列一次收件箱目录,有新文件就提前处理
@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SkillStore.migrateDrafts()   // 草稿也被加载:把留在停用区 .drafts/ 的 WAI 草稿迁回技能根目录(在起内核之前)
 
         let center = SessionCenter()
+        JobStore.recoverInterruptedRuns()
         center.backgroundTasks.attach(file: AppPaths.backgroundTasksFile)
         if let problem = DataLayout.problem { center.noteSystem(problem) }
         let controller = IslandWindowController(viewModel: IslandViewModel(center: center))
@@ -106,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         idleReaperTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
             Task { @MainActor in
                 // 定时任务、通知与侧聊收尾共用这一个分钟表;任务到点即对主会话起一轮(主会话忙则下一分钟再看)。
-                guard let vm = controller?.viewModel else { return }
+                guard let vm = controller?.viewModel, !vm.center.schedulingPaused, !vm.center.isShuttingDown else { return }
                 vm.center.rotateMainIfIdle()   // 主会话静置满 6 小时:收尾、换新线程、投交接(先于任务与通知)
                 JobScheduler.tick(vm)
                 vm.center.flushMainNotices()   // 静默时段结束后,攒着的知识库通知在这里投出
@@ -117,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 EvolvePipelineRunner.shared.extractMemoriesIfDue()
             }
         }
-        JobStore.ensureProactiveCheck()
+        JobStore.ensureProactiveCheck(model: JobModel.capture(center.mainChat))
 
         // Without a main menu, ⌘C/⌘V/⌘X/⌘A/⌘Z have no key-equivalent routing, so
         // copy/paste in the composer silently fail even though the text field
@@ -184,7 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 内置浏览器的 Chromium 内核在跑时,先关掉所有网页标签再关内核(最多等 3 秒),再真正退出。
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if isTerminating { return .terminateLater }
+        if isTerminating || island?.viewModel.center.schedulingPaused == true { return .terminateLater }
+        island?.viewModel.center.schedulingPaused = true
         // 右侧文件标签里有改了没存的:先在主窗口正中问「全部保存 / 不保存 / 取消」
         if let mainWindow, case let unsaved = mainWindow.navigation.rightPanel.unsavedFileSessions, !unsaved.isEmpty {
             mainWindow.show()
@@ -196,18 +198,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 destructive: false,
                 secondaryTitle: "不保存",
                 secondaryAction: { [weak self] in self?.confirmBusyTerminalsBeforeTermination(later: true) },
-                onCancel: { NSApp.reply(toApplicationShouldTerminate: false) },
+                onCancel: { [weak self] in self?.resumeAfterCancelledExit() },
                 action: { [weak self] in
                     // 有存不进去的就不退,原因在那个标签的提示条上
                     if panel.saveAllFiles() {
                         self?.confirmBusyTerminalsBeforeTermination(later: true)
                     } else {
-                        NSApp.reply(toApplicationShouldTerminate: false)
+                        self?.resumeAfterCancelledExit()
                     }
                 })
             return .terminateLater
         }
         return confirmBusyTerminalsBeforeTermination(later: false)
+    }
+
+    @MainActor
+    private func resumeAfterCancelledExit() {
+        if let center = island?.viewModel.center {
+            center.schedulingPaused = false
+            center.runNextWrapup()
+            center.continueAfterSettle(center.mainChat)
+        }
+        NSApp.reply(toApplicationShouldTerminate: false)
     }
 
     /// 文件都处理完后,若还有正在跑命令的终端标签,再弹一次确认。
@@ -220,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 message: "现在退出会结束这些正在运行的命令。",
                 confirmTitle: "仍要退出",
                 destructive: true,
-                onCancel: { NSApp.reply(toApplicationShouldTerminate: false) },
+                onCancel: { [weak self] in self?.resumeAfterCancelledExit() },
                 action: { [weak self] in self?.confirmBackgroundCommandsBeforeTermination(later: true) }
             )
             return .terminateLater
@@ -239,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 message: "现在退出会停掉它们，跑完的结果也收不到了。",
                 confirmTitle: "仍要退出",
                 destructive: true,
-                onCancel: { NSApp.reply(toApplicationShouldTerminate: false) },
+                onCancel: { [weak self] in self?.resumeAfterCancelledExit() },
                 action: { [weak self] in self?.finishTermination(later: true) }
             )
             return .terminateLater
@@ -254,7 +266,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isTerminating = true
         MobileBridgeService.shared.stop()
         mainWindow?.navigation.rightPanel.prepareForTermination()
-        island?.viewModel.center.backgroundTasks.flush()
+        idleReaperTimer?.invalidate()
+        island?.viewModel.center.isShuttingDown = true
+        WikiTickScheduler.shared.stop(wait: true)
+        EvolveAutomationScheduler.shared.stop()
+        EvolvePipelineRunner.shared.stopAll(permanent: true)
         hideWindowsForTermination()
         guard WAICEFRuntime.isRunning else {
             if later { NSApp.reply(toApplicationShouldTerminate: true) }
@@ -280,10 +296,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         idleReaperTimer?.invalidate()
         EmbeddingService.shared.stop()
         EvolveAutomationScheduler.shared.stop()
-        WikiTickScheduler.shared.stop()
+        WikiTickScheduler.shared.stop(wait: true)
         WikiInboxWatcher.shared.stop()
         WikiEventFeed.shared.stop()
-        EvolvePipelineRunner.shared.stopAll()
+        EvolvePipelineRunner.shared.stopAll(permanent: true)
         ComputerUseSidecar.shared.stop()                       // 视觉兜底 sidecar(强退/崩溃另有父进程守望兜底)
         island?.viewModel.center.shutdownAllSessions()   // 全部并行会话的 wai 内核 helper(148M,别留孤儿)
         mainWindow?.navigation.rightPanel.tearDownAllTerminals()   // 关掉所有内置终端子进程组,不留孤儿
@@ -336,14 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FileHandle.standardError.write(Data("[wai-eventkit] \(s)\n".utf8))
     }
 
-    /// Self-evolution consolidation (docs/done/self-evolution.md): shortly after launch,
-    /// run one round of the local learning loop in the background — capture new
-    /// session trajectories → ingest 👍/👎 signals → distill skill drafts → consolidate
-    /// the profile → render the memory summary the kernel injects into new threads
-    /// (`tools/evolve/memory_summary.py`). Mirrors wai/memories' "runs at session start" design. The pipeline is
-    /// flock-guarded and idempotent, so repeated launches are safe; it logs to
-    /// `~/.wai/evolve/evolve.log`. Dev-phase: invokes the repo's Python pipeline and
-    /// silently no-ops when the script (or python3) is missing.
+    /// 启动后在后台执行一轮学习，管线用文件锁避免与其他运行重叠。
     private func kickoffEvolvePipeline() {
         guard UserDefaults.standard.bool(forKey: SettingsKeys.evolveEnabled) else { return }
         EvolvePipelineRunner.shared.run(after: 5)
@@ -448,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let heads = req.questions.map(\.header).joined(separator: ", ")
                     FileHandle.standardError.write(Data("\nWAI_TEST USER_INPUT: \(heads)\n".utf8))
                     req.respond([:])   // 自测里直接空答解挂
-                case .contextUsage, .userMessage, .execReport: break
+                case .contextUsage, .userMessage, .execReport, .stepParent: break
                 case .tellUser(let text):
                     FileHandle.standardError.write(Data("\n[tell_user] \(text)\n".utf8))
                 case .compaction(let state):
@@ -457,6 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     FileHandle.standardError.write(Data("\n[turn] \(turnID)\n".utf8))
                 case .error(let e):
                     FileHandle.standardError.write(Data("\nWAI_TEST ERROR: \(e)\n".utf8))
+                case .interrupted: exit(1)
                 case .done:
                     FileHandle.standardError.write(Data("\nWAI_TEST DONE\n".utf8))
                     exit(0)

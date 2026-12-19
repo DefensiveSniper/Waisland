@@ -10,8 +10,6 @@ use super::island_common::IslandGroup;
 use super::island_common::IslandResult;
 use crate::tools::credential_vault;
 
-pub(crate) const SPECS: &str = include_str!("island_specs/credentials.json");
-
 pub(crate) struct IslandCredentials;
 
 #[async_trait::async_trait]

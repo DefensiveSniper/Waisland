@@ -2,13 +2,11 @@
 //!
 //! 这些工具原先由 Waisland 的岛内 MCP 提供。迁进内核后对模型是普通函数工具,
 //! 但条目与审批卡仍按 MCP 工具(server `waisland`)出,岛上的显示与回放不用改。
-//! 岛经环境变量告诉内核脚本目录与本会话的角色:
-//! `WAI_ISLAND_TOOLS_DIR`(app-desktop/tools 或 bundle 里的 tools)、`WAI_ISLAND_LANE`(main/side/worker)。
+//! 调用方身份和收尾目标随线程传入，避免共享守护进程中的会话相互影响。
 
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::LazyLock;
 use std::time::Instant;
 
 use rmcp::model::ToolAnnotations;
@@ -25,12 +23,14 @@ use wai_tools::ToolName;
 use wai_tools::ToolSpec;
 use wai_tools::dynamic_tool_to_responses_api_tool;
 
+use super::island_policy::Role;
 use crate::function_tool::FunctionCallError;
 use crate::mcp_tool_call::handle_island_tool_call;
 use crate::original_image_detail::can_request_original_image_detail;
 use crate::session::session::Session;
 use crate::session::turn_context::TurnContext;
 use crate::tools::context::McpToolOutput;
+use crate::tools::context::ToolCallSource;
 use crate::tools::context::ToolInvocation;
 use crate::tools::context::ToolPayload;
 use crate::tools::context::boxed_tool_output;
@@ -38,10 +38,6 @@ use crate::tools::registry::CoreToolRuntime;
 use crate::tools::registry::ToolExecutor;
 
 pub(crate) const TOOLS_DIR_ENV: &str = "WAI_ISLAND_TOOLS_DIR";
-pub(crate) const LANE_ENV: &str = "WAI_ISLAND_LANE";
-const WRAPUP_OF_ENV: &str = "WAI_ISLAND_WRAPUP_OF";
-const WRAPUP_TITLE_ENV: &str = "WAI_ISLAND_WRAPUP_TITLE";
-const WRAPUP_SINCE_ENV: &str = "WAI_ISLAND_WRAPUP_SINCE";
 const NO_ISLAND: &str = "岛没有接住这次调用(岛可能正在重启),稍后再试。";
 
 /// 这个进程是某条侧聊的收尾整理分身:岛另起一个内核,从侧聊的线程 fork 出临时线程跑一轮整理。
@@ -55,17 +51,16 @@ pub(crate) struct WrapupFork {
     pub(crate) since: String,
 }
 
-pub(crate) static WRAPUP_FORK: LazyLock<Option<WrapupFork>> = LazyLock::new(|| {
-    let var = |key: &str| std::env::var(key).ok().filter(|s| !s.is_empty());
-    Some(WrapupFork {
-        thread: var(WRAPUP_OF_ENV)?,
-        title: var(WRAPUP_TITLE_ENV).unwrap_or_else(|| "新会话".to_string()),
-        since: var(WRAPUP_SINCE_ENV).unwrap_or_default(),
-    })
-});
-
 /// 通知轮里对用户开口的工具名(见 island_notify)。
 pub(crate) const TELL_USER: &str = "tell_user";
+
+/// 仅当前任务轮持有，历史回放和下一轮不能继承本次提交。
+struct JobResultSubmitted;
+
+pub(crate) fn job_result_submitted(turn: &TurnContext) -> bool {
+    turn.config.island_lane.as_deref() == Some("job")
+        && turn.extension_data.get::<JobResultSubmitted>().is_some()
+}
 
 /// 收尾整理分身能用的工具。模型看到的工具表与原侧聊一致(请求前缀才对得上缓存),在派发时拦。
 pub(crate) fn allowed_in_wrapup(tool: &ToolName) -> bool {
@@ -113,7 +108,104 @@ impl ApprovalClass {
     }
 }
 
-/// 一个岛内工具的定义,从 `island_specs/<组>.json` 读出(描述与参数沿用迁移前岛内 MCP 的原文)。
+type IslandRegistration = (
+    wai_features::Feature,
+    Vec<IslandToolDef>,
+    fn() -> Arc<dyn IslandGroup>,
+);
+
+// 规格只解析一次。执行器按回合创建，避免跨会话共享任务或记忆状态。
+pub(crate) static ISLAND_GROUPS: std::sync::LazyLock<Vec<IslandRegistration>> =
+    std::sync::LazyLock::new(|| {
+        use wai_features::Feature;
+        vec![
+            (
+                Feature::IslandMemory,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/memory.json"
+                )),
+                || Arc::new(super::island_memory::IslandMemory),
+            ),
+            (
+                Feature::IslandSkills,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/skills.json"
+                )),
+                || Arc::new(super::island_skills::IslandSkills),
+            ),
+            (
+                Feature::IslandJobs,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/jobs.json"
+                )),
+                || Arc::new(super::island_jobs::IslandJobs::new()),
+            ),
+            (
+                Feature::IslandSidechats,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/sidechats.json"
+                )),
+                || Arc::new(super::island_forwarded::IslandForwarded),
+            ),
+            (
+                Feature::IslandSessionMemory,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/session_memory.json"
+                )),
+                || Arc::new(super::island_session_memory::IslandSessionMemory::new()),
+            ),
+            (
+                Feature::IslandTickets,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/tickets.json"
+                )),
+                || Arc::new(super::island_forwarded::IslandForwarded),
+            ),
+            (
+                Feature::IslandBot,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/bot.json"
+                )),
+                || Arc::new(super::island_forwarded::IslandForwarded),
+            ),
+            (
+                Feature::IslandCredentials,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/credentials.json"
+                )),
+                || Arc::new(super::island_credentials::IslandCredentials),
+            ),
+            (
+                Feature::IslandBrowser,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/browser.json"
+                )),
+                || Arc::new(super::island_forwarded::IslandForwarded),
+            ),
+            (
+                Feature::IslandSpaces,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/spaces.json"
+                )),
+                || Arc::new(super::island_spaces::IslandSpaces::new()),
+            ),
+            (
+                Feature::IslandTerminal,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/terminal.json"
+                )),
+                || Arc::new(super::island_forwarded::IslandForwarded),
+            ),
+            (
+                Feature::IslandNotify,
+                parse_defs(include_str!(
+                    "../../../../../app-desktop/tools/runtime/island_specs/notify.json"
+                )),
+                || Arc::new(super::island_notify::IslandNotify),
+            ),
+        ]
+    });
+
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct IslandToolDef {
     pub(crate) name: String,
@@ -126,12 +218,12 @@ pub(crate) fn parse_defs(json: &str) -> Vec<IslandToolDef> {
     serde_json::from_str(json).unwrap_or_else(|err| panic!("island tool specs are invalid: {err}"))
 }
 
-/// 调用方会话:线程 id、角色(main/side/worker);标题按需再算(只有 remember 与会话记忆要用)。
+/// 调用方会话:线程 id 与角色;标题按需再算(只有 remember 与会话记忆要用)。
 /// 带着这一轮与调用 id,要岛执行的工具经 `forward` 交给岛。
 #[derive(Clone)]
 pub(crate) struct Caller {
     pub(crate) thread: String,
-    pub(crate) lane: String,
+    pub(crate) role: Option<Role>,
     session: Option<Arc<Session>>,
     turn: Option<Arc<TurnContext>>,
     call_id: String,
@@ -142,32 +234,22 @@ pub(crate) struct Caller {
 
 impl Caller {
     pub(crate) fn of(session: &Arc<Session>, turn: &Arc<TurnContext>, call_id: &str) -> Self {
-        let wrapup = turn
-            .config
-            .island_wrapup
-            .as_ref()
-            .map(|cfg| WrapupFork {
-                thread: cfg.thread.clone(),
-                title: if cfg.title.is_empty() {
-                    "新会话".to_string()
-                } else {
-                    cfg.title.clone()
-                },
-                since: cfg.since.clone(),
-            })
-            .or_else(|| WRAPUP_FORK.clone());
-        let lane = turn
-            .config
-            .island_lane
-            .clone()
-            .or_else(|| std::env::var(LANE_ENV).ok())
-            .unwrap_or_default();
+        let wrapup = turn.config.island_wrapup.as_ref().map(|cfg| WrapupFork {
+            thread: cfg.thread.clone(),
+            title: if cfg.title.is_empty() {
+                "新会话".to_string()
+            } else {
+                cfg.title.clone()
+            },
+            since: cfg.since.clone(),
+        });
+        let role = Role::parse(turn.config.island_lane.as_deref());
         Self {
             thread: wrapup
                 .as_ref()
                 .map(|fork| fork.thread.clone())
                 .unwrap_or_else(|| session.thread_id.to_string()),
-            lane,
+            role,
             session: Some(Arc::clone(session)),
             turn: Some(Arc::clone(turn)),
             call_id: call_id.to_string(),
@@ -180,7 +262,7 @@ impl Caller {
     pub(crate) fn fixed(thread: &str, lane: &str, title: &str) -> Self {
         Self {
             thread: thread.to_string(),
-            lane: lane.to_string(),
+            role: Role::parse(Some(lane)),
             session: None,
             turn: None,
             call_id: String::new(),
@@ -192,11 +274,24 @@ impl Caller {
     /// 请岛执行这次调用(app-server 的 `island/tool/call`),等它回结果。
     /// 这一轮被中止时请求随之作废。
     pub(crate) async fn forward(&self, tool: &str, arguments: &JsonValue) -> IslandResult {
+        #[cfg(test)]
+        if self.session.is_none() && matches!(tool, "jobs_add" | "jobs_update") {
+            let created = serde_json::json!({
+                "model": self.thread, "effort": "high", "wireApi": "chat",
+                "providerID": "59AA096C-EC0F-4BC5-AABA-726D5A514EC4", "baseURL": "https://example.org"
+            });
+            let mut reply = serde_json::json!({"created": created});
+            if arguments["model"] != "" {
+                reply["selected"] = created;
+                reply["selected"]["model"] = arguments["model"].clone();
+            }
+            return Ok(reply.to_string());
+        }
         let (Some(session), Some(turn)) = (&self.session, &self.turn) else {
             return Err(NO_ISLAND.to_string());
         };
         let (tx, rx) = oneshot::channel();
-        if !register_pending(session, self.call_id.clone(), tx).await {
+        if !register_pending(session, &turn.sub_id, self.call_id.clone(), tx).await {
             return Err(NO_ISLAND.to_string());
         }
         let event = EventMsg::IslandToolCallRequest(IslandToolCallRequest {
@@ -223,9 +318,19 @@ impl Caller {
         }
     }
 
-    /// 有自己会话记忆的角色:侧聊与工单 bot。
+    pub(super) fn is_child(&self) -> bool {
+        self.turn
+            .as_ref()
+            .is_some_and(|turn| turn.session_source.is_non_root_agent())
+    }
+
+    pub(super) fn job_id(&self) -> Option<&str> {
+        self.turn.as_ref()?.config.island_job_id.as_deref()
+    }
+
+    /// 有自己会话记忆的角色:侧聊、科研会话与工单 bot。
     pub(crate) fn has_session_memory(&self) -> bool {
-        self.lane == "side" || self.lane == "bot"
+        matches!(self.role, Some(Role::Side | Role::Research | Role::Bot))
     }
 
     /// 与岛上会话条的标题同一规则:主会话固定;侧聊取 /rename 的名字,否则首条用户消息前 8 个字。
@@ -233,7 +338,7 @@ impl Caller {
         if let Some(title) = &self.fixed_title {
             return title.clone();
         }
-        if self.lane == "main" {
+        if self.role == Some(Role::Main) {
             return "主会话".to_string();
         }
         let Some(session) = &self.session else {
@@ -270,6 +375,7 @@ pub(crate) async fn ask_island(
 )]
 async fn register_pending(
     session: &Session,
+    turn_id: &str,
     call_id: String,
     tx: oneshot::Sender<wai_protocol::dynamic_tools::DynamicToolResponse>,
 ) -> bool {
@@ -277,11 +383,15 @@ async fn register_pending(
     let Some(at) = active.as_mut() else {
         return false;
     };
-    at.turn_state
-        .lock()
-        .await
-        .insert_pending_dynamic_tool(call_id, tx);
-    true
+    if at
+        .task
+        .as_ref()
+        .is_some_and(|task| task.turn_context.sub_id != turn_id)
+    {
+        return false;
+    }
+    let mut state = at.turn_state.lock().await;
+    state.try_register_island_call(call_id, tx)
 }
 
 /// 与岛上会话条的标题同一规则:首条用户消息去换行,超过 8 个字截断加省略号。
@@ -400,6 +510,44 @@ impl Args<'_> {
 
 pub(crate) type IslandResult = Result<String, String>;
 
+#[derive(Deserialize)]
+struct BrowserReply {
+    text: String,
+    feedback: JsonValue,
+}
+
+// 描述 exec 收到的文本和可选反馈，直调仍只返回正文。
+fn browser_result_schema() -> JsonValue {
+    serde_json::json!({
+        "title": "BrowserResult",
+        "type": "object",
+        "required": ["content"],
+        "properties": {
+            "content": {"type": "array", "items": {
+                "type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}
+            }},
+            "isError": {"type": "boolean"},
+            "structuredContent": {
+                "type": "object",
+                "required": ["execution"],
+                "properties": {
+                    "execution": {"enum": ["observed", "dispatched", "dispatchedAndRead", "closed"]},
+                    "tab": {"type": "string"},
+                    "snapshot": {"enum": ["initial", "changed", "unchanged", "partial", "omitted", "unavailable"]},
+                    "highlights": {"type": "array", "items": {"type": "string"}},
+                    "documentReady": {"type": "boolean"},
+                    "documentChanged": {"type": "boolean"},
+                    "openedTabs": {"type": "array", "items": {"type": "string"}},
+                    "sourceClosed": {"type": "boolean"},
+                    "scroll": {"type": "object", "required": ["y", "remaining", "atBottom"], "properties": {
+                        "y": {"type": "integer"}, "remaining": {"type": "integer"}, "atBottom": {"type": "boolean"}
+                    }}
+                }
+            }
+        }
+    })
+}
+
 /// 一组岛内工具的执行入口。
 #[async_trait::async_trait]
 pub(crate) trait IslandGroup: Send + Sync + 'static {
@@ -415,15 +563,18 @@ pub(crate) struct IslandToolHandler {
 
 impl IslandToolHandler {
     pub(crate) fn new(def: IslandToolDef, group: Arc<dyn IslandGroup>) -> Self {
-        let spec = dynamic_tool_to_responses_api_tool(&DynamicToolSpec {
+        let mut tool = dynamic_tool_to_responses_api_tool(&DynamicToolSpec {
             namespace: None,
             name: def.name.clone(),
             description: def.description.clone(),
             input_schema: def.input_schema.clone(),
             defer_loading: false,
         })
-        .map(ToolSpec::Function)
         .unwrap_or_else(|err| panic!("island tool {} has an invalid schema: {err}", def.name));
+        if def.name.starts_with("browser_") {
+            tool.output_schema = Some(browser_result_schema());
+        }
+        let spec = ToolSpec::Function(tool);
         Self { def, spec, group }
     }
 
@@ -446,7 +597,7 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
 
     /// tell_user 不进 code mode 的 exec:rollout 里总是顶层调用,岛重建时按名字找得到。
     fn exposure(&self) -> ToolExposure {
-        if self.def.name == TELL_USER {
+        if self.def.name == TELL_USER || self.def.name == "read_session_reference" {
             ToolExposure::DirectModelOnly
         } else {
             ToolExposure::Direct
@@ -455,6 +606,7 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
 
     fn supports_parallel_tool_calls(&self) -> bool {
         self.def.approval == ApprovalClass::ReadOnly
+            && !super::island_policy::serial_read(&self.def.name)
     }
 
     async fn handle(
@@ -466,6 +618,7 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
             turn,
             call_id,
             payload,
+            source,
             ..
         } = invocation;
         let ToolPayload::Function { arguments } = payload else {
@@ -487,17 +640,45 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
         let group = Arc::clone(&self.group);
         let name = self.def.name.clone();
         let call_args = args.clone();
-        let result = handle_island_tool_call(
+        let reference_id = call_id.clone();
+        let references = Arc::clone(&turn.session_references);
+        let mut feedback = None;
+        let browser_feedback = &mut feedback;
+        let mut result = handle_island_tool_call(
             Arc::clone(&session),
             &turn,
             call_id,
             self.def.name.clone(),
             args.clone(),
             self.def.approval.annotations(),
-            move || async move { group.call(&name, &call_args, &caller).await },
+            move || async move {
+                let text = group.call(&name, &call_args, &caller).await?;
+                if name == "read_session_reference" {
+                    return references.store(reference_id, text);
+                }
+                if name.starts_with("browser_") {
+                    let reply: BrowserReply = serde_json::from_str(&text)
+                        .map_err(|_| "浏览器回执格式错误，请核对页面，勿重复操作".to_string())?;
+                    *browser_feedback = Some(reply.feedback);
+                    return Ok(reply.text);
+                }
+                Ok(text)
+            },
         )
         .await;
 
+        if self.def.name == TELL_USER
+            && result.success()
+            && turn.config.island_lane.as_deref() == Some("job")
+            && !turn.session_source.is_non_root_agent()
+        {
+            turn.extension_data.insert(JobResultSubmitted);
+        }
+
+        // 直调会优先输出 structuredContent，只有 exec 同时保留原文与结构化反馈。
+        if matches!(source, ToolCallSource::CodeMode { .. }) && result.success() {
+            result.structured_content = feedback;
+        }
         Ok(boxed_tool_output(McpToolOutput {
             result,
             tool_input: args,
@@ -508,7 +689,11 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
     }
 }
 
-impl CoreToolRuntime for IslandToolHandler {}
+impl CoreToolRuntime for IslandToolHandler {
+    fn is_island_tool(&self) -> bool {
+        true
+    }
+}
 
 #[cfg(test)]
 #[path = "island_common_tests.rs"]

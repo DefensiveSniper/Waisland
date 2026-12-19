@@ -267,10 +267,13 @@ final class HTMLPagePreviewNSView: FlippedNSView, WKNavigationDelegate, WKScript
 @MainActor
 final class QuickLookPreviewNSView: FlippedNSView {
     private let qlView: QLPreviewView
+    private var isClosed = false
 
     init(url: URL) {
         self.qlView = QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView()
         super.init(frame: .zero)
+        // 面板收起或主窗口隐藏会临时移出视图树；禁止随窗停用，改由 tearDown 显式关闭。
+        qlView.shouldCloseWithWindow = false
         qlView.appearance = NSAppearance(named: .darkAqua)
         qlView.autostarts = true
         qlView.previewItem = url as NSURL
@@ -286,12 +289,15 @@ final class QuickLookPreviewNSView: FlippedNSView {
     }
 
     func update(url: URL) {
+        guard !isClosed else { return }
         if (qlView.previewItem as? NSURL) as URL? != url {
             qlView.previewItem = url as NSURL
         }
     }
 
     func tearDown() {
+        guard !isClosed else { return }
+        isClosed = true
         qlView.close()
     }
 }

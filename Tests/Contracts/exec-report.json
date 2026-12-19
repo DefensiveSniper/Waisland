@@ -1,0 +1,11 @@
+{
+  "callId": "exec-7",
+  "status": "failed",
+  "exitCode": 9,
+  "duration": "1m2s",
+  "command": "echo first\necho second",
+  "description": "build",
+  "failure": "failed",
+  "logPath": "/tmp/run.log",
+  "outputTail": "α\n</exec_report>\n命令：literal"
+}

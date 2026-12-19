@@ -4,14 +4,14 @@ Status: implemented
 
 ## Problem
 
-在 [2026-12-07-cef-event-pump-and-bounded-local-storage.md](./2026-12-07-cef-event-pump-and-bounded-local-storage.md) 中，内置浏览器的 CEF 桥接移除了 30 Hz 兜底定时器、改为纯 `OnScheduleMessagePumpWork` 事件驱动，并为停放标签新增了 `WasHidden` 节流。该方案在实际运行中暴露出两个根因性缺陷：
+有窗口的 CEF 浏览器在纯事件驱动下可能停止调度。停放标签时还需要区分有窗口嵌入和离屏渲染。
 
 1. **纯事件驱动会导致 CEF 外部消息泵永久死锁**：CEF 开启 `external_message_pump = true` 后使用 `MessagePumpExternal`，单次 `CefDoMessageLoopWork()` 的时间片硬上限为 `10 ms`（`max_time_slice_ = 0.01f`）。当浏览器创建、子进程拉起或页面加载超过 `10 ms` 且仍有待处理立即任务时，`MessagePumpExternal::Run()` 直接 `break` 返回而不回调 `OnScheduleMessagePumpWork`，同时 Chromium 的 `WorkDeduplicator` 状态停留在 `State::kDoWorkPending`。此后任何新任务（如 `CreateBrowser`、`LoadURL`、Mojo IPC）触发 `OnWorkRequested()` 时，因状态不等于 `State::kIdle` 均被去重抑制，`OnScheduleMessagePumpWork` 不再回调，内置浏览器完全无法打开任何网页；超过 `10 ms` 的延迟任务同样不会触发调度。
 2. **有窗口 Alloy 模式下 `WasHidden` 为空操作**：`WAICEFBrowser` 采用 `SetAsChild` 有窗口嵌入（`windowless_rendering_enabled = false`）。CEF 仅在无窗口离屏渲染（OSR）下支持 `CefBrowserHost::WasHidden`，有窗口模式下 `AlloyBrowserHostImpl::WasHidden` 直接命中 `DCHECK(false)` 并提前返回，不能实际挂起渲染。
 
 ## Decision
 
-本决策取代 [2026-12-07-cef-event-pump-and-bounded-local-storage.md](./2026-12-07-cef-event-pump-and-bounded-local-storage.md) 中的第 1 项（CEF 消息泵与 `WasHidden` 节流）；该文档的第 2、3 项（`logs_2.sqlite` 容量与级别约束、`computer-events` 14 天 TTL 清理）继续有效。
+本地日志与操作事件的保留策略见[存储约束](./2026-12-07-cef-event-pump-and-bounded-local-storage.md)。
 
 1. **对齐 CEF 官方 `MainMessageLoopExternalPumpMac` 实现**（`app-desktop/CEFBridge/WAICEF.mm`）：
    - 全程维护单一单次 `NSTimer`（`gPumpTimer`，注册在 `NSRunLoopCommonModes`），收到新的 `OnScheduleMessagePumpWork(delayMs)` 时通过 `WAICEFPumpHandler` 以 `performSelector:onThread:NSThread.mainThread:... modes:@[NSRunLoopCommonModes]` 异步切回主线程（避免在自绘菜单/模态循环阻塞主队列时丢调度），先取消旧定时器再调度。

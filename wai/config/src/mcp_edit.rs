@@ -28,7 +28,12 @@ pub async fn load_global_mcp_servers(
     };
     let parsed = toml::from_str::<TomlValue>(&raw)
         .map_err(|err| std::io::Error::new(ErrorKind::InvalidData, err))?;
-    let Some(servers_value) = parsed.get("mcp_servers") else {
+    parse_mcp_servers(&parsed)
+}
+
+/// 单文件配置和合并后的全局配置共用同一套凭据校验和反序列化规则。
+pub fn parse_mcp_servers(config: &TomlValue) -> std::io::Result<BTreeMap<String, McpServerConfig>> {
+    let Some(servers_value) = config.get("mcp_servers") else {
         return Ok(BTreeMap::new());
     };
 

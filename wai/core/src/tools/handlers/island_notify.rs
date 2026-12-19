@@ -6,8 +6,7 @@ use serde_json::Value as JsonValue;
 use super::island_common::Caller;
 use super::island_common::IslandGroup;
 use super::island_common::IslandResult;
-
-pub(crate) const SPECS: &str = include_str!("island_specs/notify.json");
+use super::island_policy::Role;
 
 pub(crate) struct IslandNotify;
 
@@ -25,7 +24,7 @@ impl IslandGroup for IslandNotify {
         if text.is_empty() {
             return Err("text 不能为空。".to_string());
         }
-        Ok(if caller.lane == "job" {
+        Ok(if caller.role == Some(Role::Job) {
             "已记下这次的结果。".to_string()
         } else {
             "已显示给用户。".to_string()

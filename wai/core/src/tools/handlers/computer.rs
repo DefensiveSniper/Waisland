@@ -398,6 +398,52 @@ impl ToolExecutor<ToolInvocation> for ComputerHandler {
         let action = args.action.clone();
         let app = args.app.clone().unwrap_or_default();
         let scope = session_scope::ComputerScope::from_invocation(&session, &turn, &source);
+        // 本机应用操作不受工作目录限制，按本轮生效的权限请求单次授权。
+        if matches!(
+            turn.config.island_lane.as_deref(),
+            Some("main" | "side" | "bot" | "job")
+        ) && turn.approval_policy.value() != wai_protocol::protocol::AskForApproval::Never
+            && macos::requires_exec(&args)
+            && (!scope.code_first || scope.code_mode_cell.is_some())
+        {
+            use wai_protocol::request_user_input::{
+                RequestUserInputArgs, RequestUserInputQuestion,
+            };
+            let id = format!("desktop_action_{call_id}");
+            let question = RequestUserInputQuestion {
+                id: id.clone(),
+                header: "操作本机应用".into(),
+                question: format!(
+                    "允许本次操作 {} · {}？",
+                    if app.is_empty() { "当前应用" } else { &app },
+                    action
+                ),
+                is_other: false,
+                is_secret: false,
+                options: Some(vec![
+                    opt("拒绝", "取消本次操作"),
+                    opt("允许这一次", "仅执行本次操作"),
+                ]),
+            };
+            let response = session
+                .request_user_input(
+                    &turn,
+                    call_id.clone(),
+                    RequestUserInputArgs {
+                        questions: vec![question],
+                    },
+                )
+                .await;
+            if !response
+                .as_ref()
+                .and_then(|r| r.answers.get(&id))
+                .is_some_and(|a| a.answers == ["允许这一次"])
+            {
+                return Err(FunctionCallError::RespondToModel(
+                    "未获本次应用操作授权".into(),
+                ));
+            }
+        }
         let mut result = run_action(args.clone(), scope.clone()).await;
         // 用户接管时,来源 cell 立即终止(D4:伙伴让位本人),部分输出照常结算。
         if let Some(cell) = scope.code_mode_cell.as_deref()
@@ -3683,7 +3729,7 @@ mod macos {
     }
 
     /// 变更类动作、或含任一变更子步的 batch(容器级整体判定,防经 batch 绕过 code-first)。
-    fn requires_exec(args: &ComputerArgs) -> bool {
+    pub(super) fn requires_exec(args: &ComputerArgs) -> bool {
         if is_mutating(&args.action) {
             return true;
         }

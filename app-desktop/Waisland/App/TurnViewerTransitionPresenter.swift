@@ -103,8 +103,7 @@ final class TurnViewerTransitionPresenter {
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // 仅在非默认主题且允许动效时为黑壳加暖金细边，零额外离屏渲染。
         if !reduced, !store.active.isDefault,
-           let spec = store.active.slot(.islandTransitionShell),
-           store.isOrnamentActive(for: spec.requiredLevel) {
+           let spec = store.active.slot(.islandTransitionShell) {
             let rimColor = spec.colors?.first.flatMap(ThemeColor.init(hex:)) ?? store.active.tokens.islandRimStart
             shell.borderColor = rimColor.withAlpha(spec.opacity ?? 0.50).cgColor
             shell.borderWidth = CGFloat(spec.lineWidth ?? 1.0)

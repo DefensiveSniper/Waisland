@@ -60,8 +60,6 @@ pub(crate) struct ExecContext {
 pub(crate) struct CodeModeService {
     session: Option<Arc<dyn CodeModeSession>>,
     dispatch_broker: Arc<CodeModeDispatchBroker>,
-    /// cell_id → pragma description(审批卡标注/岛卡标题用);cell 结束即清理。
-    cell_descriptions: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 impl CodeModeService {
@@ -72,7 +70,6 @@ impl CodeModeService {
                 dispatch_broker.clone(),
             ))),
             dispatch_broker,
-            cell_descriptions: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -89,14 +86,19 @@ impl CodeModeService {
         description: Option<String>,
     ) {
         if let Some(description) = description
-            && let Ok(mut map) = self.cell_descriptions.lock()
+            && let Ok(mut map) = self.dispatch_broker.cell_descriptions.lock()
         {
             map.insert(cell_id.to_string(), description);
         }
     }
 
     pub(crate) fn cell_description(&self, cell_id: &str) -> Option<String> {
-        self.cell_descriptions.lock().ok()?.get(cell_id).cloned()
+        self.dispatch_broker
+            .cell_descriptions
+            .lock()
+            .ok()?
+            .get(cell_id)
+            .cloned()
     }
 
     pub(crate) async fn execute(
@@ -133,9 +135,6 @@ impl CodeModeService {
 
     pub(crate) fn finish_cell_dispatch(&self, cell_id: &CellId) {
         self.dispatch_broker.close_cell(cell_id);
-        if let Ok(mut map) = self.cell_descriptions.lock() {
-            map.remove(&cell_id.to_string());
-        }
     }
 
     pub(crate) fn start_turn_worker(

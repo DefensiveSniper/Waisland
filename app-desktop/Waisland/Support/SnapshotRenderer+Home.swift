@@ -13,13 +13,9 @@ extension SnapshotRenderer {
         // 工单登记表写进临时位置,不读也不改用户的数据
         let ticketsDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wai-home-snapshot-\(UUID().uuidString)")
-        let suite = "wai.home.snapshot.\(UUID().uuidString)"
-        defer {
-            try? FileManager.default.removeItem(at: ticketsDir)
-            UserDefaults().removePersistentDomain(forName: suite)
-        }
+        defer { try? FileManager.default.removeItem(at: ticketsDir) }
         let now = Date()
-        let fixture = homeFixture(ticketsDir: ticketsDir, suite: suite, now: now)
+        let fixture = homeFixture(ticketsDir: ticketsDir, now: now)
         // 「主动检查」正在后台跑;运行卡片的步骤由跟踪器给
         fixture.center.jobRuns[ScheduledJob.proactiveCheckID] =
             ChatSession(role: .job, agent: EchoAgentBridge(), permissionMode: .auto)
@@ -38,7 +34,7 @@ extension SnapshotRenderer {
                 navigation.rightPanel.open(.detail(.run(key: jobRun.key, title: jobRun.title)))
                 navigation.rightPanel.isCollapsed = false
             }
-            let services = idle ? idleServices(suite: suite) : fixture.services
+            let services = idle ? idleServices() : fixture.services
             let center = idle ? SessionCenter(botCluster: BotCluster(directory: ticketsDir.appendingPathComponent("idle")))
                 : fixture.center
             // home-wiki:只有知识库投稿,一张投稿卡挨着「现在」(处理中、收进、没纳入都有)
@@ -60,13 +56,9 @@ extension SnapshotRenderer {
         guard wanted("home-retry") else { return }
         let ticketsDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wai-home-retry-\(UUID().uuidString)")
-        let suite = "wai.home.retry.\(UUID().uuidString)"
-        defer {
-            try? FileManager.default.removeItem(at: ticketsDir)
-            UserDefaults().removePersistentDomain(forName: suite)
-        }
+        defer { try? FileManager.default.removeItem(at: ticketsDir) }
         let now = Date()
-        let base = idleServices(suite: suite)
+        let base = idleServices()
         let center = SessionCenter(botCluster: BotCluster(directory: ticketsDir))
         var sources = homeSources(now: now)
         var jobs = sources.jobs()
@@ -124,11 +116,7 @@ extension SnapshotRenderer {
         guard wanted("home-exit") else { return }
         let ticketsDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wai-home-exit-\(UUID().uuidString)")
-        let suite = "wai.home.exit.\(UUID().uuidString)"
-        defer {
-            try? FileManager.default.removeItem(at: ticketsDir)
-            UserDefaults().removePersistentDomain(forName: suite)
-        }
+        defer { try? FileManager.default.removeItem(at: ticketsDir) }
         let now = Date()
         let calendar = Calendar.current
         func past(_ days: Int, _ hour: Int, _ minute: Int) -> Date {
@@ -152,7 +140,7 @@ extension SnapshotRenderer {
         let queue = WikiHeldQueue(sources: .init(load: { remaining },
                                                   approve: { id in remaining.removeAll { $0.id == id }; return true }),
                                   items: remaining)
-        let base = idleServices(suite: suite)
+        let base = idleServices()
         let services = DesktopServices(liveAgents: base.liveAgents, wikiHeld: queue)
         let center = SessionCenter(botCluster: BotCluster(directory: ticketsDir))
         let navigation = DesktopNavigation()
@@ -239,7 +227,7 @@ extension SnapshotRenderer {
 
     /// 什么都没有的一天:没有会话在跑、没有日程、没有定时任务。
     @MainActor
-    private static func idleServices(suite: String) -> DesktopServices {
+    private static func idleServices() -> DesktopServices {
         DesktopServices(liveAgents: LiveAgentRegistry(originatorReader: { _ in nil }),
                         wikiHeld: WikiHeldQueue(sources: .fixed([]), items: []))
     }
@@ -282,7 +270,7 @@ extension SnapshotRenderer {
     /// 主会话派出三张工单(在跑带一个子智能体、等确认、休眠),另有一个今天完成后已关;
     /// 四个外部会话在三个文件夹里;一条侧聊在问问题,一条回复了还没看。
     @MainActor
-    static func homeFixture(ticketsDir: URL, suite: String, now: Date)
+    static func homeFixture(ticketsDir: URL, now: Date)
     -> (center: SessionCenter, services: DesktopServices) {
         let home = NSHomeDirectory()
         let macHelper = home + "/Project/mac-helper"
@@ -507,7 +495,7 @@ extension SnapshotRenderer {
     /// 性能探针用的首页(`WAI_PERF=home`):今天的合成数据同 `home-timeline`,往日存档灌进与真实使用相当的量
     /// (前 6 天约 180 条,其中一天 119 条)。存档须已指到临时目录(由探针在首次取用前设好环境变量)。
     @MainActor
-    static func perfHomeRoot(ticketsDir: URL, suite: String) -> AnyView {
+    static func perfHomeRoot(ticketsDir: URL) -> AnyView {
         let now = Date()
         let calendar = Calendar.current
         var past: [TimelineEntry] = []
@@ -536,7 +524,7 @@ extension SnapshotRenderer {
             }
         }
         HomeTimelineArchive.shared.record(past, now: now)
-        let fixture = homeFixture(ticketsDir: ticketsDir, suite: suite, now: now)
+        let fixture = homeFixture(ticketsDir: ticketsDir, now: now)
         RunTracker.shared.preview([sampleJobRun(now: now, startedAt: now.addingTimeInterval(-20 * 60))])
         let navigation = DesktopNavigation()
         navigation.page = .home

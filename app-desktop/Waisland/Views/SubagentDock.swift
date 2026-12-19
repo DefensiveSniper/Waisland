@@ -3,7 +3,7 @@ import Combine
 import QuartzCore
 import SwiftUI
 
-/// 输入框顶部的后台工作任务卡(定稿见 docs/mockups/background-work.html)。
+/// 在输入框顶部展示子智能体的后台任务。
 /// 默认折叠成一行,有子智能体在跑就带扫光;点开每个子智能体一行,可定位到会话里派出它的
 /// 那一步,也可单独停止。全部结束后留一行结果,没有失败的几秒后自动收起。
 struct SubagentDock: View {
@@ -230,7 +230,6 @@ struct SubagentSheen: View {
 
     private func sheen(phase: CGFloat) -> some View {
         let themedSpec = themeStore.active.slot(.chatDockSheen)
-            .flatMap { themeStore.isOrnamentActive(for: $0.requiredLevel) ? $0 : nil }
         let bandColor: Color = themedSpec != nil
             ? themeStore.active.tokens.dockSheen.swiftUIColor.opacity(0.09)
             : WaiInk.running.opacity(0.08)
@@ -269,12 +268,8 @@ final class SubagentDockNSView: FlippedNSView {
     private var cancellables: Set<AnyCancellable> = []
     private var refreshScheduled = false
     private nonisolated(unsafe) var clockTimer: Timer?
-    private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
 
-    private let borderLayer = CAShapeLayer()
-    private let sheenHostLayer = CALayer()
-    private let sheenBandLayer = CAGradientLayer()
-    private let sheenLineLayer = CAGradientLayer()
+    private let chrome = TaskDockChrome()
 
     private let headerView = FlippedNSView()
     private let logoView = PixelLogoNSView(state: .idle, size: 14)
@@ -300,27 +295,7 @@ final class SubagentDockNSView: FlippedNSView {
         super.init(frame: frameRect)
         wantsLayer = true
         clipsToBounds = true
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.035).cgColor
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-        layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-
-        sheenHostLayer.masksToBounds = true
-        let blue = WaiNSInk.running
-        sheenBandLayer.colors = [NSColor.clear.cgColor, blue.withAlphaComponent(0.08).cgColor, NSColor.clear.cgColor]
-        sheenBandLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        sheenBandLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        sheenLineLayer.colors = [NSColor.clear.cgColor, blue.cgColor, NSColor.clear.cgColor]
-        sheenLineLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        sheenLineLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        sheenHostLayer.addSublayer(sheenBandLayer)
-        sheenHostLayer.addSublayer(sheenLineLayer)
-        layer?.addSublayer(sheenHostLayer)
-
-        borderLayer.fillColor = NSColor.clear.cgColor
-        borderLayer.strokeColor = NSColor.white.withAlphaComponent(0.08).cgColor
-        borderLayer.lineWidth = 1
-        layer?.addSublayer(borderLayer)
+        chrome.install(on: layer)
 
         headlineLabel.font = .systemFont(ofSize: 12)
         headlineLabel.textColor = NSColor.white.withAlphaComponent(0.8)
@@ -345,13 +320,6 @@ final class SubagentDockNSView: FlippedNSView {
         headerView.addSubview(dismissButton)
         headerView.addSubview(chevronIcon)
         addSubview(headerView)
-
-        themeObserver = NotificationCenter.default.addObserver(
-            forName: .waiThemeDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyTheme() }
-        }
-        applyTheme()
     }
 
     @available(*, unavailable)
@@ -359,41 +327,6 @@ final class SubagentDockNSView: FlippedNSView {
 
     deinit {
         clockTimer?.invalidate()
-        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
-    }
-
-    private func applyTheme() {
-        let store = ThemeStore.shared
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let spec = store.active.slot(.chatDockSheen),
-           store.isOrnamentActive(for: spec.requiredLevel) {
-            let sheen = store.active.tokens.dockSheen
-            let lineColors = (spec.colors ?? []).compactMap { ThemeColor(hex: $0)?.cgColor }
-            sheenBandLayer.colors = [
-                NSColor.clear.cgColor,
-                sheen.withAlpha(0.09).cgColor,
-                NSColor.clear.cgColor,
-            ]
-            sheenLineLayer.colors = lineColors.count >= 2
-                ? lineColors
-                : [NSColor.clear.cgColor, sheen.cgColor, NSColor.clear.cgColor]
-            borderLayer.strokeColor = sheen.withAlpha(0.24).cgColor
-        } else {
-            let blue = WaiNSInk.running
-            sheenBandLayer.colors = [
-                NSColor.clear.cgColor,
-                blue.withAlphaComponent(0.08).cgColor,
-                NSColor.clear.cgColor,
-            ]
-            sheenLineLayer.colors = [
-                NSColor.clear.cgColor,
-                blue.cgColor,
-                NSColor.clear.cgColor,
-            ]
-            borderLayer.strokeColor = NSColor.white.withAlphaComponent(0.08).cgColor
-        }
-        CATransaction.commit()
     }
 
     override func viewDidMoveToWindow() {
@@ -550,7 +483,7 @@ final class SubagentDockNSView: FlippedNSView {
 
     private func updateSheen(active: Bool) {
         let shouldRun = active && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        sheenHostLayer.isHidden = !shouldRun
+        chrome.isSheenHidden = !shouldRun
         if shouldRun && !sheenRunning {
             sheenRunning = true
             lastSheenSize = .zero
@@ -558,36 +491,14 @@ final class SubagentDockNSView: FlippedNSView {
         } else if !shouldRun && sheenRunning {
             sheenRunning = false
             lastSheenSize = .zero
-            sheenBandLayer.removeAnimation(forKey: "sheen")
-            sheenLineLayer.removeAnimation(forKey: "sheen")
+            chrome.stopSheen()
         }
     }
 
     private func restartSheenAnimations() {
         guard sheenRunning, bounds.width > 1 else { return }
         lastSheenSize = bounds.size
-        let w = bounds.width
-        sheenBandLayer.removeAnimation(forKey: "sheen")
-        sheenLineLayer.removeAnimation(forKey: "sheen")
-
-        let bandW = w * 0.45
-        let lineW = w * 0.35
-        sheenBandLayer.frame = CGRect(x: 0, y: 0, width: bandW, height: bounds.height)
-        sheenLineLayer.frame = CGRect(x: 0, y: 0, width: lineW, height: 1.5)
-
-        let bandAnim = CABasicAnimation(keyPath: "position.x")
-        bandAnim.fromValue = -0.4 * w + bandW * 0.5
-        bandAnim.toValue = 1.05 * w + bandW * 0.5
-        bandAnim.duration = 2.2
-        bandAnim.repeatCount = .infinity
-        sheenBandLayer.add(bandAnim, forKey: "sheen")
-
-        let lineAnim = CABasicAnimation(keyPath: "position.x")
-        lineAnim.fromValue = -0.4 * w + lineW * 0.5
-        lineAnim.toValue = 1.05 * w + lineW * 0.5
-        lineAnim.duration = 2.2
-        lineAnim.repeatCount = .infinity
-        sheenLineLayer.add(lineAnim, forKey: "sheen")
+        chrome.restartSheen(in: bounds)
     }
 
     override func layout() {
@@ -595,12 +506,7 @@ final class SubagentDockNSView: FlippedNSView {
         let w = bounds.width
         let h = bounds.height
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        sheenHostLayer.frame = bounds
-        borderLayer.frame = bounds
-        borderLayer.path = Self.topOpenPath(in: bounds, radius: 10)
-        CATransaction.commit()
+        chrome.layout(in: bounds)
         // Restart sheen only on geometry change, not on 1s clock relayout ticks.
         if sheenRunning, abs(lastSheenSize.width - w) > 0.5 || abs(lastSheenSize.height - h) > 0.5 {
             restartSheenAnimations()
@@ -658,20 +564,6 @@ final class SubagentDockNSView: FlippedNSView {
         refreshNow()
         // refreshNow 量旧高度时 expanded 已翻转，量不出差值，这里主动让外层重排
         onHeightChanged?()
-    }
-
-    private static func topOpenPath(in rect: CGRect, radius: CGFloat) -> CGPath {
-        let r = min(radius, rect.width / 2, rect.height)
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: rect.minX + 0.5, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + 0.5, y: rect.minY + r))
-        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r - 0.5,
-                 startAngle: .pi, endAngle: .pi * 1.5, clockwise: false)
-        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY + 0.5))
-        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r - 0.5,
-                 startAngle: .pi * 1.5, endAngle: 0, clockwise: false)
-        p.addLine(to: CGPoint(x: rect.maxX - 0.5, y: rect.maxY))
-        return p
     }
 }
 

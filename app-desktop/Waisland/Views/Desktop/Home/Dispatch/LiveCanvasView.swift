@@ -314,28 +314,6 @@ struct CanvasViewport<Content: View>: View {
     }
 }
 
-/// 点阵底纹(画布背景)。
-struct DotGrid: View {
-    var spacing: CGFloat = 16
-
-    var body: some View {
-        Canvas { ctx, size in
-            var dots = Path()
-            var y = spacing / 2
-            while y < size.height {
-                var x = spacing / 2
-                while x < size.width {
-                    dots.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
-                    x += spacing
-                }
-                y += spacing
-            }
-            ctx.fill(dots, with: .color(Color.white.opacity(0.08)))
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 /// 「实时」小标:蓝点呼吸。
 struct LiveBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

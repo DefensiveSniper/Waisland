@@ -56,8 +56,6 @@ final class MobileBridgeHub {
         transport?.hasActiveLiveDevice ?? false
     }
 
-    var hasPendingApprovals: Bool { !pendingApprovals.isEmpty }
-
     func bind(center: SessionCenter, services: DesktopServices, runTracker: RunTracker) {
         self.center = center
         self.services = services
@@ -134,10 +132,6 @@ final class MobileBridgeHub {
             text: clipped,
             createdAtMs: Self.ms(now)
         ))
-    }
-
-    func publishAssistantText(chat: ChatSession, text: String, now: Date = Date()) {
-        publishAssistantSegment(chat: chat, segmentId: nil, text: text, sealed: true, now: now)
     }
 
     /// 推送单个内核助手段落：流式增量按 200ms 节流首尾合并，封板段落立即直推。
@@ -431,7 +425,9 @@ final class MobileBridgeHub {
             }
             if chat.isDormant { center.wake(chat) }
             if chat.isBusy || chat.isReconfiguring || !chat.isIdle {
-                center.sendWhileBusy(text: trimmed, attached: [], on: chat)
+                center.sendWhileBusy(text: trimmed, attached: [], on: chat) { [weak self] in
+                    self?.transport?.send(.userMessageRejected(targetId: targetId, reason: "当前回合未接收插话"), to: deviceId)
+                }
             } else {
                 let payload = center.agentPayload(text: trimmed, attached: [])
                 center.runAgentTurn(on: chat, userBubble: trimmed, agentInput: payload.input)
@@ -443,7 +439,9 @@ final class MobileBridgeHub {
                 return
             }
             Task { @MainActor in
-                await center.interjectTicket(ticketId, text: trimmed)
+                await center.interjectTicket(ticketId, text: trimmed) { [weak self] in
+                    self?.transport?.send(.userMessageRejected(targetId: targetId, reason: "工单未接收插话"), to: deviceId)
+                }
             }
 
         case .job:

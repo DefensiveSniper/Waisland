@@ -17,6 +17,12 @@ Status: implemented
 
 [桌面文字排版与工具步骤](../ui/2026-11-21-scroll-performance.md) 记录文字缓存与步骤车道视口挂载策略。[会话区按页渲染与十格导航条](../ui/2026-10-26-transcript-window-and-fence-rail.md) 描述窗口分页、上拉翻页与定位栅栏交互。[首页时间线](../ui/2026-11-11-home-timeline.md) 描述首页同源的滚动悬停抑制与无焦点环行做法。
 
+## 阅读位置与内容边界
+
+定位刻度使用同一次布局的行位置与滚动偏移。跨帧复用已回收行的坐标会导致刻度跳动。滚动时只在当前消息变化时更新指示器，长距离跳转直接定位。历史展开和流式追加时分别核对阅读锚点与贴底状态。
+
+工具步骤随正文分段，历史回放与实时展示用相同的调用 ID 关联。用户附件在文字气泡外独立展示，纯附件消息仍可打开原件。代码和表格按可用宽度测量，宽内容在块内滚动。单轮查看窗从用户与助手两侧打开时指向同一轮，压缩状态行不参与配对。用长表、围栏代码、混排公式和单轮详情验证缩放后的选择与复制。
+
 ## Alternatives considered
 
 继续留在 SwiftUI `ScrollView` 内做局部调优可以省去 `TranscriptScrollContainer` 与环境快照桥，但只要滚动状态与 `NSViewRepresentable` 之外的 `NSHostingView` 同处一棵约束树，`HoverEventDispatcher`、`ScrollViewLayoutComputer` 与 `AppKitPlatformViewHost.coreLayoutTraits()` 在指针悬停或跨界触发重算时仍会整树扫描，无法从根上清零主线程 Flush 抖动。

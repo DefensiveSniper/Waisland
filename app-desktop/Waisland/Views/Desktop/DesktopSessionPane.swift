@@ -437,13 +437,11 @@ private final class EmptyHeroHaloNSView: FlippedNSView {
 
     func applyTheme() {
         let store = ThemeStore.shared
-        guard let spec = store.active.slot(.chatEmptyHero),
-              store.isOrnamentActive(for: spec.requiredLevel) else {
+        guard let spec = store.active.slot(.chatEmptyHero) else {
             isHidden = true
             return
         }
-        let scale = store.ornamentLevel == .subtle ? 0.72 : 1.0
-        let opacity = min(0.45, max(0, spec.opacity ?? 0.24)) * scale
+        let opacity = min(0.45, max(0, spec.opacity ?? 0.24))
         glowAccent = store.active.tokens.accent.withAlpha(opacity).cgColor
         glowSecondary = store.active.tokens.accentSecondary.withAlpha(opacity * 0.45).cgColor
         isHidden = false
@@ -494,8 +492,7 @@ private final class ComposerGlowNSView: FlippedNSView {
             return
         }
         let store = ThemeStore.shared
-        let scale = store.ornamentLevel == .subtle ? 0.68 : 1.0
-        glowColor = store.active.tokens.composerGlow.withAlpha(store.active.tokens.composerGlow.a * scale).cgColor
+        glowColor = store.active.tokens.composerGlow.cgColor
         isHidden = false
         needsDisplay = true
     }
@@ -515,7 +512,7 @@ private final class ComposerGlowNSView: FlippedNSView {
 }
 
 @MainActor
-private final class HeroSpriteButtonNSView: FlippedNSView {
+private final class HeroSpriteButtonNSView: HoverTrackingNSView {
     let logoView: PixelLogoNSView
     var isInteractive: Bool {
         didSet {
@@ -538,7 +535,6 @@ private final class HeroSpriteButtonNSView: FlippedNSView {
 
     private let dashedBorder = DashedBorderHelper.makeLayer(dash: [4, 3], lineWidth: 1)
     private let tooltipToken = UUID()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -580,16 +576,6 @@ private final class HeroSpriteButtonNSView: FlippedNSView {
     override func resetCursorRects() {
         if isInteractive {
             addCursorRect(bounds, cursor: .pointingHand)
-        }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
         }
     }
 
@@ -695,12 +681,11 @@ private final class HeroSpriteButtonNSView: FlippedNSView {
 }
 
 @MainActor
-private final class IncognitoHeroHintPillNSView: FlippedNSView {
+private final class IncognitoHeroHintPillNSView: HoverTrackingNSView {
     private let badge = IncognitoHatBadgeNSView(size: 11)
     private let label = NSTextField(labelWithString: "已开启无痕 · 再次点击精灵切回普通模式")
     private let dashedBorder = DashedBorderHelper.makeLayer(dash: [3, 2.5], lineWidth: 1)
     private var hovering = false
-    private var tracking: NSTrackingArea?
     var onClick: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -741,16 +726,6 @@ private final class IncognitoHeroHintPillNSView: FlippedNSView {
             visible: true
         )
         CATransaction.commit()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -1150,7 +1125,6 @@ final class DesktopSessionPaneNSView: FlippedNSView {
     private func applySurfaceChrome() {
         let store = ThemeStore.shared
         let theme = store.active
-        let subtleActive = store.isOrnamentActive(for: .subtle)
         let isIncognito = !chat.memoryEnabled
 
         incognitoBackdrop.isHidden = !isIncognito
@@ -1165,7 +1139,7 @@ final class DesktopSessionPaneNSView: FlippedNSView {
             emptySubtitle.textColor = IncognitoInk.silver.withAlphaComponent(0.68)
             emptyHeroHaloView.alphaValue = 0
         } else {
-            greeting = (subtleActive ? theme.copy.emptyHeroGreeting : nil)
+            greeting = theme.copy.emptyHeroGreeting
                 .flatMap { $0.isEmpty ? nil : $0 } ?? "有问题，尽管问"
             emptySubtitle.textColor = NSColor.white.withAlphaComponent(0.58)
             emptyHeroHaloView.alphaValue = 1
@@ -1188,7 +1162,7 @@ final class DesktopSessionPaneNSView: FlippedNSView {
         }
 
         let shellSpec = theme.slot(.composerShell)
-        let shellActive = !isIncognito && (shellSpec.map { store.isOrnamentActive(for: $0.requiredLevel) } ?? false)
+        let shellActive = !isIncognito && (shellSpec != nil)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if isIncognito {
@@ -1651,7 +1625,6 @@ final class DesktopSessionPaneNSView: FlippedNSView {
         })
     }
     var slashPanelForTesting: DesktopSlashPanelNSView { slashPanel }
-    var mentionPanelForTesting: TabMentionPanelNSView { mentionPanel }
     var tabMentionsForTesting: TabMentionPicker { tabMentions }
     var isIncognitoHeaderPillVisibleForTesting: Bool { headerView.isIncognitoPillVisibleForTesting }
     var isIncognitoHintVisibleForTesting: Bool { !emptyIncognitoHint.isHidden }

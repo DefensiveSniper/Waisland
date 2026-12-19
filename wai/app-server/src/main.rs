@@ -8,11 +8,6 @@ use wai_protocol::protocol::SessionSource;
 use wai_utils_cli::CliConfigOverrides;
 use std::path::PathBuf;
 
-// Debug-only test hook: lets integration tests point the server at a temporary
-// managed config file without writing to /etc.
-const MANAGED_CONFIG_PATH_ENV_VAR: &str = "WAI_APP_SERVER_MANAGED_CONFIG_PATH";
-const DISABLE_MANAGED_CONFIG_ENV_VAR: &str = "WAI_APP_SERVER_DISABLE_MANAGED_CONFIG";
-
 #[derive(Debug, Parser)]
 #[command(version)]
 struct AppServerArgs {
@@ -40,6 +35,7 @@ fn main() -> anyhow::Result<()> {
             session_source,
             strict_config,
         } = AppServerArgs::parse();
+        // 仅调试构建允许集成测试通过环境变量隔离系统托管配置。
         let loader_overrides = if disable_managed_config_from_debug_env() {
             LoaderOverrides::without_managed_config_for_tests()
         } else {
@@ -65,7 +61,7 @@ fn main() -> anyhow::Result<()> {
 fn disable_managed_config_from_debug_env() -> bool {
     #[cfg(debug_assertions)]
     {
-        if let Ok(value) = std::env::var(DISABLE_MANAGED_CONFIG_ENV_VAR) {
+        if let Ok(value) = std::env::var("WAI_APP_SERVER_DISABLE_MANAGED_CONFIG") {
             return matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES");
         }
     }
@@ -76,7 +72,7 @@ fn disable_managed_config_from_debug_env() -> bool {
 fn managed_config_path_from_debug_env() -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     {
-        if let Ok(value) = std::env::var(MANAGED_CONFIG_PATH_ENV_VAR) {
+        if let Ok(value) = std::env::var("WAI_APP_SERVER_MANAGED_CONFIG_PATH") {
             return if value.is_empty() {
                 None
             } else {

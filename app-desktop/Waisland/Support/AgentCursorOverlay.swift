@@ -29,7 +29,6 @@ final class AgentCursorOverlay {
     /// 镜环+箭头的组合体(anchor 居中,position 即落点)。
     private var puckLayer: CALayer?
     private var lensLayer: CALayer?
-    private var glyphLayer: CALayer?
     private var hostScreen: NSScreen?
     private var fadeTimer: Timer?
     /// 最近一次落点与目标 —— 光标常驻到 turn 结束,期间窗口栈随时在变,必须持续复核
@@ -269,7 +268,6 @@ final class AgentCursorOverlay {
 
         puck.opacity = 0
         self.lensLayer = lens
-        self.glyphLayer = glyph
         return puck
     }
 

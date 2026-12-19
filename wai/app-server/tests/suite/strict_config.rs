@@ -19,7 +19,7 @@ foo = "bar"
             "WAI_APP_SERVER_MANAGED_CONFIG_PATH",
             codex_home.path().join("managed_config.toml"),
         )
-        .args(["--strict-config", "--listen", "off"])
+        .arg("--strict-config")
         .output()?;
 
     assert!(!output.status.success());

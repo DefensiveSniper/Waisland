@@ -126,7 +126,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="eyebrow">WAI 架构 内核怎么喂模型</div>
     <h1>上下文工程</h1>
     <p>一次请求送到模型手里的东西分五段:系统提示、工具规格、注入、历史和本轮输入。前两段是请求里的独立字段,后三段是 <code>input</code> 里的条目。只有落进 <code>input</code> 的部分参与预算、会被压缩、恢复时要从 rollout 重建,所以这一页的大半篇幅都在讲后三段。</p>
-    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,会话与轮次的生命周期在<a href="kernel-session.html">内核会话</a>,工具面的装配在<a href="tool-surface.html">工具面</a>。</div>
+    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。桥接代码引用于 2026 年 12 月 15 日更新。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,会话与轮次的生命周期在<a href="kernel-session.html">内核会话</a>,工具面的装配在<a href="tool-surface.html">工具面</a>。</div>
     <div class="facts">
       <div class="fact"><b>5 段</b><span>一次请求的组成</span></div>
       <div class="fact"><b>2%</b><span>技能清单占上下文窗的预算</span></div>
@@ -304,7 +304,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <figure data-graph="rebuild"></figure>
     <div class="bounds">
       <div class="bound"><h3>恢复比冷启便宜</h3><p>恢复复用已经在跑的内核进程;冷启一个内核子进程加握手实测 0.5 到 2 秒。</p></div>
-      <div class="bound"><h3>已加载的线程不吃覆盖</h3><p>线程仍在内存里时,<code>thread/resume</code> 带的配置覆盖会被忽略。所以岛切权限档不重置线程,新姿态由下一轮 <code>turn/start</code> 的审批策略和权限带进去。</p><div class="refs">thread_processor.rs:2779 AppServerBridge.swift:527</div></div>
+      <div class="bound"><h3>已加载的线程不吃覆盖</h3><p>线程仍在内存里时,<code>thread/resume</code> 带的配置覆盖会被忽略。所以岛切权限档不重置线程,新姿态由下一轮 <code>turn/start</code> 的审批策略和权限带进去。</p><div class="refs">thread_processor.rs:2779 AppServerBridge.swift:252</div></div>
       <div class="bound"><h3>按用户轮切</h3><p>截断和回滚的锚点是用户轮边界,剩下的仍是完整对话轮,不留半截工具调用。切掉的若是混合的全量注入包,基线跟着作废,下一轮全量重注。</p><div class="refs">context_manager/history.rs:420</div></div>
     </div>
   </section>
@@ -765,11 +765,11 @@ var GRAPHS = {
     start: "isl",
     nodes: [
       { id: "isl", c: 0, r: 0, kind: "island", label: "岛起内核", sub: "AppServerBridge",
-        what: ["每次拉起 wai-app-server 都带上基础指令文件的路径。"], refs: ["AppServerBridge.swift:921"] },
+        what: ["每次拉起 wai-app-server 都带上基础指令文件的路径。"], refs: ["AppServerBridge+Configuration.swift:240"] },
       { id: "base", c: 1, r: 0, kind: "store", label: "基底 prompt.md", sub: "bundle 优先",
         what: ["先找 app bundle 的 Resources/prompt.md,开发时回退 wai/models-manager/prompt.md。", "两处都找不到就不传覆盖。"], refs: ["AppPaths.swift:152"] },
       { id: "flag", c: 2, r: 0, kind: "island", label: "启动参数", sub: "-c 指令文件路径",
-        what: ["以 `-c model_instructions_file=…` 传给内核。"], refs: ["AppServerBridge.swift:921"] },
+        what: ["以 `-c model_instructions_file=…` 传给内核。"], refs: ["AppServerBridge+Configuration.swift:240"] },
       { id: "kern", c: 2, r: 1, kind: "kernel", label: "base_instructions", sub: "全模型同一份",
         what: ["内核默认值是 `include_str!` 编进去的 prompt.md。", "`with_config_overrides` 让所有模型都指向同一份,不按模型分身份。"], refs: ["model_info.rs:19", "model_info.rs:21"] }
     ],
@@ -857,7 +857,7 @@ var GRAPHS = {
     title: "技能从常驻元数据到全文注入与归因",
     start: "dec",
     nodes: [
-      { id: "dir", c: 0, r: 0, kind: "store", label: "技能目录", sub: "~/.wai/evolve/skills", what: ["每个技能一个目录,内含 SKILL.md。草稿与已采纳都在根目录,停用区 .drafts 不扫。"], refs: ["AppServerBridge.swift:980", "SkillStore.swift:13"] },
+      { id: "dir", c: 0, r: 0, kind: "store", label: "技能目录", sub: "~/.wai/evolve/skills", what: ["每个技能一个目录,内含 SKILL.md。草稿与已采纳都在根目录,停用区 .drafts 不扫。"], refs: ["AppPaths.swift:34", "SkillStore.swift:13"] },
       { id: "meta", c: 1, r: 0, kind: "det", label: "元数据清单", sub: "名字与 description", what: ["`build_available_skills` 渲染成可用技能清单。"], refs: ["session/mod.rs:2749"] },
       { id: "res", c: 2, r: 0, kind: "kernel", label: "常驻 developer 段", sub: "预算 2% 窗口", what: ["预算是上下文窗的 2%(token);拿不到窗口时 8,000 字符。", "超预算时发一条警告事件。"], refs: ["render.rs:13", "render.rs:140"] },
       { id: "dec", c: 1, r: 1, kind: "decide", label: "本轮命中?", sub: "mention 解析", what: ["用户输入或技能之间的 mention 点名了这个技能。"], refs: ["injection.rs:50"] },

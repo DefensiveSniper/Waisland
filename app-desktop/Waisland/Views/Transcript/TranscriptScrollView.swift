@@ -277,9 +277,6 @@ final class TranscriptContainerNSView: NSView {
     private nonisolated(unsafe) var boundsObserver: NSObjectProtocol?
     private var cachedFenceItems: [UserFenceItem] = []
 
-    /// Exposed so DesktopSessionPaneNSView can reuse rail items without recomputing.
-    var currentFenceItems: [UserFenceItem] { cachedFenceItems }
-
     deinit {
         if let boundsObserver {
             NotificationCenter.default.removeObserver(boundsObserver)

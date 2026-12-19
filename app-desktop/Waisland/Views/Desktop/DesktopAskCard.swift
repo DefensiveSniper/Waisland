@@ -16,14 +16,12 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
     let onSubmit: ([String: [String]]) -> Void
     var onHeightInvalidated: (() -> Void)?
 
-    private static let customOption = "\u{E010}custom"
     private static let advanceDelay: TimeInterval = 0.28
     private static let fadeHeight: CGFloat = 20
     private static let fieldHeight: CGFloat = 32
     private static let headerHeight: CGFloat = 20
 
-    private var selections: [String: String] = [:]
-    private var texts: [String: String] = [:]
+    private var draft = UserInputDraft()
     private var page = 0
     private var pendingAdvanceToken: UUID?
 
@@ -180,18 +178,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
 
     // MARK: - 状态判断
 
-    private func isCustom(_ q: UserInputQuestion) -> Bool { selections[q.id] == Self.customOption }
-
-    private func trimmedText(_ id: String) -> String {
-        (texts[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func answered(_ q: UserInputQuestion) -> Bool {
-        if isCustom(q) { return !trimmedText(q.id).isEmpty }
-        return selections[q.id] != nil || !trimmedText(q.id).isEmpty
-    }
-
-    private var allAnswered: Bool { request.questions.allSatisfy(answered) }
+    private var allAnswered: Bool { request.questions.allSatisfy(draft.answered) }
 
     // MARK: - 重建当前题页
 
@@ -220,7 +207,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
         } else {
             for opt in q.options {
                 let row = AskOptionRowNSView(label: opt.label, description: opt.description,
-                                             picked: selections[q.id] == opt.label) { [weak self] in
+                                             picked: draft.selections[q.id] == opt.label) { [weak self] in
                     self?.pick(q, opt.label)
                 }
                 questionDocView.addSubview(row)
@@ -228,12 +215,12 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
             }
             let customRow = AskOptionRowNSView(label: "其他（自定义回答）",
                                                description: "预设都不合适时，自己写一句",
-                                               picked: isCustom(q)) { [weak self] in
-                self?.pick(q, Self.customOption)
+                                               picked: draft.isCustom(q)) { [weak self] in
+                self?.pick(q, UserInputDraft.customOption)
             }
             questionDocView.addSubview(customRow)
             optionRows.append(customRow)
-            if isCustom(q) {
+            if draft.isCustom(q) {
                 installInputField(for: q, placeholder: "写下你的回答…")
             }
         }
@@ -246,10 +233,10 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
 
     private func installInputField(for q: UserInputQuestion, placeholder: String) {
         let field = PixelInputNSView(placeholder: placeholder, secret: q.isSecret,
-                                     initialText: texts[q.id] ?? "")
+                                     initialText: draft.texts[q.id] ?? "")
         field.onChange = { [weak self] val in
             guard let self else { return }
-            self.texts[q.id] = val
+            self.draft.texts[q.id] = val
             self.syncHeaderAndFooter()
         }
         field.onReturn = { [weak self] in self?.advance(from: q) }
@@ -270,7 +257,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
             }
             for (idx, seg) in segmentViews.enumerated() {
                 let q = request.questions[idx]
-                seg.mark = idx == page ? .current : (answered(q) ? .done : .pending)
+                seg.mark = idx == page ? .current : (draft.answered(q) ? .done : .pending)
             }
         }
         let hidePrev = !(paged && page > 0)
@@ -303,16 +290,16 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
 
     private func advance(from q: UserInputQuestion) {
         guard let index = request.questions.firstIndex(where: { $0.id == q.id }),
-              index < request.questions.count - 1, answered(q) else { return }
+              index < request.questions.count - 1, draft.answered(q) else { return }
         go(index + 1)
     }
 
     private func pick(_ q: UserInputQuestion, _ value: String) {
-        let was = selections[q.id]
+        let was = draft.selections[q.id]
         guard was != value else { return }
-        let opening = value == Self.customOption
-        let closing = was == Self.customOption
-        selections[q.id] = value
+        let opening = value == UserInputDraft.customOption
+        let closing = was == UserInputDraft.customOption
+        draft.selections[q.id] = value
         pendingAdvanceToken = nil
 
         // 更新选项高亮与自定义输入框显示
@@ -332,7 +319,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
             syncHeaderAndFooter()
             onHeightInvalidated?()
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.isCustom(q) else { return }
+                guard let self, self.draft.isCustom(q) else { return }
                 self.layoutSubtreeIfNeeded()
                 self.revealInputIfNeeded()
                 self.inputFieldView?.focus()
@@ -355,7 +342,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
         let delay = closing ? 0.32 : Self.advanceDelay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.pendingAdvanceToken == token,
-                  self.page == index, self.selections[q.id] == value else { return }
+                  self.page == index, self.draft.selections[q.id] == value else { return }
             self.go(index + 1)
         }
     }
@@ -369,16 +356,7 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
     }
 
     private func submit() {
-        guard allAnswered else { return }
-        var answers: [String: [String]] = [:]
-        for q in request.questions {
-            if let sel = selections[q.id], sel != Self.customOption {
-                answers[q.id] = [sel]
-            } else {
-                let t = trimmedText(q.id)
-                if !t.isEmpty { answers[q.id] = [t] }
-            }
-        }
+        guard let answers = draft.answers(for: request.questions) else { return }
         onSubmit(answers)
     }
 
@@ -559,17 +537,12 @@ final class DesktopAskCardNSView: FlippedNSView, SessionPendingCardView {
 // MARK: - 进度条段与选项行
 
 @MainActor
-private final class AskPageSegmentNSView: FlippedNSView {
+private final class AskPageSegmentNSView: HoverTrackingNSView {
     enum Mark { case current, done, pending }
 
     var mark: Mark = .pending { didSet { if mark != oldValue { needsDisplay = true } } }
     private let onTap: () -> Void
-    private var tracking: NSTrackingArea?
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
-    private var cachedWidth: CGFloat = -1
-    private var cachedLabelHeight: CGFloat = 0
-    private var cachedDescHeight: CGFloat = 0
-    private var cachedRowHeight: CGFloat = 0
 
     init(onTap: @escaping () -> Void) {
         self.onTap = onTap
@@ -583,16 +556,6 @@ private final class AskPageSegmentNSView: FlippedNSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
@@ -613,7 +576,7 @@ private final class AskPageSegmentNSView: FlippedNSView {
 }
 
 @MainActor
-final class AskOptionRowNSView: FlippedNSView {
+final class AskOptionRowNSView: HoverTrackingNSView {
     var picked: Bool {
         didSet {
             guard picked != oldValue else { return }
@@ -627,7 +590,6 @@ final class AskOptionRowNSView: FlippedNSView {
     private let radioView: PixelRadioNSView
     private let labelField: NSTextField
     private let descField: NSTextField?
-    private var tracking: NSTrackingArea?
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
     private var cachedWidth: CGFloat = -1
     private var cachedLabelHeight: CGFloat = 0
@@ -704,16 +666,6 @@ final class AskOptionRowNSView: FlippedNSView {
             ctx.setStrokeColor(WaiNSInk.standby.withAlphaComponent(0.4).cgColor)
             ctx.setLineWidth(1)
             ctx.strokePath()
-        }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
         }
     }
 

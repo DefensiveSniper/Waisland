@@ -1,0 +1,8 @@
+[
+  {"kind":"cell","thread":"t","cell":"c","callId":"a","description":null,"source":"run()"},
+  {"kind":"nested","thread":"t","cell":"c","callId":"b","tool":"read"},
+  {"kind":"step","thread":"t","cell":"c","action":"click","app":null,"ok":false,"label":null},
+  {"kind":"progress","thread":"t","cell":"c","text":"working"},
+  {"kind":"status","thread":"t","text":"ready"},
+  {"kind":"cellEnd","thread":"t","cell":"c","ok":true,"output":"done"}
+]

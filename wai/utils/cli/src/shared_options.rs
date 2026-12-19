@@ -61,6 +61,3 @@ pub struct SharedCliOptions {
     #[arg(long = "add-dir", value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     pub add_dir: Vec<PathBuf>,
 }
-
-impl SharedCliOptions {
-}

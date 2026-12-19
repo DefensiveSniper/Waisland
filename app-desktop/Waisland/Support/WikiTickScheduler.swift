@@ -26,12 +26,12 @@ final class WikiTickScheduler {
         self.timer = timer
     }
 
-    func stop() {
+    func stop(wait: Bool = false) {
         timer?.invalidate()
         timer = nil
         pendingKicks.forEach { $0.cancel() }
         pendingKicks = []
-        if let running, running.isRunning { running.terminate() }
+        if let running { EvolvePipelineRunner.stopProcesses([running], wait: wait) }
         running = nil
     }
 
@@ -39,6 +39,7 @@ final class WikiTickScheduler {
     /// 收件箱的「写稳」判定要两次扫描看到同一大小(或静置满 2 分钟),新文件第一次被看到时
     /// 只记大小不消费,所以跑两次:delay 秒一次,再隔 90 秒一次。
     func kick(after delay: TimeInterval = 45) {
+        guard timer != nil else { return }
         pendingKicks.forEach { $0.cancel() }
         pendingKicks = [delay, delay + 90].map { at in
             let item = DispatchWorkItem { Task { @MainActor in WikiTickScheduler.shared.runNow() } }
@@ -48,6 +49,7 @@ final class WikiTickScheduler {
     }
 
     private func runNow() {
+        guard timer != nil else { return }
         guard UserDefaults.standard.bool(forKey: SettingsKeys.evolveEnabled) else { return }
         if let running, running.isRunning { return }
         guard let script = AppPaths.toolScript("wiki/wk_run.py") else { return }

@@ -10,14 +10,14 @@ enum PreviewWebBridge {
         guard let dict = body as? [String: Any],
               let selection = dict["selection"] as? [String: Any],
               let text = selection["text"] as? String, !text.isEmpty,
-              let first = rect(selection["first"]),
-              let last = rect(selection["last"]) else { return nil }
+              let first = selectionRect(selection["first"]),
+              let last = selectionRect(selection["last"]) else { return nil }
         let target: PageReply.Target = (selection["label"] as? String).map { .range(label: $0, text: text) }
             ?? .text(text)
         return PageReply.Anchor(target: target, first: first, last: last)
     }
 
-    private static func rect(_ value: Any?) -> CGRect? {
+    static func selectionRect(_ value: Any?) -> CGRect? {
         guard let box = value as? [String: Any],
               let x = box["x"] as? Double, let y = box["y"] as? Double,
               let width = box["width"] as? Double, let height = box["height"] as? Double else { return nil }

@@ -113,27 +113,13 @@ enum ProviderTester {
         }
     }
 
-    /// 回环地址绕过系统代理，远程提供商跟随系统代理，与 ModelFetcher 保持一致。
-    private static let directSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [
-            kCFNetworkProxiesHTTPEnable as String: false,
-            kCFNetworkProxiesHTTPSEnable as String: false,
-        ]
-        config.timeoutIntervalForRequest = 60
-        return URLSession(configuration: config)
-    }()
-
-    private static let proxiedSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 60
-        return URLSession(configuration: config)
-    }()
+    private static let directSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: true, requestTimeout: 60))
+    private static let proxiedSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: false, requestTimeout: 60))
 
     private static func session(for url: URL) -> URLSession {
-        let host = (url.host ?? "").lowercased()
-        let loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
-        return loopback ? directSession : proxiedSession
+        NetworkPolicy.isLoopback(url) ? directSession : proxiedSession
     }
 
     /// 发起一次最小生成请求并归纳结论。任何异常都收敛为 Outcome，不向上抛。

@@ -452,7 +452,7 @@ enum SnapshotRenderer {
             ]
             vm.isBusy = true
             vm.activity = "编辑文件…"
-            vm.activeChat.queuedInputs = [QueuedInput(text: "顺便把设置页的字号也调小一点", attachments: [])]
+            vm.activeChat.unsentInputs = [UnsentInput(text: "顺便把设置页的字号也调小一点", attachments: [])]
             let done = ChatSession(agent: EchoAgentBridge(), permissionMode: .auto)
             done.messages = [ChatMessage(role: .user, text: "查竞品定价")]
             done.unread = true
@@ -1178,7 +1178,7 @@ enum SnapshotRenderer {
     }
 
     /// 左翼精灵单体图：无窗框、纯岛黑底，放大到 cell 20pt 让像素格清晰可数。
-    /// 精灵是逐帧动画，抓到的是随机一相（步态两帧的图谱见 docs/island-brand-sprite.md）。
+    /// 动画精灵的截图只记录当前帧。
     @MainActor
     private static func captureSprite(_ state: SessionDotState, name: String, dir: URL) {
         guard wanted(name) else { return }

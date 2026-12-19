@@ -295,30 +295,6 @@ private struct PressReportingStyle: ButtonStyle {
     }
 }
 
-/// 面板里可点的一行:hover 同侧边栏会话行,按下再深一点。
-struct BoardRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.deskRowHover(pressed: configuration.isPressed)
-    }
-}
-
-/// 卡片里的一行:hover 铺一层圆角浅底,与侧边栏会话行同形同色;底色向两侧各伸 8pt,文字仍和标题对齐。
-/// 行放在滚动区里时,滚动区要左右各外扩 8pt,不然圆角被裁成直角。
-struct DeskRowHover: ViewModifier {
-    var pressed = false
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(pressed ? DeskInk.selection : hovering ? DeskInk.hover : .clear))
-            .padding(.horizontal, -8)
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-    }
-}
-
 /// 轻量可点击行:用纯 SwiftUI 绘制悬停底色与点击响应,不创建 AppKit Button 焦点环代理视图;滚动期间忽略新悬停避免逐帧状态重绘。
 struct DeskTapRow: ViewModifier {
     let action: () -> Void
@@ -339,10 +315,6 @@ struct DeskTapRow: ViewModifier {
 }
 
 extension View {
-    func deskRowHover(pressed: Bool = false) -> some View {
-        modifier(DeskRowHover(pressed: pressed))
-    }
-
     func deskTapRow(action: @escaping () -> Void) -> some View {
         modifier(DeskTapRow(action: action))
     }

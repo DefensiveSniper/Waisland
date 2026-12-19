@@ -186,7 +186,7 @@ extension SurfaceState {
         center.wake(chat)
         let generation = chat.beginTurn()
         center.renderCompaction(.started, in: chat)
-        var reachedTerminalState = false
+        var reason = ChatSession.EndReason.interrupted
 
         do {
             let events = try await chat.agent.compactThread()
@@ -194,12 +194,12 @@ extension SurfaceState {
                 guard chat.turnGeneration == generation else { return }
                 center.renderCompaction(event, in: chat)
                 if event.isTerminal {
-                    reachedTerminalState = true
+                    reason = event == .completed ? .success : .failed
                     break
                 }
             }
             guard chat.turnGeneration == generation else { return }
-            if !reachedTerminalState && !Task.isCancelled {
+            if reason == .interrupted && !Task.isCancelled {
                 center.renderCompaction(.failed("未收到压缩完成事件"), in: chat)
             }
         } catch {
@@ -208,12 +208,9 @@ extension SurfaceState {
         }
 
         guard chat.turnGeneration == generation else { return }
-        chat.endTurn()
+        center.settleTurn(chat, reply: nil, reason: reason)
         if chat.activity == "压缩中…" { chat.activity = nil }
-        // 压缩期间排队的消息接着发;没有的话主会话投攒着的通知(刚压缩完,不做压缩前的记忆整理)。
-        if !center.dispatchQueuedInput(chat), chat.role == .main {
-            center.flushMainNotices()
-        }
+        center.continueAfterSettle(chat)
         if chat === selectedChat {
             reveal()
             scheduleAutoCollapse()

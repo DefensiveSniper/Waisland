@@ -125,8 +125,8 @@ footer { font-size: 12.5px; color: var(--muted); }
   <header>
     <div class="eyebrow">WAI 架构 一轮对话怎么跑完</div>
     <h1>内核会话</h1>
-    <p>内核是一个 Rust 二进制 <code>wai-app-server</code>,岛给每个会话起一个这样的进程,并且是它唯一的客户端。这一页讲进程里的会话层:一个会话怎么起来,一次轮次怎么跑完,外部指令怎么进来,轮怎么被打断和收尾,子会话怎么生出来又怎么回话。代码在 <code>wai/core/src/session/</code>、<code>state/</code>、<code>tasks/</code> 与 <code>thread_manager.rs</code>。</p>
-    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>;请求里装什么、怎么压缩、怎么从 rollout 重建在<a href="context-engineering.html">上下文工程</a>;工具怎么选、怎么执行、怎么鉴权在<a href="tool-surface.html">工具面</a>。</div>
+    <p>内核是一个 Rust 二进制 <code>wai-app-server</code>,桌面端按二进制路径复用一个进程，各会话的桥共用 stdio。这一页讲进程里的会话层:一个会话怎么起来,一次轮次怎么跑完,外部指令怎么进来,轮怎么被打断和收尾,子会话怎么生出来又怎么回话。代码在 <code>wai/core/src/session/</code>、<code>state/</code>、<code>tasks/</code> 与 <code>thread_manager.rs</code>。</p>
+    <div class="stamp">2026 年 12 月 15 日更新。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>;请求里装什么、怎么压缩、怎么从 rollout 重建在<a href="context-engineering.html">上下文工程</a>;工具怎么选、怎么执行、怎么鉴权在<a href="tool-surface.html">工具面</a>。</div>
     <div class="facts">
       <div class="fact"><b>20 种</b><span>提交环分派的 Op</span></div>
       <div class="fact"><b>512</b><span>提交通道容量,事件通道无界</span></div>
@@ -163,7 +163,7 @@ footer { font-size: 12.5px; color: var(--muted); }
 
   <section id="s-identity" aria-labelledby="h-identity">
     <h2 id="h-identity">三层身份</h2>
-    <p>同一个会话在代码里有好几个名字,各管一段,混着看会读不懂调用链。协议上叫 thread(线程),代码里叫 session(会话),两者是同一层。<code>SessionId</code> 只在多智能体树里和 <code>ThreadId</code> 分开:根线程用自己的 id 当 <code>SessionId</code>,它派生的子线程都沿用根的这一个。岛是一会话一进程,线程表里通常只有一条根线程,出现第二条基本就是子智能体。</p>
+    <p>同一个会话在代码里有好几个名字,各管一段,混着看会读不懂调用链。协议上叫 thread(线程),代码里叫 session(会话),两者是同一层。<code>SessionId</code> 只在多智能体树里和 <code>ThreadId</code> 分开:根线程用自己的 id 当 <code>SessionId</code>,它派生的子线程都沿用根的这一个。同一线程表能容纳多个根。响应按请求 ID 回到发起者，通知和服务端请求按线程 ID 分发。子线程按父子关系找到所属桥，携带未知线程 ID 的消息不得转交其他会话。</p>
     <figure data-graph="identity"></figure>
     <div class="table-scroll">
       <table>
@@ -213,7 +213,7 @@ footer { font-size: 12.5px; color: var(--muted); }
         </tbody>
       </table>
     </div>
-    <div class="callout"><p>启动预热只在模型客户端开着 Responses WebSocket 时才干活。岛给每个提供商下的 <code>-c</code> 里都有 <code>supports_websockets=false</code>,所以这条路径在 Waisland 里恒空转,第一轮拿不到预热连接,读代码时不必把它当热路径。</p><div class="refs">session_startup_prewarm.rs:94 AppServerBridge.swift:883</div></div>
+    <div class="callout"><p>启动预热只在模型客户端开着 Responses WebSocket 时才干活。岛给每个提供商下的 <code>-c</code> 里都有 <code>supports_websockets=false</code>,所以这条路径在 Waisland 里恒空转,第一轮拿不到预热连接,读代码时不必把它当热路径。</p><div class="refs">session_startup_prewarm.rs:94 AppServerBridge+Configuration.swift:225</div></div>
   </section>
 
   <section id="s-loop" aria-labelledby="h-loop">
@@ -321,8 +321,8 @@ footer { font-size: 12.5px; color: var(--muted); }
       </table>
     </div>
     <div class="refs">session/mod.rs:221 session/mod.rs:3180 session/handlers.rs:210</div>
-    <p>由此有两条对上层很重要的结论。第一,在活动轮上再发一次 <code>turn/start</code> 不会起第二轮,而是插进当前轮。第二,app-server 另有显式的 <code>turn/steer</code>,带 <code>expectedTurnId</code> 作前置条件;岛的插话走的就是它,轮已经换了会被内核明确拒绝,而不是误插进别的轮。岛在观察信号轮上不插话,用户的话排到下一轮。</p>
-    <div class="refs">request_processors/turn_processor.rs:707 AppServerBridge.swift:2419 AppServerBridge.swift:2423</div>
+    <p>由此有两条对上层很重要的结论。第一,在活动轮上再发一次 <code>turn/start</code> 不会起第二轮,而是插进当前轮。第二,app-server 另有显式的 <code>turn/steer</code>,带 <code>expectedTurnId</code> 作前置条件;岛的插话走的就是它,轮已经换了会被内核明确拒绝,而不是误插进别的轮。观察信号轮只读，用户输入保留为草稿，由用户主动发送。</p>
+    <div class="refs">request_processors/turn_processor.rs:707 AppServerBridge.swift:656 AppServerBridge.swift:660</div>
 
     <h3>待办输入什么时候被吸走</h3>
     <p>轮层每次请求前把待办输入抽干并写进历史,但有两处例外:一是本轮刚开始而且自带输入,先让本轮自带的输入被采样,否则用户消息会被自己插队;二是刚做完轮内压缩而模型还要续,先让模型或工具把被打断的话说完,再放插话进来。抽干时 mailbox 来信跟在待办输入后面一起进来,前提是 mailbox 相位允许。</p>
@@ -388,8 +388,9 @@ footer { font-size: 12.5px; color: var(--muted); }
     <h3>关停</h3>
     <p><code>Op::Shutdown</code> 的善后顺序是固定的:以 <code>Interrupted</code> 中断活动轮,杀掉后台终端进程,关 code mode 运行时,自己持有 MCP 连接时关掉它们,关 guardian 复核会话,通知扩展线程停止,flush 并关线程持久化,最后发 <code>ShutdownComplete</code>。提交通道被关闭时也跑前面的运行时善后和扩展通知,只少了持久化收尾和 <code>ShutdownComplete</code>。</p>
     <div class="refs">session/handlers.rs:562 session/handlers.rs:571 session/handlers.rs:592 session/handlers.rs:615</div>
-    <p>岛结束一个会话时先关内核的 stdin 写端,等两秒,再依次升级到 SIGTERM 和 SIGKILL。关写端走的是内核「没有连接就退出」的正常路径:app-server 的主循环退出后,对线程表里每条线程提交 <code>Op::Shutdown</code>,每条最多等 10 秒。直接发 SIGTERM 收不住内核派生的命令进程,它们 setsid 过,不在内核的进程组里,会脱离成孤儿继续执行。</p>
-    <div class="refs">AppServerBridge.swift:641 AppServerBridge.swift:670 app-server/src/lib.rs:765 request_processors/thread_processor.rs:911 core/src/thread_manager.rs:766</div>
+    <p>关闭会话时，桥先解除线程绑定。其他租约仍在时，守护进程发送 <code>thread/unsubscribe</code> 并设置 <code>unload: true</code>。根线程没有订阅者后，服务端先关闭根，再反复收集并卸载已加载的后代，覆盖关闭期间完成的派生。关闭超时的实例保持卸载标记，回收任务只清理同一实例。恢复同一 ID 必须等待卸载结果。</p>
+    <p>最后一个租约释放或应用退出时才关闭共享进程的 stdin。EOF 让内核有机会回收独立进程组里的后台命令。默认等待两秒后仍未退出时依次发送 SIGTERM 和 SIGKILL。</p>
+    <div class="refs">SharedAppServerDaemon.swift:382 AppServerBridge.swift:411 thread_processor.rs:772 request_processors/thread_lifecycle.rs:437</div>
   </section>
 
   <section id="s-settings" aria-labelledby="h-settings">
@@ -412,10 +413,10 @@ footer { font-size: 12.5px; color: var(--muted); }
 
     <h3>观察信号轮的只读姿态</h3>
     <p>岛把屏幕上筛出来的观察信号交给主会话时,在 <code>turn/start</code> 里带 <code>readOnlyTools=true</code>,同时把审批策略和权限压到询问档,下一轮再按用户的档位重新下发。内核在这一轮里做四件事:不挂执行命令的工具,不挂 computer 工具,不派子智能体,不给联网搜索和生图;MCP 工具和岛内工具凡是没有 <code>readOnlyHint</code> 注解的一律拒绝,连记住的自动批准也不算数。岛这边对这一轮自己线程上来的审批请求直接回拒。详见<a href="observation-signal-pipeline.html">观察信号漏斗</a>。</p>
-    <div class="refs">AppServerBridge.swift:2334 request_processors/turn_processor.rs:379 v2/turn.rs:91 tools/spec_plan.rs:270 tools/spec_plan.rs:680 tools/spec_plan.rs:735 tools/spec_plan.rs:860 core/src/mcp_tool_call.rs:280 core/src/mcp_tool_call.rs:1166 AppServerBridge.swift:1331</div>
+    <div class="refs">AppServerBridge+Configuration.swift:313 request_processors/turn_processor.rs:379 v2/turn.rs:91 tools/spec_plan.rs:270 tools/spec_plan.rs:680 tools/spec_plan.rs:735 tools/spec_plan.rs:860 core/src/mcp_tool_call.rs:280 core/src/mcp_tool_call.rs:1166 AppServerBridge+Interaction.swift:6</div>
 
     <div class="bounds">
-      <div class="bound"><h3>改设置不重建线程</h3><p>权限档切换只要带在下一次 <code>turn/start</code> 里,线程原地不动。岛只在切档后的第一轮带姿态覆盖,和这一轮原子:覆盖失败就整轮失败。</p><div class="refs">AppServerBridge.swift:2322</div></div>
+      <div class="bound"><h3>改设置不重建线程</h3><p>权限档切换只要带在下一次 <code>turn/start</code> 里,线程原地不动。岛只在切档后的第一轮带姿态覆盖,和这一轮原子:覆盖失败就整轮失败。</p><div class="refs">AppServerBridge+Configuration.swift:305</div></div>
       <div class="bound"><h3>对已加载线程 resume 不吃覆盖</h3><p>线程还在内存里、又有订阅者或正在跑时,<code>thread/resume</code> 带的配置覆盖只打一条日志就被忽略;只有没人订阅、空闲也没在跑的缓存线程,才先关掉再冷恢复。靠 resume 改权限档会安静地不生效。</p><div class="refs">request_processors/thread_processor.rs:2757 request_processors/thread_processor.rs:2779 core/src/thread_manager.rs:1230</div></div>
       <div class="bound"><h3>插话时的设置落到会话,不改当前轮</h3><p>当前轮的 <code>TurnContext</code> 早已定格,这一次带来的设置要等下一轮才体现。</p><div class="refs">session/turn_context.rs:592</div></div>
     </div>
@@ -439,7 +440,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <h3>版本解析</h3>
     <p><code>MultiAgentVersion</code> 有 <code>Disabled</code>、<code>V1</code>、<code>V2</code> 三态,每个会话只解析一次。它跟着 rollout 走:每轮写进 rollout 的 <code>TurnContext</code> 条目都带着它,恢复或 fork 时先看 session_meta,再看最近一条 <code>TurnContext</code>,两处都没有的老线程一律钉 <code>V1</code>,保持工具面不变;新线程在第一次建轮时定,模型信息里指定的优先,其次由 feature 开关推导:<code>multi_agent_v2</code> 开着是 V2,否则 <code>multi_agent</code> 开着是 V1,都关是 <code>Disabled</code>。</p>
     <div class="refs">session/mod.rs:405 session/mod.rs:419 protocol/src/protocol.rs:2442 session/turn_context.rs:348 session/mod.rs:2620 core/src/config/mod.rs:1219</div>
-    <div class="callout"><p>Waisland 的新线程是 V2:岛起内核时显式下 <code>features.multi_agent_v2=true</code>(这个 feature 的默认值是关)。V2 下每个会话最多 4 条线程,根线程占一条,所以子线程至多 3 个;名额在 <code>close_agent</code> 关掉子线程或子线程死掉时才归还,跑完一轮但没关的子线程照样占着名额。</p><div class="refs">AppServerBridge.swift:947 features/src/lib.rs:854 core/src/config/mod.rs:180 core/src/config/mod.rs:1248 agent/registry.rs:80 agent/control/legacy.rs:22</div></div>
+    <div class="callout"><p>Waisland 的新线程是 V2:岛在线程配置中显式下发 <code>features.multi_agent_v2=true</code>(这个 feature 的默认值是关)。V2 下每个会话最多 4 条线程,根线程占一条,所以子线程至多 3 个;名额在 <code>close_agent</code> 关掉子线程或子线程死掉时才归还,跑完一轮但没关的子线程照样占着名额。</p><div class="refs">AppServerBridge+Configuration.swift:230 features/src/lib.rs:854 core/src/config/mod.rs:180 core/src/config/mod.rs:1248 agent/registry.rs:80 agent/control/legacy.rs:22</div></div>
 
     <h3>子线程怎么回话</h3>
     <p>V2 子线程的一轮一进终态,内核就给直接父线程发一条回执。终态有两种:这一轮走到 <code>TurnComplete</code>(以模型错误收场的轮也算),或者被新工作顶掉而中止;子线程被中断不算终态,不发回执。回执的 <code>trigger_turn</code> 是 false,内核只把它排进父线程的 mailbox,不叫醒父线程。来信不是事件而是历史条目:出队时转成 <code>ResponseItem</code>,进下一次请求的 input。</p>
@@ -468,11 +469,14 @@ footer { font-size: 12.5px; color: var(--muted); }
 
   <section id="s-island" aria-labelledby="h-island">
     <h2 id="h-island">岛这一侧怎么对上轮次</h2>
-    <p>岛给每个会话的生命周期只留一个归约点 <code>SessionPhase</code>,五个取值按优先级算出来:挂着审批卡或问答卡是 <code>awaitingUser</code>,换提供商或模型、内核重启中是 <code>reconfiguring</code>,一轮在跑(含手动压缩)是 <code>running</code>,进程停了但线程 id 留着是 <code>dormant</code>,其余是 <code>idle</code>。一轮的开与收只有 <code>beginTurn</code> 和 <code>endTurn</code> 两个入口:前者把代际加一并置忙,后者回到不忙并一次性交还本轮登记的回调,重复调用拿到空值,回调因此只执行一次。</p>
+    <p>岛给每个会话的生命周期只留一个归约点 <code>SessionPhase</code>,五个取值按优先级算出来:挂着审批卡或问答卡是 <code>awaitingUser</code>,换提供商或模型、内核重启中是 <code>reconfiguring</code>,一轮在跑(含手动压缩)是 <code>running</code>,会话休眠且保留线程 id是 <code>dormant</code>,其余是 <code>idle</code>。一轮的开与收只有 <code>beginTurn</code> 和 <code>endTurn</code> 两个入口:前者把代际加一并置忙,后者回到不忙并一次性交还本轮登记的回调,重复调用拿到空值,回调因此只执行一次。</p>
     <div class="refs">ChatSession.swift:16 ChatSession.swift:187 ChatSession.swift:250 ChatSession.swift:262</div>
     <figure data-graph="island"></figure>
     <p>和内核的对应关系是这样的:岛在发 <code>turn/start</code> 之前就 <code>beginTurn</code>,内核受理后回来的 turn id 记成活动轮,停止时按它发 <code>turn/interrupt</code>。内核的 <code>TurnComplete</code> 和 <code>TurnAborted</code> 在 app-server 里都变成 <code>turn/completed</code>,状态分别是 completed(或带错误时的 failed)和 interrupted;岛的读取端在 <code>turn/completed</code> 上结束本轮的事件流,会话层收到结束信号就 <code>endTurn</code>。流没走到结束信号就断了,会话层也兜底 <code>endTurn</code>,不把本轮的回调挂到下一轮上。</p>
-    <div class="refs">SessionCenter+Turn.swift:39 SessionCenter+Turn.swift:181 SessionCenter+Turn.swift:233 AppServerBridge.swift:1214 bespoke_event_handling.rs:976</div>
+    <p>桌面端由 <code>runAgentTurn</code> 启动回复流，<code>consumeTurn</code> 按序消费事件。插话回显切换消息目标，同一轮沿用整轮正文。正常终态和流提前关闭都经过 <code>settleTurn</code>，再由对应分支发布结果。</p>
+    <p>Code Mode 的执行单元由线程持有。让出控制权后，后续回合仍可等待结果。收到终态时，桥接层取出源码生成最终步骤，嵌套步骤只保留关联 ID。工具完成和归属通知以调用 ID 配对，回合结束时释放已结束单元的剩余关联。线程解绑时释放整份索引。后台命令的条件等待与报告走独立通道。</p>
+    <div class="refs">AppServerBridge+CodeMode.swift:35 SessionCenter+TurnEvents.swift:31 SessionCenter+TurnTranscript.swift:65 SessionCenter+Turn.swift:10</div>
+    <div class="refs">SessionCenter+Turn.swift:39 SessionCenter+TurnOutcome.swift:10 SessionCenter+TurnOutcome.swift:113 AppServerBridge+Events.swift:115 bespoke_event_handling.rs:976</div>
   </section>
 
   <section id="s-locks" aria-labelledby="h-locks">
@@ -990,7 +994,7 @@ var GRAPHS = {
       { id: "mcp", c: 0, r: 2, kind: "ext", label: "MCP 第二段", sub: "换成真连接",
         what: ["持有连接的会话才启动 MCP;标了 required 的服务器起不来,整个会话起不来。"], refs: ["session/session.rs:1062", "session/session.rs:1144"] },
       { id: "pre", c: 1, r: 2, kind: "det", label: "启动预热", sub: "WebSocket",
-        what: ["只在模型客户端开着 Responses WebSocket 时干活。", "岛下了 `supports_websockets=false`,这里恒空转。"], refs: ["session_startup_prewarm.rs:94", "AppServerBridge.swift:883"] },
+        what: ["只在模型客户端开着 Responses WebSocket 时干活。", "岛下了 `supports_websockets=false`,这里恒空转。"], refs: ["session_startup_prewarm.rs:94", "AppServerBridge+Configuration.swift:225"] },
       { id: "hist", c: 2, r: 2, kind: "store", label: "重放初始历史", sub: "record_initial_history",
         what: ["新建与清空推迟到第一轮再注入初始上下文。", "恢复与 fork 从 rollout 重建,回填 token 用量。"], refs: ["session/session.rs:1159", "session/mod.rs:1134"] },
       { id: "loop", c: 3, r: 2, kind: "kernel", label: "拉起提交环", sub: "submission_loop",
@@ -1028,7 +1032,7 @@ var GRAPHS = {
     start: "isl",
     nodes: [
       { id: "isl", c: 0, r: 0, kind: "island", label: "岛", sub: "turn/start",
-        what: ["带上输入、姿态覆盖、协作模式、effort 和附加上下文。"], refs: ["AppServerBridge.swift:2376"] },
+        what: ["带上输入、姿态覆盖、协作模式、effort 和附加上下文。"], refs: ["AppServerBridge.swift:608"] },
       { id: "as", c: 1, r: 0, kind: "ext", label: "app-server", sub: "Op::UserInput",
         what: ["把请求参数折成 `thread_settings` 和 `Op::UserInput`。", "返回的提交 id 就是这一轮的 turn id。"], refs: ["request_processors/turn_processor.rs:379", "request_processors/turn_processor.rs:390"] },
       { id: "q", c: 2, r: 0, kind: "store", label: "提交通道", sub: "bounded 512",
@@ -1115,7 +1119,7 @@ var GRAPHS = {
       { id: "task", kind: "kernel", label: "任务体", sub: "tokio 任务", what: ["`start_task` spawn 出来的任务,跑 `SessionTask::run`。"], refs: ["tasks/mod.rs:329"] },
       { id: "sess", kind: "kernel", label: "Session", sub: "on_task_finished", what: ["摘任务、消化残留输入、算 token、发 `TurnComplete`、清活动轮。"], refs: ["tasks/mod.rs:484"] },
       { id: "as", kind: "ext", label: "app-server", sub: "事件映射", what: ["把 `TurnComplete` 映射成 `turn/completed`,有错误时状态为 failed。"], refs: ["bespoke_event_handling.rs:174"] },
-      { id: "isl", kind: "island", label: "岛", sub: "SessionCenter", what: ["收到结束信号 `endTurn`,回到不忙。"], refs: ["SessionCenter+Turn.swift:181"] }
+      { id: "isl", kind: "island", label: "岛", sub: "SessionCenter", what: ["收到结束信号 `endTurn`,回到不忙。"], refs: ["SessionCenter+TurnOutcome.swift:10"] }
     ],
     msgs: [
       { from: "task", to: "task", label: "run 返回末条消息", note: "任务体的 `run()` 返回本轮最后一条助手消息。" },
@@ -1137,7 +1141,7 @@ var GRAPHS = {
     start: "user",
     nodes: [
       { id: "user", c: 0, r: 0, kind: "user", label: "用户插话", sub: "turn/steer",
-        what: ["岛带 `expectedTurnId` 发 `turn/steer`;轮已换会被拒。"], refs: ["AppServerBridge.swift:2431"] },
+        what: ["岛带 `expectedTurnId` 发 `turn/steer`;轮已换会被拒。"], refs: ["AppServerBridge.swift:663"] },
       { id: "steer", c: 1, r: 0, kind: "det", label: "steer_input", sub: "四条拒绝理由",
         what: ["检查活动轮、轮 id、轮类型和输入是否为空,通过才排进待办输入。"], refs: ["session/mod.rs:3180"] },
       { id: "pend", c: 2, r: 0, kind: "store", label: "待办输入", sub: "TurnState 轮级",
@@ -1213,7 +1217,7 @@ var GRAPHS = {
       { id: "sess", kind: "kernel", label: "Session", sub: "等待器入口", what: ["建 oneshot,把发送端挂进当前轮,发审批事件。"], refs: ["session/mod.rs:1936"] },
       { id: "ts", kind: "store", label: "TurnState", sub: "pending_approvals", what: ["按 `call_id` 存发送端;同键再挂会覆盖并打 warn。"], refs: ["state/turn.rs:84"] },
       { id: "as", kind: "ext", label: "app-server", sub: "服务端请求", what: ["把审批事件变成发给岛的 `requestApproval` 请求,把应答变回 Op。"], refs: ["bespoke_event_handling.rs:372"] },
-      { id: "isl", kind: "island", label: "岛", sub: "审批卡", what: ["弹审批卡;观察信号轮上本线程的审批直接回拒。"], refs: ["AppServerBridge.swift:1331"] }
+      { id: "isl", kind: "island", label: "岛", sub: "审批卡", what: ["弹审批卡;观察信号轮上本线程的审批直接回拒。"], refs: ["AppServerBridge+Interaction.swift:6"] }
     ],
     msgs: [
       { from: "tool", to: "sess", label: "request_command_approval", note: "工具执行器请求裁决,键是 `call_id`,execve 拦截的子命令用 `approval_id`。" },
@@ -1286,7 +1290,7 @@ var GRAPHS = {
     start: "tp",
     nodes: [
       { id: "tp", c: 0, r: 0, kind: "island", label: "turn/start 参数", sub: "姿态 模型 effort",
-        what: ["切档后的第一轮带审批策略和权限;观察信号轮带 `readOnlyTools`。"], refs: ["AppServerBridge.swift:2322", "AppServerBridge.swift:2334"] },
+        what: ["切档后的第一轮带审批策略和权限;观察信号轮带 `readOnlyTools`。"], refs: ["AppServerBridge+Configuration.swift:305", "AppServerBridge+Configuration.swift:313"] },
       { id: "ov", c: 1, r: 0, kind: "ext", label: "设置覆盖", sub: "thread_settings",
         what: ["app-server 把参数折成 `ThreadSettingsOverrides`,只读开关单独塞进去。"], refs: ["request_processors/turn_processor.rs:359", "request_processors/turn_processor.rs:379"] },
       { id: "up", c: 2, r: 0, kind: "det", label: "设置更新", sub: "SessionSettingsUpdate",
@@ -1334,7 +1338,7 @@ var GRAPHS = {
       { id: "fold", c: 0, r: 2, kind: "main", label: "父消化回执", sub: "下一次请求带上",
         what: ["父正在跑一轮且相位允许:回执并进下一次请求。", "父空闲:等到下一次开轮时一并搬进来。"], refs: ["session/input_queue.rs:172", "tasks/mod.rs:285"] },
       { id: "isl", c: 2, r: 2, kind: "island", label: "岛收到终态", sub: "子线程 turn/completed",
-        what: ["子线程的事件走同一条连接,岛按 threadId 认出是子线程。"], refs: ["AppServerBridge.swift:1124"] },
+        what: ["子线程的事件走同一条连接,岛按 threadId 认出是子线程。"], refs: ["AppServerBridge+Background.swift:48"] },
       { id: "notice", c: 1, r: 2, kind: "island", label: "postToMain", sub: "只给主会话",
         what: ["主会话的子智能体完成或失败,岛投一条通知;主会话空闲时立即起一轮静默通知轮。"], refs: ["SessionCenter+Background.swift:74", "SessionCenter+Sessions.swift:79"] }
     ],
@@ -1370,12 +1374,12 @@ var GRAPHS = {
         what: ["`beginTurn` 置忙,代际加一;手动压缩同样走它。"], refs: ["ChatSession.swift:250"] },
       { id: "wait", c: 2, r: 0, kind: "island", label: "awaitingUser", sub: "挂着审批或问答卡",
         what: ["优先级最高:挂着 `pendingApproval` 或 `pendingUserInput` 就是它。"], refs: ["ChatSession.swift:188"] },
-      { id: "dorm", c: 0, r: 1, kind: "island", label: "dormant", sub: "进程已停,线程留着",
-        what: ["侧聊和工单空闲且没有后台工作时休眠:掐断进程,线程 id 留着。", "唤醒时后台起进程并 `thread/resume`。主会话不休眠。"], refs: ["ChatSession.swift:20", "SessionCenter+Sessions.swift:150", "SessionCenter+Sessions.swift:160"] },
+      { id: "dorm", c: 0, r: 1, kind: "island", label: "dormant", sub: "休眠，保留线程 ID",
+        what: ["侧聊和工单空闲且没有后台工作时休眠:释放线程租约,线程 id 留着。", "唤醒时等待卸载完成再调用  `thread/resume`。主会话不休眠。"], refs: ["ChatSession.swift:20", "SessionCenter+Sessions.swift:150", "SessionCenter+Sessions.swift:160"] },
       { id: "reconf", c: 2, r: 1, kind: "island", label: "reconfiguring", sub: "换提供商或模型",
-        what: ["内核重启中;旧进程完整退出后才起新进程。"], refs: ["ChatSession.swift:18", "AppServerBridge.swift:654"] },
+        what: ["切换模型或提供商时只重载对应线程。进程级环境变化由守护进程协调重启。"], refs: ["AppServerBridge.swift:189", "SharedAppServerDaemon.swift:240"] },
       { id: "kern", c: 1, r: 1, kind: "ext", label: "turn/completed", sub: "三种状态",
-        what: ["`TurnComplete` 映射成 completed 或 failed,`TurnAborted` 映射成 interrupted。", "岛的读取端在这里结束本轮事件流。"], refs: ["bespoke_event_handling.rs:976", "AppServerBridge.swift:1214"] }
+        what: ["`TurnComplete` 映射成 completed 或 failed,`TurnAborted` 映射成 interrupted。", "岛的读取端在这里结束本轮事件流。"], refs: ["bespoke_event_handling.rs:976", "AppServerBridge+Events.swift:115"] }
     ],
     edges: [
       { from: "idle", to: "run", ox: -10, ix: -10, label: "beginTurn" },

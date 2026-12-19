@@ -69,8 +69,9 @@ struct JobsSettingsPage: View {
                         Text("定时任务 \(jobs.count)")
                         Spacer()
                         Button {
-                            let fresh = ScheduledJob(id: JobStore.slug(from: "job"), title: "",
+                            var fresh = ScheduledJob(id: JobStore.slug(from: "job"), title: "",
                                                      schedule: .interval(everyMinutes: 60), prompt: "")
+                            fresh.createdModel = JobModel.capture(vm.selectedChat)
                             editingID = nil
                             draftSnapshot = fresh
                             draft = fresh
@@ -98,7 +99,7 @@ struct JobsSettingsPage: View {
 
                     AccordionReveal(isExpanded: draft != nil) {
                         if let snap = draftSnapshot {
-                            JobEditor(job: snap, builtin: false, isNew: true) { edit in
+                            JobEditor(job: snap, mainChat: vm.center.mainChat, builtin: false, isNew: true) { edit in
                                 // 没写进去就留着编辑区,刚填的不丢
                                 let written = edit.map { create($0.saved) } ?? true
                                 if written { self.draft = nil }
@@ -124,7 +125,7 @@ struct JobsSettingsPage: View {
                                 .frame(height: 1)
                                 .padding(.leading, 12)
                         }
-                        JobRow(job: job,
+                        JobRow(job: job, mainChat: vm.center.mainChat,
                                muted: job.id == ScheduledJob.proactiveCheckID && proactivity != "high",
                                running: runningJobIDs.contains(job.id),
                                editing: editingID == job.id,
@@ -186,6 +187,7 @@ struct JobsSettingsPage: View {
     /// 新任务的基线从保存这一刻起算:点「新建」之后才过去的时刻不补跑。
     private func create(_ job: ScheduledJob) -> Bool {
         var job = job
+        job.createdModel = JobModel.capture(vm.selectedChat)
         job.scheduleUpdatedAt = Date()
         return JobStore.upsert(job)
     }
@@ -198,6 +200,7 @@ struct JobsSettingsPage: View {
             if saved.title != opened.title { $0.title = saved.title }
             if saved.prompt != opened.prompt { $0.prompt = saved.prompt }
             if saved.scratch != opened.scratch { $0.scratch = saved.scratch }
+            if saved.selectedModel != opened.selectedModel { $0.selectedModel = saved.selectedModel }
             if saved.report != opened.report { $0.report = saved.report }
             let schedule = saved.schedule != opened.schedule ? saved.schedule : $0.schedule
             let constraints = saved.constraints != opened.constraints ? saved.constraints : $0.constraints
@@ -238,7 +241,10 @@ struct JobsSettingsPage: View {
 
     private func delete(_ job: ScheduledJob) {
         guard job.id != ScheduledJob.proactiveCheckID else { return }
-        _ = JobStore.remove(id: job.id)
+        guard vm.center.jobRuns[job.id] == nil, JobStore.remove(id: job.id) else {
+            vm.center.noteSystem("请先停止运行中的任务，再删除")
+            return
+        }
         editingID = nil
         reload()
     }
@@ -362,6 +368,7 @@ private struct AccordionRevealLayout: SwiftUI.Layout, Animatable {
 /// 一行:标题、节奏标签、例外/已执行徽标、悬停操作(立刻跑 / 编辑)、开关。
 private struct JobRow: View {
     let job: ScheduledJob
+    let mainChat: ChatSession
     /// 内置主动检查在非「高」档下不会跑
     let muted: Bool
     let running: Bool
@@ -417,7 +424,7 @@ private struct JobRow: View {
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             AccordionReveal(isExpanded: editing, snapImmediate: JobsSettingsPage.previewEditFirst) {
-                JobEditor(job: job, builtin: builtin, isNew: false, rearming: rearming,
+                JobEditor(job: job, mainChat: mainChat, builtin: builtin, isNew: false, rearming: rearming,
                           onDone: { edit in if let edit { onSave(edit) } else { onEdit() } },
                           onDelete: onDelete)
                 .id(rearming)
@@ -487,6 +494,8 @@ private struct JobEditor: View {
 
     @State private var job: ScheduledJob
     @State private var opened: ScheduledJob
+    @State private var providers: [ModelProvider] = []
+    let mainChat: ChatSession
     let builtin: Bool
     let isNew: Bool
     /// nil = 取消
@@ -528,13 +537,14 @@ private struct JobEditor: View {
         ("工作日白天每 15 分钟", "*/15 9-17 * * 1-5"),
     ]
 
-    init(job: ScheduledJob, builtin: Bool, isNew: Bool, rearming: Bool = false,
+    init(job: ScheduledJob, mainChat: ChatSession, builtin: Bool, isNew: Bool, rearming: Bool = false,
          onDone: @escaping (JobEdit?) -> Void, onDelete: @escaping () -> Void) {
         // 过去的排除日期不带进编辑区,也不因为少了它们就算改过规则
         var job = job
         job.constraints = job.constraints.pruned()
         _job = State(initialValue: job)
         _opened = State(initialValue: job)
+        self.mainChat = mainChat
         self.builtin = builtin
         self.isNew = isNew
         self.onDone = onDone
@@ -663,6 +673,23 @@ private struct JobEditor: View {
         return nil
     }
 
+    private var currentModel: JobModel { job.executionModel ?? JobModel.capture(mainChat) }
+
+    private func modelField(_ key: WritableKeyPath<JobModel, String>) -> Binding<String> {
+        Binding(get: { currentModel[keyPath: key] }, set: { value in
+            var choice = currentModel
+            guard choice[keyPath: key] != value else { return }
+            choice[keyPath: key] = value
+            job.selectedModel = choice
+        })
+    }
+
+    private var initialModelLabel: String {
+        guard let initial = job.createdModel else { return "跟随主会话" }
+        let provider = providers.first { $0.id == initial.providerID }?.name ?? ModelProvider.host(of: initial.baseURL)
+        return [isNew ? "当前会话" : "创建时", provider, initial.model].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private var valid: Bool {
         let titleOK = !job.title.trimmingCharacters(in: .whitespaces).isEmpty
         let promptOK = !job.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -673,6 +700,28 @@ private struct JobEditor: View {
         VStack(alignment: .leading, spacing: 9) {
             field("名称") {
                 BoxField(text: $job.title, prompt: "标题")
+            }
+
+            field("执行模型") {
+                ModelChoiceButton(followLabel: initialModelLabel, canClear: false, providers: providers,
+                                  provider: providers.first { $0.id == job.selectedModel?.providerID },
+                                  model: job.selectedModel?.model ?? "", following: job.selectedModel == nil) { id, model in
+                    job.selectedModel = providers.first { $0.id == id }.map {
+                        currentModel.selecting(model, provider: $0)
+                    }
+                }
+                DropdownPicker(selection: modelField(\.effort),
+                               options: [("", EffortCatalog.defaultLabel)] + EffortCatalog.levels.map { ($0, $0) })
+                    .fixedSize()
+                    .waiTooltip("思考强度")
+                DropdownPicker(selection: modelField(\.wireApi),
+                               options: WireRouting.all.map { ($0, WireRouting.label($0)) })
+                    .fixedSize()
+                    .waiTooltip("上游协议")
+            }
+            .onAppear { providers = ModelProviderStore.load() }
+            .onReceive(NotificationCenter.default.publisher(for: .modelProvidersChanged)) { _ in
+                providers = ModelProviderStore.load()
             }
 
             field("节奏", top: primaryMode != .interval && primaryMode != .manual) {

@@ -9,8 +9,7 @@ use super::island_common::Caller;
 use super::island_common::IslandGroup;
 use super::island_common::IslandResult;
 use super::island_common::run_python;
-
-pub(crate) const SPECS: &str = include_str!("island_specs/memory.json");
+use super::island_policy::Role;
 
 pub(crate) struct IslandMemory;
 
@@ -37,12 +36,12 @@ async fn remember(a: &Args<'_>, caller: &Caller) -> IslandResult {
     };
     let mut payload = json!({ "category": category, "key": key, "value": value });
     // 后台自动化轮没有会话角色:与岛上原先一样不带来源。
-    if !caller.lane.is_empty() {
+    if let Some(role) = caller.role {
         payload["thread"] = json!(caller.thread);
-        payload["lane"] = json!(match caller.lane.as_str() {
-            "main" => "main",
-            "bot" => "bot",
-            "job" => "job",
+        payload["lane"] = json!(match role {
+            Role::Main => "main",
+            Role::Bot => "bot",
+            Role::Job => "job",
             // 分身写的,原侧聊自己没见过:单列一类,它下一轮的增量同步才不会当成自己写的跳过。
             _ if caller.wrapup.is_some() => "wrapup",
             _ => "side",
@@ -104,7 +103,7 @@ async fn wiki_status(a: &Args<'_>) -> IslandResult {
 /// 用户在会话里说不要了:撤下一条暂扣的投稿(`wk_run.py reject`,记成「用户没有批准」),首页那条随事件流消失。
 async fn wiki_withdraw(a: &Args<'_>, caller: &Caller) -> IslandResult {
     // 要用户在场明说不要才撤:工单 bot、定时任务与后台轮没有用户在对面
-    if !matches!(caller.lane.as_str(), "main" | "side") {
+    if !matches!(caller.role, Some(Role::Main | Role::Side)) {
         return Err("只有主会话和侧聊能撤下投稿:要用户在会话里明说不要这条才行。".to_string());
     }
     let (Some(id), Some(reason)) = (a.str("id"), a.str("reason")) else {

@@ -67,34 +67,10 @@ enum ThemeSlotID: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
-enum ThemeOrnamentLevel: String, CaseIterable, Codable, Equatable, Sendable {
+enum ThemeOrnamentLevel: String, Codable, Equatable, Sendable {
     case off
     case subtle
     case full
-
-    var rank: Int {
-        switch self {
-        case .off: return 0
-        case .subtle: return 1
-        case .full: return 2
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .off: return "静默"
-        case .subtle: return "点缀"
-        case .full: return "完整"
-        }
-    }
-
-    func allows(_ required: ThemeOrnamentLevel) -> Bool {
-        self != .off && rank >= required.rank
-    }
-
-    static func parse(_ raw: String?) -> ThemeOrnamentLevel {
-        raw.flatMap(ThemeOrnamentLevel.init(rawValue:)) ?? .full
-    }
 }
 
 /// 跨 AppKit / SwiftUI 统一 sRGB 色值，支持 #RRGGBB 与 #RRGGBBAA。
@@ -329,10 +305,6 @@ struct ThemeSlotSpec: Codable, Equatable, Sendable {
     var colors: [String]?
     var accumulation: ThemeAccumulationSpec?
     var layers: [ThemeSlotSpec]?
-
-    var requiredLevel: ThemeOrnamentLevel {
-        level ?? .subtle
-    }
 
     var clampedParticleCount: Int {
         min(Self.maxParticleCount, max(0, count ?? 16))

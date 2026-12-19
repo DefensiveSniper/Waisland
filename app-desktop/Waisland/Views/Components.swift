@@ -252,8 +252,8 @@ struct PermissionPill: View {
     }
     private func menuTitle(_ m: PermissionMode) -> String {
         switch m {
-        case .ask: return "Ask：只读，只提建议不动手"
-        case .auto: return "Auto：在沙箱里自主改文件、写代码"
+        case .ask: return "Ask：默认只读，写入前询问"
+        case .auto: return "Execut：自主执行，操作本机应用前询问"
         case .bypass: return "Bypass：全权限，可以操控整台电脑"
         }
     }
@@ -295,7 +295,7 @@ struct SendButton: View {
     }
 
     var body: some View {
-        // 回答中:有字就发(插进当前轮或排队),没字才是停止。
+        // 回答中:有字就发(插进当前轮),没字才是停止。
         Button {
             (vm.isBusy && !hasText) ? vm.cancel() : vm.submit()
         } label: {

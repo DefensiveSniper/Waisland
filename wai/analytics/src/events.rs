@@ -71,9 +71,6 @@ pub(crate) enum TrackEventRequest {
     ReviewEvent(CodexReviewEventRequest),
 }
 
-impl TrackEventRequest {
-}
-
 #[derive(Serialize)]
 pub(crate) struct CodexAcceptedLineFingerprintsEventParams {
     pub(crate) event_type: &'static str,

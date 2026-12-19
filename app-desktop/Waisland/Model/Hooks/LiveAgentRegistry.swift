@@ -180,11 +180,6 @@ final class LiveAgentRegistry: ObservableObject {
         }
     }
 
-    func stopSweeping() {
-        sweepTimer?.invalidate()
-        sweepTimer = nil
-    }
-
     private func scheduleSweep(after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated { self?.sweep() }

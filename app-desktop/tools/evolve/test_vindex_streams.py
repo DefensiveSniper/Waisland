@@ -2,13 +2,16 @@
 """O3 回归:skysight media/notables 流 → build_vector_index → vindex/recall。
 确定性、不出网(embed 全桩)。直接运行: python3 test_vindex_streams.py
 """
+import atexit
 import importlib
 import json
 import os
 import sys
 import tempfile
 
-TMP = tempfile.mkdtemp(prefix="vxtest-")
+_tmp = tempfile.TemporaryDirectory(prefix="vxtest-")
+atexit.register(_tmp.cleanup)
+TMP = _tmp.name
 os.environ["WAI_EVOLVE_ROOT"] = os.path.join(TMP, "evolve")     # 必须在 import 前:模块级定根
 os.environ["WAI_SKYSIGHT_ROOT"] = os.path.join(TMP, "sky")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -84,4 +87,4 @@ res3 = pipeline.build_vector_index()
 ok(res3.get("pruned") == 1 and not any(i.startswith("md_") for i in vindex.existing()),
    "流行消失 → 向量随 prune_except 自动清理(生命周期零额外代码)")
 
-print(f"\nALL PASS ({checks} checks)  root={TMP}")
+print(f"\nALL PASS ({checks} checks)")

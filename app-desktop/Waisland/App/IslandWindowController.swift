@@ -774,21 +774,14 @@ final class IslandWindowController {
         expect("done → stays answering", answering)
         expectComposerHittable("answering → composer takes clicks")
 
-        // 回答中发送:等审批时排队;轮结束后排队的消息自动起轮。
         viewModel.isBusy = true
         viewModel.activeChat.pendingApproval = ApprovalRequest(command: "git push", cwd: nil) { _ in }
-        viewModel.input = "排队的一句"
+        viewModel.input = "待确认"
         viewModel.submit()
-        let queuedOK = viewModel.activeChat.queuedInputs.count == 1 && viewModel.input.isEmpty
+        allOK = allOK && viewModel.input == "待确认"
         viewModel.activeChat.pendingApproval = nil
         viewModel.isBusy = false
-        let dispatched = viewModel.center.dispatchQueuedInput(viewModel.activeChat)
-        let dispatchOK = dispatched && viewModel.activeChat.queuedInputs.isEmpty && viewModel.isBusy
-            && viewModel.messages.last(where: { $0.role == .user })?.text == "排队的一句"
-        viewModel.cancel()
-        allOK = allOK && queuedOK && dispatchOK
-        FileHandle.standardError.write(("[\(queuedOK ? "PASS" : "FAIL")] busy send while approval pending → queued\n"
-            + "[\(dispatchOK ? "PASS" : "FAIL")] idle → queued message starts a turn\n").data(using: .utf8)!)
+        viewModel.input = ""
 
         viewModel.collapse()
         expect("collapse → pill again", collapsed)

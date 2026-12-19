@@ -57,6 +57,20 @@ class FlippedNSView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// 可见区域随滚动和布局自动更新，非激活窗口也接收鼠标进入与离开事件。
+class HoverTrackingNSView: FlippedNSView {
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard tracking == nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+}
+
 /// 感知隐藏与窗口遮挡的动画视图基类，不可见时通知子类停表或停动画。
 @MainActor
 class WaiAnimatedNSView: FlippedNSView {
@@ -195,10 +209,7 @@ extension NSTextField {
 
 /// 1pt 细分隔线。
 final class WaiHairlineView: FlippedNSView {
-    private let color: NSColor
-
     init(color: NSColor = RightPanelNSInk.hairline) {
-        self.color = color
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = color.cgColor
@@ -206,10 +217,6 @@ final class WaiHairlineView: FlippedNSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func setColor(_ next: NSColor) {
-        layer?.backgroundColor = next.cgColor
-    }
 }
 
 private struct WaiSymbolKey: Hashable {
@@ -247,7 +254,7 @@ func waiSymbolImage(_ name: String, pointSize: CGFloat, weight: NSFont.Weight = 
 // MARK: - 方形图标按钮（等价 DeskIconButton / PanelIconButton）
 
 /// 暗色方形图标按钮：支持 SF Symbol 或自定义 CoreGraphics 图标，内建悬停/按下/激活态与 WaiTooltip。
-final class WaiIconButton: FlippedNSView {
+final class WaiIconButton: HoverTrackingNSView {
     typealias CustomGlyphDrawer = (_ context: CGContext, _ bounds: CGRect, _ tint: NSColor) -> Void
 
     var symbol: String {
@@ -297,7 +304,6 @@ final class WaiIconButton: FlippedNSView {
     private let imageView = NSImageView()
     private let glyphView = CustomGlyphView()
     private let tooltipToken = UUID()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -346,12 +352,6 @@ final class WaiIconButton: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()
@@ -481,7 +481,7 @@ final class WaiIconButton: FlippedNSView {
 // MARK: - 描边小按钮（等价 PanelOutlineButtonStyle）
 
 /// 暗色描边按钮，高度默认 30pt（查找条「完成」可传 24pt）。
-final class WaiOutlineButton: FlippedNSView {
+final class WaiOutlineButton: HoverTrackingNSView {
     var title: String {
         didSet {
             label.stringValue = title
@@ -504,7 +504,6 @@ final class WaiOutlineButton: FlippedNSView {
     var action: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -557,12 +556,6 @@ final class WaiOutlineButton: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()
@@ -742,7 +735,7 @@ final class WaiSkeletonParagraphView: WaiAnimatedNSView {
 // MARK: - CoreGraphics 像素与自定义图标绘制
 
 enum WaiPixelArt {
-    /// 8-bit 阶梯角矩形路径（等价 PixelWindowShape）。
+    /// 8-bit 阶梯角矩形路径。
     static func windowPath(in r: CGRect, step s: CGFloat = 4, stairs: Int = 2) -> CGPath {
         let n = max(1, stairs)
         let cut = CGFloat(n) * s
@@ -1014,7 +1007,7 @@ final class PixelLogoNSView: WaiAnimatedNSView {
 
         // 达到最小显示尺寸且装饰开启时，用独立色通道在机体上方叠画主题头饰。
         let themeSprite: ResolvedThemeSprite? = {
-            guard ThemeStore.shared.isOrnamentActive(for: .subtle),
+            guard !ThemeStore.shared.active.isDefault,
                   let sprite = ThemeStore.shared.active.sprites,
                   min(bounds.width, bounds.height) >= sprite.minDisplaySize else { return nil }
             return sprite

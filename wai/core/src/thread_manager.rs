@@ -449,12 +449,6 @@ impl ThreadManager {
         self.state.thread_created_tx.subscribe()
     }
 
-    /// Announces a thread the kernel started on its own (e.g. the memory consolidation agent) so
-    /// app-server attaches listeners and connected clients receive its notifications.
-    pub fn announce_thread_created(&self, thread_id: ThreadId) {
-        self.state.notify_thread_created(thread_id);
-    }
-
     pub async fn get_thread(&self, thread_id: ThreadId) -> CodexResult<Arc<CodexThread>> {
         self.state.get_thread(thread_id).await
     }

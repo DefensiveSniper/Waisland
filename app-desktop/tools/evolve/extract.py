@@ -2,7 +2,7 @@
 
 Phase 1 由内核的记忆启动任务执行(随一轮 turn 起):挑闲置满 6 小时、10 天内动过、上次抽取之后
 又有新内容的线程,整条读进来,用模型抽成 raw_memory 落 memories_1.sqlite::stage1_outputs。
-岛的内核不领这些作业(下发 features.memories=false,不起记忆启动任务;generate_memories=true 照样
+岛的内核不领这些作业(下发 memories.startup_pipeline=false,不起记忆启动任务;generate_memories=true 照样
 把新线程标成可抽取),全部在这里做,所以:
   - 抽取不会因为侧聊休眠、任务结束、工单收尾掐掉内核进程而半途作废;
   - 模型、提供商、推理强度固定是「蒸馏模型」(岛经 WAI_EVOLVE_REFINE_* 下发)。
@@ -11,7 +11,7 @@ Phase 1 由内核的记忆启动任务执行(随一轮 turn 起):挑闲置满 6 
      同一时刻只跑一个);
   2. 起后台内核,发一轮极短的 turn 触发启动任务;
   3. 守着进程直到本次认领的抽取作业都结束再关。
-Phase 2(全局固结)不跑:学到的「事」由知识库的会话整理固结,「人」由画像固结。
+知识库与画像分别读取抽取结果。
 """
 from __future__ import annotations
 
@@ -118,9 +118,8 @@ def _overrides() -> tuple[list[str], str | None, str | None]:
     """后台内核的 -c 列表、模型、提供商。提供商由 WAI_EVOLVE_REFINE_* 拼出;未设地址时走默认提供商。"""
     ov = [
         "features.memories=true",
-        "memories.use_memories=false",         # 不注入、不挂记忆工具
+        "memories.use_memories=false",         # 跳过摘要注入
         "memories.generate_memories=false",    # 触发用的这条线程本身不进记忆
-        "memories.consolidate_memories=false",
         f"memories.max_rollouts_per_startup={PER_RUN}",
         f"memories.min_rollout_idle_hours={IDLE_HOURS}",
         f"memories.max_rollout_age_days={MAX_AGE_DAYS}",

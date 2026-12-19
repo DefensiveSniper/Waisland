@@ -152,7 +152,6 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
     private var activeNaming: FileNaming?
     private var activeNamingField: NamingTextField?
     private var activeNamingChrome: NamingFieldChromeView?
-    private var appliedScrollToken = -1
     private var isRestoringScroll = false
 
     private var boundsObserver: NSObjectProtocol?
@@ -250,7 +249,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
         } else {
             rebuildRows(preserveNamingFocus: false)
         }
-        scheduleScrollRestoreIfNeeded(token: session.listScrollToken)
+        scheduleScrollRestoreIfNeeded()
     }
 
     @available(*, unavailable)
@@ -309,14 +308,14 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
 
         session.$listScrollToken
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] token in self?.scheduleScrollRestoreIfNeeded(token: token) }
+            .sink { [weak self] _ in self?.scheduleScrollRestoreIfNeeded() }
             .store(in: &cancellables)
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil {
-            scheduleScrollRestoreIfNeeded(token: session.listScrollToken)
+            scheduleScrollRestoreIfNeeded()
         }
     }
 
@@ -483,7 +482,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
             }
         }
         hoveredRow = -1
-        scheduleScrollRestoreIfNeeded(token: session.listScrollToken)
+        scheduleScrollRestoreIfNeeded()
     }
 
     private func handleNamingChanged(_ naming: FileNaming?) {
@@ -615,9 +614,8 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
         session.listScrollY = offset
     }
 
-    private func scheduleScrollRestoreIfNeeded(token: Int) {
+    private func scheduleScrollRestoreIfNeeded() {
         guard session.pendingListScrollY != nil else { return }
-        appliedScrollToken = token
         DispatchQueue.main.async { [weak self] in self?.restoreScrollPosition() }
     }
 
@@ -798,7 +796,7 @@ private final class FileTreeTableView: NSTableView {
 
 // MARK: - 表头排序按钮
 
-private final class FileSortHeaderButton: FlippedNSView {
+private final class FileSortHeaderButton: HoverTrackingNSView {
     let key: FileListSort
     var onClick: ((FileListSort) -> Void)?
     var title: String {
@@ -812,7 +810,6 @@ private final class FileSortHeaderButton: FlippedNSView {
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let chevronView = NSImageView()
-    private var tracking: NSTrackingArea?
     private var active = false
     private var ascending = true
     private var hovering = false
@@ -871,12 +868,6 @@ private final class FileSortHeaderButton: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()

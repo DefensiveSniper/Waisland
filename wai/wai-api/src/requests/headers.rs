@@ -20,9 +20,7 @@ pub(crate) fn subagent_header(source: &Option<SessionSource>) -> Option<String> 
     match sub {
         wai_protocol::protocol::SubAgentSource::Review => Some("review".to_string()),
         wai_protocol::protocol::SubAgentSource::Compact => Some("compact".to_string()),
-        wai_protocol::protocol::SubAgentSource::MemoryConsolidation => {
-            Some("memory_consolidation".to_string())
-        }
+        wai_protocol::protocol::SubAgentSource::MemoryConsolidation => None,
         wai_protocol::protocol::SubAgentSource::ThreadSpawn { .. } => {
             Some("collab_spawn".to_string())
         }

@@ -359,3 +359,50 @@ async fn dropped_backpressured_response_stream_traces_cancelled_partial_output()
 
     Ok(())
 }
+
+#[test]
+fn responses_filters_chat_history_without_changing_other_protocols() -> anyhow::Result<()> {
+    let client = test_model_client_with_parent(SessionSource::Cli, None);
+    let provider = create_oss_provider_with_base_url("https://example.com/v1", WireApi::Responses)
+        .to_api_provider(None)?;
+    let model = wai_models_manager::model_info::model_info_from_slug("gpt-5.4");
+    let reasoning = |encrypted: Option<&str>, text: &str| ResponseItem::Reasoning {
+        id: String::new(),
+        summary: vec![],
+        content: Some(vec![
+            wai_protocol::models::ReasoningItemContent::ReasoningText { text: text.into() },
+        ]),
+        encrypted_content: encrypted.map(str::to_owned),
+    };
+    let native = reasoning(Some("encrypted"), "native");
+    let message = output_message("m", "answer");
+    let prompt = super::Prompt {
+        input: vec![
+            reasoning(None, "private"),
+            reasoning(Some("wai-chat-inline-think"), "inline"),
+            reasoning(Some("wai-chat-extra-content:{}"), ""),
+            native.clone(),
+            message.clone(),
+        ],
+        ..Default::default()
+    };
+    let original = prompt.input.clone();
+    let request = client.build_responses_request(
+        &provider,
+        &prompt,
+        &model,
+        None,
+        super::ReasoningSummaryConfig::None,
+        None,
+    )?;
+    assert_eq!(request.input, vec![native, message]);
+    assert_eq!(
+        client.build_chat_request(&prompt, &model, None)?.input,
+        original
+    );
+    assert_eq!(
+        client.build_anthropic_request(&prompt, &model, None)?.input,
+        original
+    );
+    Ok(())
+}

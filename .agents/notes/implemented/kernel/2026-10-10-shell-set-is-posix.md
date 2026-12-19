@@ -1,5 +1,7 @@
 # 内核识别的 shell 集合收敛为 zsh / bash / sh
 
+Status: implemented
+
 ## Problem
 
 内核把 PowerShell 与 Windows `cmd` 当作会话 shell 支持。PowerShell 一侧有：`ShellType::PowerShell`、`pwsh` 可执行文件探测、

@@ -36,14 +36,7 @@ enum MonoGrid {
         text.unicodeScalars.contains { (0x2500...0x259F).contains($0.value) }
     }
 
-    /// 代码块正文:要对齐列的走网格,其余按自然宽。
-    static func codeAttributed(_ text: String, font: NSFont,
-                               attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
-        needsGrid(text) ? attributed(text, font: font, attributes: attributes)
-            : NSAttributedString(string: text, attributes: attributes)
-    }
-
-    /// 代码块最宽一行的实际宽度,与 `codeAttributed` 同一口径(窗宽、溢出量都按它算)。
+    /// 窗宽与溢出量按最宽一行的实际渲染宽度计算。
     static func codeWidth(_ text: String, font: NSFont) -> CGFloat {
         guard !needsGrid(text) else { return maxGridWidth(text, font: font) }
         return text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) {

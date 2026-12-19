@@ -328,8 +328,14 @@ struct NodeInspector: View {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         draft = ""
         interjecting = false
-        note = "已插话"
-        Task { await center.interjectTicket(ticket, text: text) }
+        note = ""
+        Task {
+            await center.interjectTicket(ticket, text: text) {
+                draft = draft.isEmpty ? text : text + "\n" + draft
+                interjecting = true
+                note = "插话未送达"
+            }
+        }
     }
 
     private func askProgress(_ ticket: String) {

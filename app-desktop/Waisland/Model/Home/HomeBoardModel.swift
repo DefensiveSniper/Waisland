@@ -163,9 +163,6 @@ final class HomeBoardModel: ObservableObject {
         if automation != evolveAutomation { evolveAutomation = automation }
     }
 
-    /// 盘上的回顾、画像刚被改过(比如重写了回顾):不等下一轮,马上重读
-    func refreshDigest() { reloadSlow() }
-
     /// 立即重读回顾与投稿摘要（不等待日历与其它慢读取），用于重写回顾完成后无缝切换状态。
     func refreshDigestNow() async {
         guard let sources else { return }

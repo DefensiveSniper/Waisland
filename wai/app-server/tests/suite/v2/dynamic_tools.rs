@@ -1,3 +1,7 @@
+use super::create_config_toml;
+use super::function_call_output_payload;
+use super::function_call_output_raw_output;
+use super::responses_bodies;
 use anyhow::Context;
 use anyhow::Result;
 use app_test_support::TestAppServer;
@@ -29,7 +33,6 @@ use core_test_support::responses;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 use serde_json::json;
-use std::path::Path;
 use std::time::Duration;
 use tempfile::TempDir;
 use tokio::time::timeout;
@@ -661,22 +664,6 @@ async fn dynamic_tool_call_round_trip_sends_content_items_to_model() -> Result<(
     Ok(())
 }
 
-async fn responses_bodies(server: &MockServer) -> Result<Vec<Value>> {
-    let requests = server
-        .received_requests()
-        .await
-        .context("failed to fetch received requests")?;
-
-    requests
-        .into_iter()
-        .filter(|req| req.url.path().ends_with("/responses"))
-        .map(|req| {
-            req.body_json::<Value>()
-                .context("request body should be JSON")
-        })
-        .collect()
-}
-
 fn find_tool<'a>(body: &'a Value, name: &str) -> Option<&'a Value> {
     body.get("tools")
         .and_then(Value::as_array)
@@ -685,24 +672,6 @@ fn find_tool<'a>(body: &'a Value, name: &str) -> Option<&'a Value> {
                 .iter()
                 .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
         })
-}
-
-fn function_call_output_payload(body: &Value, call_id: &str) -> Option<FunctionCallOutputPayload> {
-    function_call_output_raw_output(body, call_id)
-        .and_then(|output| serde_json::from_value(output).ok())
-}
-
-fn function_call_output_raw_output(body: &Value, call_id: &str) -> Option<Value> {
-    body.get("input")
-        .and_then(Value::as_array)
-        .and_then(|items| {
-            items.iter().find(|item| {
-                item.get("type").and_then(Value::as_str) == Some("function_call_output")
-                    && item.get("call_id").and_then(Value::as_str) == Some(call_id)
-            })
-        })
-        .and_then(|item| item.get("output"))
-        .cloned()
 }
 
 async fn wait_for_dynamic_tool_started(
@@ -743,27 +712,4 @@ async fn wait_for_dynamic_tool_completed(
             return Ok(completed);
         }
     }
-}
-
-fn create_config_toml(codex_home: &Path, server_uri: &str) -> std::io::Result<()> {
-    let config_toml = codex_home.join("config.toml");
-    std::fs::write(
-        config_toml,
-        format!(
-            r#"
-model = "mock-model"
-approval_policy = "never"
-sandbox_mode = "read-only"
-
-model_provider = "mock_provider"
-
-[model_providers.mock_provider]
-name = "Mock provider for test"
-base_url = "{server_uri}/v1"
-wire_api = "responses"
-request_max_retries = 0
-stream_max_retries = 0
-"#
-        ),
-    )
 }

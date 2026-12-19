@@ -514,7 +514,7 @@ Evidence and attribution rules (strict):
   - Mention secondary working directories in bullets if they matter for future retrieval or interpretation.
 Be more conservative here than in the rollout summary:
 
-- Preserve preference evidence inside the task where it appeared; let Phase 2 decide whether
+- Preserve preference evidence inside the task where it appeared; let downstream profile synthesis decide whether
   repeated signals add up to a stable user preference.
 - Prefer user-preference evidence and high-leverage reusable knowledge over routine task recap.
 - Include procedural details mainly when they are unusually valuable and likely to save

@@ -10,22 +10,30 @@ extension SessionCenter {
     /// 弹卡并等用户裁决:点了 `confirm` 返回 true;点了另一项、超时或卡被清理返回 false。
     func askLocalConfirm(in chat: ChatSession, header: String, question: String,
                          confirm: String, cancel: String,
-                         timeout: TimeInterval = 90) async -> Bool {
+                         timeout: TimeInterval = 90, registerCancel: ((@escaping () -> Void) -> Void)? = nil) async -> Bool {
         await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
             let q = UserInputQuestion(
                 id: "choice", header: header, question: question, isSecret: false,
                 options: [UserInputOption(label: confirm, description: ""),
                           UserInputOption(label: cancel, description: "")])
             // respond 自带只答一次的闸,所以超时与用户点击谁先到都只 resume 一次。
+            var timer: Task<Void, Never>?
             let req = UserInputRequest(questions: [q]) { answers in
+                timer?.cancel()
                 cont.resume(returning: answers["choice"]?.first == confirm)
             }
-            surfaceLocalConfirm(req, in: chat)
-            Task { @MainActor [weak self, weak chat] in
-                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            // 目标关闭与超时共用撤卡路径，排队的请求也需要从会话中移除。
+            let dismiss = { [weak self, weak chat] in
                 req.respond([:])
                 if let self, let chat { self.withdrawLocalConfirm(req, from: chat) }
             }
+            timer = Task { @MainActor in
+                do { try await Task.sleep(for: .seconds(timeout)) }
+                catch { return }
+                dismiss()
+            }
+            surfaceLocalConfirm(req, in: chat)
+            registerCancel?(dismiss)
         }
     }
 

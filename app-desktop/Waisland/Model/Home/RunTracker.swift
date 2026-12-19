@@ -96,18 +96,16 @@ final class RunTracker: ObservableObject {
     /// 停下正在跑的那次定时任务;后台进程不给停(杀掉会留下改了一半的文件和没放的锁)
     func stop(_ key: String) {
         guard let center, let id = jobs.first(where: { $0.value.run.key == key })?.key,
-              var tracked = jobs[id] else { return }
-        tracked.run.stoppedByUser = true
-        jobs[id] = tracked
-        center.cancel(tracked.chat)
+              let tracked = jobs[id] else { return }
+        center.stopJob(tracked.chat)
     }
 
     /// 没跑成的那次是这个任务最近一次运行、它此刻也没在跑:能重试
     func canRetry(_ key: String) -> Bool {
         guard !pendingRetries.contains(key), let center, let (jobID, startedAt) = Self.jobParts(key),
               !HomeExitEffects.shared.vanishing.contains(JobRetry.entryID(jobID: jobID, failedAt: startedAt)),
-              let ran = JobStore.load().first(where: { $0.id == jobID })?.lastRunAt,
-              abs(ran.timeIntervalSince(startedAt)) < 1 else { return false }
+              let job = JobStore.load().first(where: { $0.id == jobID }), let ran = job.lastRunAt,
+              LiveRun.jobKey(jobID: jobID, startedAt: ran, runID: job.lastRun?.id) == key else { return false }
         return center.jobRuns[jobID] == nil
     }
 
@@ -131,17 +129,19 @@ final class RunTracker: ObservableObject {
             }
             defer { self.pendingRetries.remove(key) }
             guard let scheduled = JobStore.load().first(where: { $0.id == jobID }),
-                  let ran = scheduled.lastRunAt, abs(ran.timeIntervalSince(startedAt)) < 1,
+                  let ran = scheduled.lastRunAt,
+                  LiveRun.jobKey(jobID: jobID, startedAt: ran, runID: scheduled.lastRun?.id) == key,
                   center.jobRuns[jobID] == nil else { return }
             JobRetryLog.add(JobRetry(jobID: jobID, title: scheduled.title, failedAt: startedAt))
             center.runJob(scheduled)
         }
     }
 
-    /// `job:<任务 id>@<开跑的秒数>`
+    /// 运行定位键中保留时间和独立运行标识。
     static func jobParts(_ key: String) -> (String, Date)? {
         guard key.hasPrefix("job:"), let at = key.lastIndex(of: "@"),
-              let seconds = Double(key[key.index(after: at)...]) else { return nil }
+              let stamp = key[key.index(after: at)...].split(separator: "#").first,
+              let seconds = Double(stamp) else { return nil }
         return (String(key[key.index(key.startIndex, offsetBy: 4)..<at]), Date(timeIntervalSince1970: seconds))
     }
 
@@ -169,7 +169,7 @@ final class RunTracker: ObservableObject {
         for (id, chat) in running where jobs[id] == nil {
             guard let scheduled = JobStore.load().first(where: { $0.id == id }) else { continue }
             let startedAt = scheduled.lastRunAt ?? Date()
-            var run = LiveRun(key: LiveRun.jobKey(jobID: id, startedAt: startedAt), kind: .job,
+            var run = LiveRun(key: LiveRun.jobKey(jobID: id, startedAt: startedAt, runID: chat.jobRun?.id), kind: .job,
                               title: scheduled.title, model: chat.posture.model, startedAt: startedAt,
                               outcome: .running, lastProgressAt: Date())
             run.prompt = scheduled.prompt
@@ -250,9 +250,14 @@ final class RunTracker: ObservableObject {
         let scheduled = JobStore.load().first { $0.id == tracked.jobID }
         run.finishedAt = Date()
         run.activity = nil
-        if run.stoppedByUser {
+        if tracked.chat.jobRun?.outcome == .stopped {
+            run.stoppedByUser = true
             run.outcome = .stopped
         } else if let failure = scheduled?.failure {
+            run.outcome = .failed
+            run.error = failure
+        } else if let status = tracked.chat.jobRun?.outcome, [.failed, .interrupted, .timeout].contains(status) {
+            let failure = "任务未完成"
             run.outcome = .failed
             run.error = failure
         } else {

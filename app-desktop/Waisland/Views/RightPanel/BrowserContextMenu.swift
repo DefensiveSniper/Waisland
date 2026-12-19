@@ -10,6 +10,23 @@ extension BrowserSession {
     }
 
     private func contextItems(_ menu: WAICEFContextMenu, browser: WAICEFBrowser) -> [DeskMenuItem] {
+        let items = contentItems(menu, browser: browser)
+        guard let image = menu.imageURL else { return items }
+        return items + [DeskMenuItem(title: "复制图像", icon: "photo.on.rectangle", separatorBefore: !items.isEmpty) {
+            Self.copyImage(image, browser: browser)
+        }]
+    }
+
+    /// 剪贴板里只放图片:带上网址文字的话,输入框会把它当文字粘贴
+    private static func copyImage(_ url: String, browser: WAICEFBrowser) {
+        browser.fetchImagePNG(url) { png in
+            guard let png else { return NSSound.beep() }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setData(png, forType: .png)
+        }
+    }
+
+    private func contentItems(_ menu: WAICEFContextMenu, browser: WAICEFBrowser) -> [DeskMenuItem] {
         if menu.isEditable { return editItems(menu, browser: browser) }
         let link = menu.linkURL.flatMap(URL.init(string:))
         if !menu.selectionText.isEmpty {

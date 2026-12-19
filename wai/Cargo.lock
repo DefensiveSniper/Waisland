@@ -9098,21 +9098,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "wai-agent-graph-store"
-version = "0.0.0"
-dependencies = [
- "async-trait",
- "pretty_assertions",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "wai-protocol",
- "wai-state",
-]
-
-[[package]]
 name = "wai-agent-identity"
 version = "0.0.0"
 dependencies = [
@@ -9597,18 +9582,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wai-evolve"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "pretty_assertions",
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.9.11+spec-1.1.0",
-]
-
-[[package]]
 name = "wai-exec-server"
 version = "0.0.0"
 dependencies = [
@@ -9902,16 +9875,11 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "pretty_assertions",
- "schemars 0.8.22",
- "serde",
- "serde_json",
  "tempfile",
- "thiserror 2.0.18",
  "tokio",
  "wai-core",
  "wai-extension-api",
  "wai-features",
- "wai-tools",
  "wai-utils-absolute-path",
  "wai-utils-output-truncation",
  "wai-utils-template",
@@ -9931,7 +9899,6 @@ name = "wai-memories-write"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "chrono",
  "core_test_support",
  "futures",
  "pretty_assertions",
@@ -9940,7 +9907,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "uuid",
  "wai-analytics",
  "wai-config",
  "wai-core",
@@ -9954,7 +9920,6 @@ dependencies = [
  "wai-rollout-trace",
  "wai-secrets",
  "wai-state",
- "wai-utils-absolute-path",
  "wai-utils-output-truncation",
  "wai-utils-template",
  "wiremock",
@@ -10466,14 +10431,6 @@ name = "wai-utils-rustls-provider"
 version = "0.0.0"
 dependencies = [
  "rustls",
-]
-
-[[package]]
-name = "wai-utils-sleep-inhibitor"
-version = "0.0.0"
-dependencies = [
- "core-foundation 0.9.4",
- "tracing",
 ]
 
 [[package]]

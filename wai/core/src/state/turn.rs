@@ -175,6 +175,21 @@ impl TurnState {
             .remove(&(server_name.to_string(), request_id.clone()))
     }
 
+    // 重复请求不能替换正在等待用户确认的调用。
+    pub(crate) fn try_register_island_call(
+        &mut self,
+        key: String,
+        tx: oneshot::Sender<DynamicToolResponse>,
+    ) -> bool {
+        if let std::collections::hash_map::Entry::Vacant(slot) =
+            self.pending_dynamic_tools.entry(key)
+        {
+            slot.insert(tx);
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn insert_pending_dynamic_tool(
         &mut self,
         key: String,

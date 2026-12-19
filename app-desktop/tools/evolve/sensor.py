@@ -1,10 +1,7 @@
 """sensor.py — 读 Codex memories「传感器」的产出(stage1_outputs.raw_memory)。
 
-记忆架构:memories 当传感器,evolve 当大脑。岛开启传感器后(features.memories +
-memories.generate_memories,且 use_memories=false 只写不注入),内核在每次会话启动时
-对空闲 rollout 跑 Phase 1,用模型把那次会话抽成一段 raw_memory,落
-~/.wai/memories_1.sqlite::stage1_outputs。这段比 episode 的 intent_raw(只有首句)
-丰富得多 —— 是「整场会话里我观察到的关于用户的事」。
+独立后台内核对闲置线程执行 Phase 1，每个线程产出一段 raw_memory。
+前台会话的摘要注入独立控制。
 
 本模块只负责**只读**取出这些原始观测(只读连接,绝不写、绝不锁内核的库),按「线程号@抽取时
 的线程更新时间」增量交给 profile.py 大脑做跨会话固结:同一条线程后来又聊了、被重抽,新的那份

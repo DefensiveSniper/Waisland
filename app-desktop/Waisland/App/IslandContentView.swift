@@ -231,8 +231,7 @@ final class IslandContentView: NSView {
         let store = ThemeStore.shared
         guard !isChromeOnlyTransition,
               !store.active.isDefault,
-              let spec = store.active.slot(.islandInnerRim),
-              store.isOrnamentActive(for: spec.requiredLevel) else {
+              let spec = store.active.slot(.islandInnerRim) else {
             rimView.borderGlowOpacityOverride = 0
             rimView.isHidden = true
             return
@@ -251,8 +250,7 @@ final class IslandContentView: NSView {
         } else {
             baseOpacity = spec.idleOpacity ?? 0.0
         }
-        let scale: CGFloat = store.ornamentLevel == .subtle ? 0.68 : 1.0
-        let effective = CGFloat(max(0, min(1, baseOpacity))) * scale
+        let effective = CGFloat(max(0, min(1, baseOpacity)))
         let lineWidth = CGFloat(spec.lineWidth ?? 1.5)
         if abs(lineWidth - rimLineWidth) > 0.01 {
             rimLineWidth = lineWidth

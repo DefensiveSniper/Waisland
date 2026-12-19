@@ -310,7 +310,6 @@ final class CardReceiptNSView: FlippedNSView {
     private let chevronButton = ReceiptChevronButton()
 
     private var bodyViews: [NSView] = []
-    private(set) var computedHeight: CGFloat = 44
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -504,7 +503,7 @@ final class CardReceiptNSView: FlippedNSView {
 
     override func layout() {
         super.layout()
-        computedHeight = layoutContent(width: bounds.width, commitFrames: true)
+        layoutContent(width: bounds.width, commitFrames: true)
     }
 
     @discardableResult
@@ -692,12 +691,11 @@ private protocol ReceiptMeasurableView: NSView {
 }
 
 @MainActor
-private final class ReceiptChevronButton: FlippedNSView {
+private final class ReceiptChevronButton: HoverTrackingNSView {
     var action: (() -> Void)?
     private let icon = NSImageView()
     private let tooltipToken = UUID()
     private var expanded = false
-    private var tracking: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -734,16 +732,6 @@ private final class ReceiptChevronButton: FlippedNSView {
         super.layout()
         icon.frame = bounds
         updateRotation()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {

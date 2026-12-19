@@ -1,0 +1,1 @@
+../../../../app-desktop/Waisland/Model/BrowserFeedback.swift

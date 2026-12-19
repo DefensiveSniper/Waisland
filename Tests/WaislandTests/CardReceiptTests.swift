@@ -3,6 +3,24 @@ import XCTest
 
 /// 回执两条来路(实时答卡、rollout 重建)必须得出同一份内容,且重建后排在同一段之前。
 final class CardReceiptTests: XCTestCase {
+    func testDraftValidatesAllQuestionsAndKeepsCustomTextAcrossSelectionChanges() {
+        let choice = UserInputQuestion(id: "a", header: "", question: "范围", isSecret: false,
+                                       options: [UserInputOption(label: "全部", description: "")])
+        let free = UserInputQuestion(id: "b", header: "", question: "补充", isSecret: true, options: [])
+        let questions = [choice, free]
+        var draft = UserInputDraft()
+        draft.selections[choice.id] = UserInputDraft.customOption
+        draft.texts[choice.id] = " \n "
+        XCTAssertFalse(draft.answered(choice))
+        draft.texts[choice.id] = " 仅当前页 "
+        XCTAssertNil(draft.answers(for: questions))
+        draft.texts[free.id] = "  示例\n"
+        draft.selections[choice.id] = "全部"
+        XCTAssertEqual(draft.answers(for: questions), ["a": ["全部"], "b": ["示例"]])
+        draft.selections[choice.id] = UserInputDraft.customOption
+        XCTAssertEqual(draft.answers(for: questions), ["a": ["仅当前页"], "b": ["示例"]])
+    }
+
     func testRolloutRebuildMatchesLiveReceipt() throws {
         let args: [String: Any] = ["questions": [[
             "id": "order", "header": "页序与视觉", "question": "确认生成吗？",

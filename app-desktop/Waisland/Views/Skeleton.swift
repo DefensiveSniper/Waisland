@@ -22,7 +22,7 @@ struct SkeletonBar: View {
     var body: some View {
         let cornerRadius = radius ?? min(height / 2, 6)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let bar = shape.fill(SkeletonInk.fill(false)).background {
+        let bar = shape.fill(SkeletonInk.fill).background {
             if let spaceID = shimmerSpaceID {
                 SkeletonMaskReporter(spaceID: spaceID, cornerRadius: cornerRadius)
             }
@@ -45,7 +45,7 @@ struct SkeletonDot: View {
 
     var body: some View {
         Circle()
-            .fill(SkeletonInk.fill(false))
+            .fill(SkeletonInk.fill)
             .frame(width: size, height: size)
             .background {
                 if let spaceID = shimmerSpaceID {
@@ -56,9 +56,7 @@ struct SkeletonDot: View {
 }
 
 enum SkeletonInk {
-    /// 平时是淡灰;给扫光当遮罩那一遍画成不透明,光带才不会被灰块的低透明度一起压暗
-    static func fill(_ maskPass: Bool) -> Color { maskPass ? .black : Color.white.opacity(0.07) }
-    static let shine = Color.white.opacity(0.11)
+    static let fill = Color.white.opacity(0.07)
     /// 各行宽度轮着用,看着像参差的真实文字,又每次都一样(不随机闪)
     static let widths: [CGFloat] = [0.72, 0.5, 0.84, 0.61, 0.46, 0.78, 0.56, 0.68]
     static func width(_ i: Int) -> CGFloat { widths[i % widths.count] }
@@ -186,8 +184,7 @@ private final class ShimmerOverlayNSView: WaiAnimatedNSView {
 
     private func applyTheme() {
         let store = ThemeStore.shared
-        let themed = store.active.slot(.chatSlashAndSkeleton)
-            .map { store.isOrnamentActive(for: $0.requiredLevel) } ?? false
+        let themed = store.active.slot(.chatSlashAndSkeleton) != nil
         let peak = themed
             ? store.active.tokens.accent.withAlpha(0.16).cgColor
             : NSColor.white.withAlphaComponent(0.11).cgColor

@@ -17,7 +17,7 @@ extension SessionCenter {
         return BoardDispatch(text: "开一张工单来做：\(trimmed)\n工作目录没指定，按任务决定要不要指定。")
     }
 
-    /// 发给主会话:空闲就起一轮,忙就照输入框的规则插话或排队。
+    /// 发给主会话:空闲就起一轮,忙就照输入框的规则插话。
     func sendBoardDispatch(_ dispatch: BoardDispatch) {
         let main = mainChat
         if main.isBusy || main.isReconfiguring || !main.isIdle {
@@ -62,11 +62,11 @@ extension SessionCenter {
     // MARK: - 工单
 
     /// 用户在放大画布上对工单插话:等同点开它在输入框里说一句(在跑就插进这一轮,空闲就起新一轮)。
-    func interjectTicket(_ id: String, text: String) async {
+    func interjectTicket(_ id: String, text: String, rejected: (() -> Void)? = nil) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let chat = await ensureBotChat(id) else { return }
+        guard !trimmed.isEmpty, let chat = await ensureBotChat(id) else { rejected?(); return }
         if chat.isBusy || chat.isReconfiguring || !chat.isIdle {
-            sendWhileBusy(text: trimmed, attached: [], on: chat)
+            sendWhileBusy(text: trimmed, attached: [], on: chat, rejected: rejected)
         } else {
             startBotTurn(chat, text: trimmed, fromMain: false)
         }

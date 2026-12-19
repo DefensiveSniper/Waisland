@@ -446,6 +446,10 @@ pub struct ConfigToml {
     /// Preferred OSS provider for local models, e.g. "lmstudio" or "ollama".
     pub oss_provider: Option<String>,
 
+    /// Scheduled job bound to this thread by the desktop host.
+    #[serde(default)]
+    pub island_job_id: Option<String>,
+
     /// Per-thread Waisland lane identifier (main / side / bot / job) for shared-daemon multiplexing.
     #[serde(default)]
     pub island_lane: Option<String>,

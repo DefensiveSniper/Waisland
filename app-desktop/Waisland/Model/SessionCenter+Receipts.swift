@@ -8,7 +8,7 @@ extension SessionCenter {
     func recordReceipt(owner: CardOwner, shownOn chat: ChatSession, _ make: (Int) -> CardReceipt?) {
         var host = chat
         if case .session(let id) = owner,
-           let owned = (chatSessions + Array(botCluster.chats.values)).first(where: { $0.id == id }) {
+           let owned = (chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values)).first(where: { $0.id == id }) {
             host = owned
         }
         let transcript = host.transcript
@@ -22,13 +22,13 @@ extension SessionCenter {
 
     /// 首页上就地答的卡:找出它挂在哪条会话上(当前卡或排队中的)。
     func cardHost(approval id: UUID) -> ChatSession? {
-        (chatSessions + Array(botCluster.chats.values)).first {
+        (chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values)).first {
             $0.pendingApproval?.id == id || $0.queuedApprovals.contains { $0.id == id }
         }
     }
 
     func cardHost(userInput id: UUID) -> ChatSession? {
-        (chatSessions + Array(botCluster.chats.values)).first {
+        (chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values)).first {
             $0.pendingUserInput?.id == id || $0.queuedUserInputs.contains { $0.id == id }
         }
     }

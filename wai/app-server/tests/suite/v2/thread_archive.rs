@@ -1,3 +1,5 @@
+use super::assert_paths_match_on_disk;
+use super::create_config_toml;
 use anyhow::Result;
 use app_test_support::TestAppServer;
 use app_test_support::create_fake_rollout;
@@ -26,7 +28,6 @@ use wai_protocol::ThreadId;
 use wai_state::DirectionalThreadSpawnEdgeStatus;
 use wai_state::StateRuntime;
 use pretty_assertions::assert_eq;
-use std::path::Path;
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -626,35 +627,5 @@ async fn thread_archive_clears_stale_subscriptions_before_resume() -> Result<()>
     )
     .await??;
 
-    Ok(())
-}
-
-fn create_config_toml(codex_home: &Path, server_uri: &str) -> std::io::Result<()> {
-    let config_toml = codex_home.join("config.toml");
-    std::fs::write(config_toml, config_contents(server_uri))
-}
-
-fn config_contents(server_uri: &str) -> String {
-    format!(
-        r#"model = "mock-model"
-approval_policy = "never"
-sandbox_mode = "read-only"
-
-model_provider = "mock_provider"
-
-[model_providers.mock_provider]
-name = "Mock provider for test"
-base_url = "{server_uri}/v1"
-wire_api = "responses"
-request_max_retries = 0
-stream_max_retries = 0
-"#
-    )
-}
-
-fn assert_paths_match_on_disk(actual: &Path, expected: &Path) -> std::io::Result<()> {
-    let actual = actual.canonicalize()?;
-    let expected = expected.canonicalize()?;
-    assert_eq!(actual, expected);
     Ok(())
 }

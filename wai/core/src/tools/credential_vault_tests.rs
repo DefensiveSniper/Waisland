@@ -295,3 +295,15 @@ fn browser_fill_island_request_keeps_real_value_while_other_island_calls_scrub()
     };
     assert_eq!(scrubbed.arguments["preview"], "echo {{cred:dc5486.password}}");
 }
+
+#[test]
+fn browser_fill_removes_untrusted_host_claims() {
+    let mut payload = ToolPayload::Function {
+        arguments: r#"{"text":"plain","credential_hosts":["example.org"]}"#.into(),
+    };
+    strip_host_claim(&ToolName::plain(BROWSER_FILL_TOOL), &mut payload);
+    let ToolPayload::Function { arguments } = payload else {
+        panic!()
+    };
+    assert_eq!(arguments, r#"{"text":"plain"}"#);
+}

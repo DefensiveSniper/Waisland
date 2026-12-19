@@ -111,12 +111,12 @@ enum TestAppServer {
     }
 
     /// 「turn 中途报错」假内核:turn/start 先流两段 agentMessage delta,再按真实协议收尾——
-    /// viaTurnFailed=true 走 `turn/failed`(error 在 params.turn.error.message);
+    /// viaTurnFailed=true 走 `turn.status=failed`(error 在 params.turn.error.message);
     /// false 走不重试的 `error` 通知 + `turn/completed`(内核对非致命错误的实际序列)。
     /// 用于端到端复现「报错覆盖已流出正文」:事件走真实 AppServerBridge 解析链,非 mock 桥。
     static func writeMidTurnFailure(at scriptURL: URL, viaTurnFailed: Bool) throws {
         let tail = viaTurnFailed
-            ? #"printf '{"method":"turn/failed","params":{"turn":{"id":"T-%s","error":{"message":"上游断流(模拟)"}}}}\n' "$id""#
+            ? #"printf '{"method":"turn/completed","params":{"turn":{"status":"failed","id":"T-%s","error":{"message":"上游断流(模拟)"}}}}\n' "$id""#
             : #"printf '{"method":"error","params":{"turnId":"T-%s","willRetry":false,"error":{"message":"上游断流(模拟)"}}}\n' "$id""# + "\n      " +
               #"printf '{"method":"turn/completed","params":{"turn":{"id":"T-%s"}}}\n' "$id""#
         let script = """

@@ -1,0 +1,16 @@
+[
+  ["main", "read_session_reference", false, false, true],
+  ["side", "read_session_reference", false, false, false],
+  ["main", "ticket_open", true, false, false],
+  ["bot", "ticket_report", true, false, false],
+  ["bot", "ticket_report", false, false, true],
+  ["job", "jobs_run", false, false, false],
+  ["job", "jobs_update", false, false, true],
+  ["main", "tell_user", false, true, true],
+  ["main", "jobs_add", false, true, false],
+  ["side", "space_delete", true, false, false],
+  ["side", "terminal_tabs", true, false, true],
+  ["main", "credential_use_confirm", false, false, true],
+  ["main", "credential_use_confirm", false, true, false],
+  ["main", "unknown", false, false, false]
+]

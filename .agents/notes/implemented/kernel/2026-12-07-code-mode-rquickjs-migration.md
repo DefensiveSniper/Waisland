@@ -1,5 +1,7 @@
 # Code Mode JavaScript runtime on rquickjs (QuickJS-NG)
 
+Status: implemented
+
 ## Problem
 
 `wai-code-mode` embedded V8 (`v8 = "=147.4.0"`) together with `deno_core_icudata` (`0.77.0`) solely to evaluate short-lived JavaScript modules for the `exec`/`wait` tool. That engine added roughly 37 MB of static binary weight to `wai-app-server` (bringing the stripped release binary to 131 MB), imposed ~15–25 MB per-isolate runtime overhead, and required fetching a prebuilt `librusty_v8.a` artifact and initializing a process-global V8 platform and ICU table on startup.
@@ -25,4 +27,5 @@
 - **Binary size**: Stripped release `wai-app-server` shrinks from 131 MB to 94 MB (−37 MB / −28.2%).
 - **Runtime overhead & build simplicity**: No prebuilt `librusty_v8.a` download or global V8/ICU initialization; `rquickjs` compiles from source in seconds and runs with low per-cell memory footprint.
 - **Tradeoff**: Full ICU locale formatting (`Intl` / locale-specific `Date.prototype.toLocaleString` options) is not bundled; standard ISO/UTC date APIs (`toISOString`, `Date.parse`, etc.) remain fully available.
-- **Verification**: All 37 `wai-code-mode` unit/integration tests and 2 `wai-core` `tools::code_mode` tests pass, and `wai-app-server` builds cleanly in both debug and release profiles.
+- **Verification**. Integration tests cover the QuickJS globals, error messages, valid inline images and namespaced dynamic tools. File-gated tests use explicit yields and check completion before reading shared values. The gate timeout bounds the wait for an external process.
+- **Output budgets**. Tests check the command output inside JavaScript and the excerpt visible in the next model request separately. History keeps both ends and labels the omitted amount. The marker measures omitted output in characters or estimated tokens. Source positions depend on the command that produced the text.

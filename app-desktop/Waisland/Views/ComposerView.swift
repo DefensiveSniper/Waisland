@@ -204,7 +204,7 @@ struct ComposerView: View {
             if !vm.attachments.isEmpty {
                 AttachmentStrip(vm: vm)
             }
-            QueuedInputStrip(vm: vm, chat: vm.selectedChat)   // 排在本轮之后的消息(空则不占位)
+            UnsentInputStrip(vm: vm, chat: vm.selectedChat)   // 未送达的插话(空则不占位)
             // 文本输入：固定宽度、自动换行、纵向增长到 4 行后框内滚动（聆听时改显实时听写）。
             // 用自绘 GrowingTextView（NSTextView+NSScrollView）以撑满宽度并支持滚轮/拖动回看。
             ZStack(alignment: .topLeading) {
@@ -312,25 +312,25 @@ struct ComposerView: View {
 
 // MARK: - Attachment thumbnails
 
-/// 排在本轮之后的消息条:点文字回输入框改,✕ 撤掉。轮结束后按顺序自动起轮。
-struct QueuedInputStrip: View {
+/// 未送达的插话可点回输入框编辑，也可直接移除。
+struct UnsentInputStrip: View {
     @ObservedObject var vm: SurfaceState
     @ObservedObject var chat: ChatSession
 
     var body: some View {
-        if !chat.queuedInputs.isEmpty {
+        if !chat.unsentInputs.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(chat.queuedInputs) { item in
+                ForEach(chat.unsentInputs) { item in
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.turn.down.right")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.4))
-                        Text(item.text.isEmpty ? "附件 ×\(item.attachments.count)" : item.text)
+                        Text(item.text.isEmpty ? "未送达 · 附件 ×\(item.attachments.count)" : "未送达 · \(item.text)")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        Button { vm.center.removeQueued(item, from: chat) } label: {
+                        Button { vm.center.removeUnsent(item, from: chat) } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(.white.opacity(0.45))
@@ -341,8 +341,8 @@ struct QueuedInputStrip: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.06)))
                     .contentShape(Rectangle())
-                    .onTapGesture { vm.editQueued(item, from: chat) }
-                    .waiTooltip("排在本轮之后发送，点击修改")
+                    .onTapGesture { vm.editUnsent(item, from: chat) }
+                    .waiTooltip("插话未送达，点击恢复到输入框")
                 }
             }
         }
@@ -435,7 +435,7 @@ struct AttachmentThumb: View {
 /// 纯 AppKit 展开态灵动岛容器：直挂刘海顶栏、多会话条、原生会话滚道与定位栅栏、
 /// 审批/问答/凭证/斜杠/恢复浮层、任务卡及 `ComposerBarNSView`。
 @MainActor
-final class IslandExpandedNSView: FlippedNSView {
+final class IslandExpandedNSView: HoverTrackingNSView {
     private enum BodyMode: Equatable {
         case slash
         case userInputOverlay
@@ -503,7 +503,6 @@ final class IslandExpandedNSView: FlippedNSView {
     private var lastFenceSyncKey: FenceSyncKey?
     private var lastShowSessionStrip = false
     private var lastHasMessages = false
-    private var tracking: NSTrackingArea?
 
     private weak var observedChat: ChatSession?
     private var cancellables: Set<AnyCancellable> = []
@@ -617,20 +616,6 @@ final class IslandExpandedNSView: FlippedNSView {
     }
 
     // MARK: - 悬停暂停自动收起
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(
-                rect: .zero,
-                options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                owner: self,
-                userInfo: nil
-            )
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
 
     override func mouseEntered(with event: NSEvent) {
         guard !isHiddenOrHasHiddenAncestor, vm.mode == .expanded else { return }
@@ -753,7 +738,7 @@ final class IslandExpandedNSView: FlippedNSView {
 
     private func applyTheme() {
         let store = ThemeStore.shared
-        let useTheme = !store.active.isDefault && store.isOrnamentActive(for: .subtle)
+        let useTheme = !store.active.isDefault
         let dividerColor = useTheme
             ? store.active.tokens.hairlineAccent.nsColor
             : NSColor.white.withAlphaComponent(0.08)
@@ -1130,7 +1115,7 @@ final class IslandExpandedNSView: FlippedNSView {
 
         switch bodyMode {
         case .slash:
-            let sh = min(upperH, slashPalette.measureHeight(width: contentW))
+            let sh = min(upperH, slashPalette.measureHeight())
             slashPalette.frame = NSRect(x: leftPad, y: upperBottom - sh, width: contentW, height: sh)
 
         case .userInputOverlay:
@@ -1221,14 +1206,12 @@ private final class IslandAmbientGlowNSView: FlippedNSView {
         let store = ThemeStore.shared
         let raw = store.active.tokens.islandAmbientGlow
         guard !store.active.isDefault,
-              store.isOrnamentActive(for: .subtle),
               raw.a > 0.001 else {
             glowColor = nil
             isHidden = true
             return
         }
-        let scale = store.ornamentLevel == .subtle ? 0.68 : 1.0
-        glowColor = raw.withAlpha(min(0.12, raw.a * scale))
+        glowColor = raw.withAlpha(min(0.12, raw.a))
         isHidden = false
         needsDisplay = true
     }

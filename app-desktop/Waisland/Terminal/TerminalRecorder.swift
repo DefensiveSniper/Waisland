@@ -53,12 +53,11 @@ final class TerminalRecorder {
     }
     var onRecord: ((CommandRecord) -> Void)?
     var onCwdChange: ((String) -> Void)?
-    var onCommandFinish: ((CommandRecord?) -> Void)?
+    var onCommandFinish: (() -> Void)?
 
     private(set) var cwd: String?
     private(set) var current: PendingCommand?
     private(set) var hasSeenMarks = false
-    private(set) var lastCompleted: CommandRecord?
     private(set) var nextNumber: Int
     private var splitter: Osc133Splitter
     /// 已写进终端、shell 还没读走的各行,最后一项是正在敲的那行(至少有一项)
@@ -237,31 +236,27 @@ final class TerminalRecorder {
                     cwd = newCwd
                     onCwdChange?(newCwd)
                 }
-                let finished = finish(exitCode: exitCode, now: now)
+                finish(exitCode: exitCode, now: now)
                 // 等行报告来核对;从来没有报告的 shell 没法核对,照旧清空
                 if sawPrompt, !sawLineReport { lines = [InputLine()] }
                 for i in lines.indices { lines[i].early = true }
                 sawPrompt = true
                 lineHasText = false
-                onCommandFinish?(finished)
+                onCommandFinish?()
             }
         }
     }
 
-    /// 结束当前命令(如有),返回写入的记录;空回车或无 E/C 的 D 返回 nil。
-    @discardableResult
-    private func finish(exitCode: Int32?, unfinished: Bool = false, now: Date) -> CommandRecord? {
-        guard let pending = current else { return nil }
+    private func finish(exitCode: Int32?, unfinished: Bool = false, now: Date) {
+        guard let pending = current else { return }
         let record = record(for: pending, exitCode: exitCode, unfinished: unfinished, now: now)
         current = nil
         // 只有 E 没有 C 且画出来没字的:空回车,不写记录
         if !pending.started && record.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return nil
+            return
         }
         nextNumber += 1
-        lastCompleted = record
         onRecord?(record)
-        return record
     }
 
     private func record(for pending: PendingCommand, exitCode: Int32?, unfinished: Bool, now: Date) -> CommandRecord {

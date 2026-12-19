@@ -1,5 +1,7 @@
 # LLM Wiki：长期记忆的第四支柱（「事」的知识库）
 
+Status: implemented
+
 > 状态：implemented（2026-10-14）。代码在 `app-desktop/tools/wiki/`、`WikiBridge.swift`、
 > `KnowledgeSettingsSection.swift`、`EventKitHTTPServer.swift`（三个 MCP 工具 + `/mcp/wiki` + `/wiki/extract`）。
 > 验证：`python3 app-desktop/tools/wiki/test_wiki.py`（30 例）、evolve 全部既有测试、
@@ -140,7 +142,7 @@ based_on: 2026-10-14T09:12     # 投稿方读到的镜像版本时间
 - `evolve/pipeline.py`：在已持有的 `.lock` 内、`render_cookbook` 之后调用 `wiki.run`（`--no-wiki` 跳过）；
   wiki 关闭或未初始化时零开销返回。不另起调度器。
 - `EventKitHTTPServer.swift`：新增 MCP 工具 `wiki_search`、`wiki_read`（`readOnlyTool`）、`wiki_submit`
-  （`safeWriteTool`，只往 inbox 写，不碰页面），沿用 `runEvolveScript` 范式；`toolAnnotations` 登记三者。
+  （`safeWriteTool`，只往 inbox 写，不碰页面），沿用 `runEvolveScript` 范式。三项工具在 `wikiTools` 中声明参数与审批注解，知识库入口以该列表限制调用。
 - 设置：`LearnedSettingsTab` 嵌入 `KnowledgeSettingsSection`（单独文件）；开关与 Drive 路径只存一处
   `~/.wai/wiki/config.json`，Swift 经 `wk_run.py config` 写、Python 读。冲突三方对比走宿主页的单一
   sheet 出口（`LearnedSheet.wikiConflict`）。

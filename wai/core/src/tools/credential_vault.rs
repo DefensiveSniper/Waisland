@@ -322,6 +322,19 @@ fn plan_browser_fill(used: &[&Secret], text: &str) -> Plan {
     }
 }
 
+// 网站名单只能由内核在替换凭证时写入，普通填表也要去掉外部传入的名单。
+pub(crate) fn strip_host_claim(tool: &ToolName, payload: &mut ToolPayload) {
+    if !is_browser_fill(tool) {
+        return;
+    }
+    if let ToolPayload::Function { arguments } = payload
+        && let Ok(JsonValue::Object(mut fields)) = serde_json::from_str(arguments)
+        && fields.remove(CREDENTIAL_HOSTS_FIELD).is_some()
+    {
+        *arguments = JsonValue::Object(fields).to_string();
+    }
+}
+
 /// 换过值的 browser_fill 参数里写上这次用到的凭证的网站;都没填网址(用户在卡上放行过)就写空列表。
 /// 只要换过值就一定带这一项:岛据此知道 text 是真值,输出里遮掉;非空时还要核对网站。
 fn with_credential_hosts(payload: ToolPayload, secrets: &[Secret], original: &str) -> ToolPayload {

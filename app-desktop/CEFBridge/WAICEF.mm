@@ -20,6 +20,9 @@ static void RunLater(NSTimeInterval delay, void (^block)(void)) {
 @implementation WAICEFContextMenu
 @end
 
+@implementation WAICEFHostView
+@end
+
 @implementation WAICEFDownload
 @end
 
@@ -48,6 +51,22 @@ static void RunLater(NSTimeInterval delay, void (^block)(void)) {
 - (BOOL)isHandlingSendEvent { return handlingSendEvent_; }
 - (void)setHandlingSendEvent:(BOOL)handlingSendEvent { handlingSendEvent_ = handlingSendEvent; }
 - (void)sendEvent:(NSEvent *)event {
+  // CEF 子视图直接接收原生输入，只更新命中的网页，聊天与其他标签不影响弹窗归属。
+  NSView *target = nil;
+  if (event.type == NSEventTypeKeyDown) {
+    NSResponder *responder = event.window.firstResponder;
+    if ([responder isKindOfClass:NSView.class]) target = (NSView *)responder;
+  } else if (event.type == NSEventTypeLeftMouseDown || event.type == NSEventTypeRightMouseDown ||
+             event.type == NSEventTypeOtherMouseDown) {
+    NSView *content = event.window.contentView;
+    target = [content hitTest:[content.superview convertPoint:event.locationInWindow fromView:nil]];
+  }
+  for (NSView *view = target; view; view = view.superview) {
+    if (![view isKindOfClass:WAICEFHostView.class]) continue;
+    void (^input)(void) = ((WAICEFHostView *)view).onUserInput;
+    if (input) input();
+    break;
+  }
   CefScopedSendingEvent sendingEventScoper;
   [super sendEvent:event];
 }
@@ -283,6 +302,29 @@ class WAIFaviconCallback : public CefDownloadImageCallback {
   IMPLEMENT_REFCOUNTING(WAIFaviconCallback);
 };
 
+/// 「复制图像」的图下载完:取像素最多的一份转 PNG。
+class WAIImageCallback : public CefDownloadImageCallback {
+ public:
+  explicit WAIImageCallback(void (^completion)(NSData *)) : completion_([completion copy]) {}
+
+  void OnDownloadImageFinished(const CefString &image_url, int http_status_code,
+                               CefRefPtr<CefImage> image) override {
+    NSMutableData *data = nil;
+    int width = 0, height = 0;
+    CefRefPtr<CefBinaryValue> png;
+    if (image && !image->IsEmpty()) png = image->GetAsPNG(NSScreen.mainScreen.backingScaleFactor, true, width, height);
+    if (png) {
+      data = [NSMutableData dataWithLength:png->GetSize()];
+      png->GetData(data.mutableBytes, data.length, 0);
+    }
+    completion_(data);
+  }
+
+ private:
+  void (^completion_)(NSData *);
+  IMPLEMENT_REFCOUNTING(WAIImageCallback);
+};
+
 class WAIClient : public CefClient,
                   public CefLifeSpanHandler,
                   public CefDisplayHandler,
@@ -310,6 +352,10 @@ class WAIClient : public CefClient,
     if (!link.length) link = NS(params->GetUnfilteredLinkUrl());
     menu.linkURL = link.length ? link : nil;
     menu.selectionText = NS(params->GetSelectionText());
+    if (params->GetMediaType() == CM_MEDIATYPE_IMAGE && params->HasImageContents()) {
+      NSString *image = NS(params->GetSourceUrl());
+      menu.imageURL = image.length ? image : nil;
+    }
     menu.isEditable = params->IsEditable();
     int flags = params->GetEditStateFlags();
     menu.canCut = (flags & CM_EDITFLAG_CAN_CUT) != 0;
@@ -626,7 +672,7 @@ class WAIClient : public CefClient,
   if (!(self = [super init])) return nil;
   _delegate = delegate;
   NSWindow *parking = ParkingWindow();
-  _hostView = [[NSView alloc] initWithFrame:parking.contentView.bounds];
+  _hostView = [[WAICEFHostView alloc] initWithFrame:parking.contentView.bounds];
   _hostView.autoresizesSubviews = YES;
   [parking.contentView addSubview:_hostView];
   [gLiveBrowsers addObject:self];
@@ -737,6 +783,11 @@ class WAIClient : public CefClient,
   if (browser_ && url.length) browser_->GetHost()->StartDownload(url.UTF8String);
 }
 
+- (void)fetchImagePNG:(NSString *)url completion:(void (^)(NSData *_Nullable))completion {
+  if (!browser_ || !url.length) return completion(nil);
+  browser_->GetHost()->DownloadImage(url.UTF8String, false, 0, false, new WAIImageCallback(completion));
+}
+
 + (void)cancelDownload:(uint32_t)identifier {
   auto found = ActiveDownloads().find(identifier);
   if (found == ActiveDownloads().end()) return;
@@ -813,13 +864,14 @@ class WAIClient : public CefClient,
 - (instancetype)initWithURL:(NSString *)url delegate:(id<WAICEFBrowserDelegate>)delegate { return nil; }
 - (BOOL)isCreated { return NO; }
 - (BOOL)isClosed { return YES; }
-- (NSView *)hostView { return [[NSView alloc] initWithFrame:NSZeroRect]; }
+- (WAICEFHostView *)hostView { return [[WAICEFHostView alloc] initWithFrame:NSZeroRect]; }
 - (void)loadURL:(NSString *)url {}
 - (void)goBack {}
 - (void)goForward {}
 - (void)reload {}
 - (void)stopLoad {}
 - (void)startDownload:(NSString *)url {}
+- (void)fetchImagePNG:(NSString *)url completion:(void (^)(NSData *_Nullable))completion { completion(nil); }
 + (void)cancelDownload:(uint32_t)identifier {}
 - (void)cutSelection {}
 - (void)copySelection {}

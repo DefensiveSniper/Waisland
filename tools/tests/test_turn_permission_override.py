@@ -106,7 +106,9 @@ class AppServer:
 @unittest.skipUnless(os.path.exists(BINARY), "release wai-app-server 未构建")
 class TurnPermissionOverrideTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.home = tempfile.mkdtemp(prefix="wai-turn-policy-")
+        home = tempfile.TemporaryDirectory(prefix="wai-turn-policy-")
+        self.addCleanup(home.cleanup)
+        self.home = home.name
         self.server = AppServer(self.home)
         self.addCleanup(self.server.close)
         self.server.request(

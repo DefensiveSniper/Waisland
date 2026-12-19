@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - 通用声明式槽位挂载器
 
-/// 通用 AppKit 主题槽位视图：自动订阅主题变更、透传点击并按强度与留白退化。
+/// 通用 AppKit 主题槽位视图：自动订阅主题变更、透传点击并按留白调整显示。
 @MainActor
 final class ThemeSlotNSView: WaiAnimatedNSView {
     let slotID: ThemeSlotID
@@ -65,7 +65,7 @@ final class ThemeSlotNSView: WaiAnimatedNSView {
 
     private func updateVisibilityAndDisplay() {
         guard let spec = cachedSpec,
-              store.isOrnamentActive(for: spec.requiredLevel),
+              !store.active.isDefault,
               !(spec.hideWhenDockVisible == true && isDockVisible),
               !(spec.activeOnly == true && !isActiveWorkState) else {
             isHidden = true
@@ -109,7 +109,7 @@ final class ThemeSlotNSView: WaiAnimatedNSView {
 
     private func drawSpec(_ spec: ThemeSlotSpec, in rect: CGRect, ctx: CGContext, depth: Int) {
         guard depth <= ThemeSlotSpec.maxCompositeDepth,
-              store.isOrnamentActive(for: spec.requiredLevel) else { return }
+              !store.active.isDefault else { return }
         let baseOpacity = min(1, max(0, CGFloat(spec.opacity ?? 1)))
 
         ctx.saveGState()
@@ -203,7 +203,7 @@ final class ThemeSlotNSView: WaiAnimatedNSView {
 
     private func collectImageSpecs(_ spec: ThemeSlotSpec, depth: Int, into out: inout [ThemeSlotSpec]) {
         guard depth <= ThemeSlotSpec.maxCompositeDepth,
-              store.isOrnamentActive(for: spec.requiredLevel) else { return }
+              !store.active.isDefault else { return }
         switch spec.kind {
         case .image:
             out.append(spec)
@@ -551,7 +551,6 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
 
     private var shouldShow: Bool {
         guard let spec = particleSpec, !store.active.isDefault else { return false }
-        guard store.ornamentLevel != .off else { return false }
         if spec.activeOnly == true && !isActiveWorkState { return false }
         return true
     }
@@ -598,8 +597,6 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         let w = bounds.width
         guard w > 10 else { backDrift = []; frontDrift = []; return }
         let bins = max(2, Int(ceil(w / Self.binStep)) + 1)
-        let isSubtle = store.ornamentLevel == .subtle
-        let scale: CGFloat = isSubtle ? 0.36 : 1.0
         let accum = particleSpec?.accumulation
         let maxBack = accum?.clampedBackHeight ?? 28
         let maxFront = accum?.clampedBottomHeight ?? 22
@@ -615,8 +612,8 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
             let bFront: CGFloat = inShelter ? max(0.58, 1 - min(1, edgeDist / 42) * 0.42) : 1
             let wBack = 21.5 + 4.2 * sin(x * 0.012 + 1.4) + 2.2 * cos(x * 0.029)
             let wFront = 16.5 + 3.6 * sin(x * 0.016 + 0.5) + 1.9 * cos(x * 0.039)
-            back[i] = min(maxBack, max(0, wBack * bBack * scale))
-            front[i] = min(maxFront, max(0, wFront * bFront * scale))
+            back[i] = min(maxBack, max(0, wBack * bBack))
+            front[i] = min(maxFront, max(0, wFront * bFront))
         }
         backDrift = back
         frontDrift = front
@@ -790,7 +787,7 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         }
         drawFlakes(in: ctx)
         if showsBottomDrift && (particleSpec?.accumulation?.bottomFloor?.enabled ?? true) {
-            drawBottomSnow(in: ctx, isSubtle: false)
+            drawBottomSnow(in: ctx)
         }
     }
 
@@ -911,7 +908,7 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         ctx.restoreGState()
     }
 
-    private func drawBottomSnow(in ctx: CGContext, isSubtle: Bool) {
+    private func drawBottomSnow(in ctx: CGContext) {
         guard backDrift.count >= 2, frontDrift.count >= 2 else { return }
         let h = bounds.height
         let w = bounds.width
@@ -942,7 +939,7 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         if let bg = CGGradient(
             colorsSpace: space,
             colors: [
-                NSColor(srgbRed: 159 / 255, green: 182 / 255, blue: 212 / 255, alpha: isSubtle ? 0.28 : 0.46).cgColor,
+                NSColor(srgbRed: 159 / 255, green: 182 / 255, blue: 212 / 255, alpha: 0.46).cgColor,
                 NSColor(srgbRed: 118 / 255, green: 144 / 255, blue: 178 / 255, alpha: 0.22).cgColor,
             ] as CFArray,
             locations: [0, 1]
@@ -963,15 +960,15 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         if let fg = CGGradient(
             colorsSpace: space,
             colors: [
-                NSColor(srgbRed: 247 / 255, green: 250 / 255, blue: 1, alpha: isSubtle ? 0.68 : 0.94).cgColor,
-                NSColor(srgbRed: 222 / 255, green: 234 / 255, blue: 249 / 255, alpha: isSubtle ? 0.58 : 0.88).cgColor,
-                NSColor(srgbRed: 192 / 255, green: 210 / 255, blue: 234 / 255, alpha: isSubtle ? 0.48 : 0.82).cgColor,
+                NSColor(srgbRed: 247 / 255, green: 250 / 255, blue: 1, alpha: 0.94).cgColor,
+                NSColor(srgbRed: 222 / 255, green: 234 / 255, blue: 249 / 255, alpha: 0.88).cgColor,
+                NSColor(srgbRed: 192 / 255, green: 210 / 255, blue: 234 / 255, alpha: 0.82).cgColor,
             ] as CFArray,
             locations: [0, 0.52, 1]
         ) {
             ctx.drawLinearGradient(fg, start: CGPoint(x: 0, y: h - 22), end: CGPoint(x: 0, y: h), options: [])
         }
-        if !isSubtle, let wg = CGGradient(
+        if let wg = CGGradient(
             colorsSpace: space,
             colors: [
                 NSColor(srgbRed: 1, green: 214 / 255, blue: 132 / 255, alpha: 0.16).cgColor,
@@ -991,17 +988,15 @@ final class ThemeSnowfallNSView: WaiAnimatedNSView {
         let ridge = CGMutablePath()
         traceTop(of: frontDrift, continuePath: false, into: ridge)
         ctx.addPath(ridge)
-        ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: isSubtle ? 0.62 : 0.94).cgColor)
+        ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.94).cgColor)
         ctx.setLineWidth(1.5)
         ctx.strokePath()
-        if !isSubtle {
-            ctx.setFillColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.86).cgColor)
-            for frac: CGFloat in [0.07, 0.14, 0.34, 0.62, 0.85, 0.93] {
-                let gx = w * frac
-                let gi = min(frontDrift.count - 1, max(0, Int((gx / Self.binStep).rounded())))
-                let gy = h - frontDrift[gi] * 0.52
-                ctx.fill(CGRect(x: gx - 1, y: gy - 1, width: 2, height: 2))
-            }
+        ctx.setFillColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.86).cgColor)
+        for frac: CGFloat in [0.07, 0.14, 0.34, 0.62, 0.85, 0.93] {
+            let gx = w * frac
+            let gi = min(frontDrift.count - 1, max(0, Int((gx / Self.binStep).rounded())))
+            let gy = h - frontDrift[gi] * 0.52
+            ctx.fill(CGRect(x: gx - 1, y: gy - 1, width: 2, height: 2))
         }
         ctx.restoreGState()
     }
@@ -1080,7 +1075,6 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
 
     private var shouldShow: Bool {
         guard !store.active.isDefault,
-              store.ornamentLevel != .off,
               let accum = accumulationSpec,
               !(accum.surfaceLedges ?? []).isEmpty else { return false }
         return true
@@ -1090,15 +1084,14 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
     @discardableResult
     func acceptParticle(atX x: CGFloat, y: CGFloat) -> Bool {
         guard shouldShow, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
-        let isSubtle = store.ornamentLevel == .subtle
         for idx in ledges.indices {
             let l = ledges[idx]
             if x >= l.x0 + 4 && x <= l.x1 - 4 && y >= l.y - 6 && y <= l.y + 3 {
                 let bin = min(l.heights.count - 1, max(0, Int(((x - l.x0) / Self.binStep).rounded())))
-                let cap = isSubtle ? l.maxH * 0.5 : min(ThemeAccumulationSpec.maxLedgeHeight, l.maxH + 1.2)
+                let cap = min(ThemeAccumulationSpec.maxLedgeHeight, l.maxH + 1.2)
                 let start = max(0, bin - 4)
                 let end = min(l.heights.count - 1, bin + 4)
-                let amount: CGFloat = isSubtle ? 0.08 : 0.22
+                let amount: CGFloat = 0.22
                 for j in start...end {
                     let d = CGFloat(j - bin) / 2.4
                     ledges[idx].heights[j] = min(cap, ledges[idx].heights[j] + amount * exp(-d * d))
@@ -1118,7 +1111,6 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
         }
         let maxH = accum.clampedLedgeHeight
         let maxLip = accum.clampedLedgeLip
-        let isSubtle = store.ornamentLevel == .subtle
         let surfaceSet = Set(accum.surfaceLedges ?? [])
 
         var built: [LedgeCurve] = []
@@ -1129,14 +1121,14 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
                 let dx0 = dRect.minX + 8
                 let dx1 = dRect.maxX - dockRightAvoidWidth
                 if dx1 - dx0 > 40 {
-                    built.append(makeCurve(x0: dx0, x1: dx1, y: dRect.minY, maxH: min(13.5, maxH), maxLip: min(4.0, maxLip), isSubtle: isSubtle))
+                    built.append(makeCurve(x0: dx0, x1: dx1, y: dRect.minY, maxH: min(13.5, maxH), maxLip: min(4.0, maxLip)))
                 }
             }
             if surfaceSet.contains("composer.top") {
                 let kx0 = composerFrame.minX + 6
                 let kx1 = dRect.minX + 12
                 if kx1 - kx0 > 6 {
-                    built.append(makeCurve(x0: kx0, x1: kx1, y: composerFrame.minY, maxH: min(7.5, maxH), maxLip: min(3.0, maxLip), isSubtle: isSubtle))
+                    built.append(makeCurve(x0: kx0, x1: kx1, y: composerFrame.minY, maxH: min(7.5, maxH), maxLip: min(3.0, maxLip)))
                 }
             }
         } else if composerFrame.width > 40,
@@ -1144,7 +1136,7 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
             let kx0 = composerFrame.minX + 12
             let kx1 = composerFrame.maxX - composerRightAvoidWidth
             if kx1 - kx0 > 40 {
-                built.append(makeCurve(x0: kx0, x1: kx1, y: composerFrame.minY, maxH: maxH, maxLip: maxLip, isSubtle: isSubtle))
+                built.append(makeCurve(x0: kx0, x1: kx1, y: composerFrame.minY, maxH: maxH, maxLip: maxLip))
             }
         }
 
@@ -1153,7 +1145,7 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
         needsDisplay = true
     }
 
-    private func makeCurve(x0: CGFloat, x1: CGFloat, y: CGFloat, maxH: CGFloat, maxLip: CGFloat, isSubtle: Bool) -> LedgeCurve {
+    private func makeCurve(x0: CGFloat, x1: CGFloat, y: CGFloat, maxH: CGFloat, maxLip: CGFloat) -> LedgeCurve {
         let count = max(2, Int(ceil((x1 - x0) / Self.binStep)) + 1)
         var heights = [CGFloat](repeating: 0, count: count)
         var lips = [CGFloat](repeating: 0, count: count)
@@ -1162,15 +1154,14 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
             let env = pow(sin(t * .pi), 0.52)
             let wave = maxH * 0.78 + 2.4 * sin(t * 10.5 + 0.4) + 1.3 * cos(t * 21.5)
             let lipWave = maxLip * 0.72 + maxLip * 0.28 * sin(t * 17.5 + 0.9)
-            heights[i] = min(maxH, max(0, wave * env * (isSubtle ? 0.42 : 1.0)))
-            lips[i] = min(maxLip, max(0, lipWave * pow(sin(t * .pi), 0.75) * (isSubtle ? 0.45 : 1.0)))
+            heights[i] = min(maxH, max(0, wave * env))
+            lips[i] = min(maxLip, max(0, lipWave * pow(sin(t * .pi), 0.75)))
         }
         return LedgeCurve(x0: x0, x1: x1, y: y, maxH: maxH, maxLip: maxLip, heights: heights, lips: lips)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext, shouldShow, !ledges.isEmpty else { return }
-        let isSubtle = store.ornamentLevel == .subtle
         let space = CGColorSpaceCreateDeviceRGB()
 
         for l in ledges {
@@ -1199,7 +1190,7 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
             ctx.saveGState()
             ctx.setShadow(offset: CGSize(width: 0, height: -2.5), blur: 5, color: NSColor.black.withAlphaComponent(0.44).cgColor)
             ctx.addPath(bodyPath)
-            ctx.setFillColor(NSColor(srgbRed: 222 / 255, green: 235 / 255, blue: 250 / 255, alpha: isSubtle ? 0.64 : 0.92).cgColor)
+            ctx.setFillColor(NSColor(srgbRed: 222 / 255, green: 235 / 255, blue: 250 / 255, alpha: 0.92).cgColor)
             ctx.fillPath()
             ctx.restoreGState()
 
@@ -1209,9 +1200,9 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
             if let grad = CGGradient(
                 colorsSpace: space,
                 colors: [
-                    NSColor(srgbRed: 249 / 255, green: 252 / 255, blue: 1, alpha: isSubtle ? 0.74 : 0.96).cgColor,
-                    NSColor(srgbRed: 222 / 255, green: 235 / 255, blue: 250 / 255, alpha: isSubtle ? 0.64 : 0.92).cgColor,
-                    NSColor(srgbRed: 186 / 255, green: 207 / 255, blue: 234 / 255, alpha: isSubtle ? 0.56 : 0.88).cgColor,
+                    NSColor(srgbRed: 249 / 255, green: 252 / 255, blue: 1, alpha: 0.96).cgColor,
+                    NSColor(srgbRed: 222 / 255, green: 235 / 255, blue: 250 / 255, alpha: 0.92).cgColor,
+                    NSColor(srgbRed: 186 / 255, green: 207 / 255, blue: 234 / 255, alpha: 0.88).cgColor,
                 ] as CFArray,
                 locations: [0, 0.62, 1]
             ) {
@@ -1237,7 +1228,7 @@ final class ThemeSnowLedgeNSView: FlippedNSView {
             }
             ridge.addLine(to: CGPoint(x: l.x0 + CGFloat(n - 1) * Self.binStep, y: l.y - l.heights[n - 1]))
             ctx.addPath(ridge)
-            ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: isSubtle ? 0.68 : 0.96).cgColor)
+            ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.96).cgColor)
             ctx.setLineWidth(1.45)
             ctx.strokePath()
             ctx.restoreGState()

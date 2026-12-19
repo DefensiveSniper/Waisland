@@ -22,7 +22,6 @@ tools/eval/tasks-smoke.jsonl
 # ── 文档 ──
 docs/bug-record
 docs/CU-benchmark
-docs/mockups
 docs/UI
 
 # ── macOS ──

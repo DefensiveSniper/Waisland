@@ -50,6 +50,7 @@ enum MarkdownCodeClipboard {
 
 /// 管理代码块窗头右侧的复制按钮(独立子视图,不进 TextKit 文本流)。
 /// 语言名/精灵窗标由 `MarkdownLayoutManager` 在窗头带里自绘,不再走 overlay。
+@MainActor
 final class MarkdownCodeCopyOverlay {
     private struct Entry {
         let range: NSRange
@@ -60,12 +61,10 @@ final class MarkdownCodeCopyOverlay {
 
     private weak var textView: SelectableMarkdownTextView?
     private var entries: [Entry] = []
-    private var blockTrackingAreas: [NSTrackingArea] = []
+    private let trackingAreas = TextTrackingAreas(indexKey: "MarkdownCodeCopyOverlay.index")
     private var trackingAreasDirty = false
-    private static let trackingIndexKey = "MarkdownCodeCopyOverlay.index"
 
     var buttonCount: Int { entries.count }
-    var trackingAreaCount: Int { blockTrackingAreas.count }
 
     init(textView: SelectableMarkdownTextView) {
         self.textView = textView
@@ -115,7 +114,7 @@ final class MarkdownCodeCopyOverlay {
               let layoutManager = textView.layoutManager as? MarkdownLayoutManager,
               let textContainer = textView.textContainer else { return }
         if entries.isEmpty {
-            if !blockTrackingAreas.isEmpty { removeBlockTrackingAreas() }
+            trackingAreas.remove(from: textView)
             trackingAreasDirty = false
             return
         }
@@ -139,62 +138,31 @@ final class MarkdownCodeCopyOverlay {
             if trackingFramesChanged { trackingAreasDirty = true }
             return
         }
-        if trackingFramesChanged || trackingAreasDirty || blockTrackingAreas.count != entries.count {
+        if trackingFramesChanged || trackingAreasDirty || trackingAreas.count != entries.count {
             trackingAreasDirty = false
-            rebuildBlockTrackingAreas()
+            trackingAreas.rebuild(in: textView, frames: entries.lazy.map(\.blockFrame))
         }
     }
 
     /// 处理代码块 tracking area 的进入事件，不依赖窗口级 `acceptsMouseMovedEvents`。
     func handleMouseEntered(_ event: NSEvent) {
-        guard let index = trackingIndex(from: event), entries.indices.contains(index) else { return }
+        guard let index = trackingAreas.index(from: event), entries.indices.contains(index) else { return }
         entries[index].button.setBlockHovered(true)
     }
 
     /// 处理代码块 tracking area 的离开事件；按钮自身仍有 tracking area，移动到按钮不会闪退。
     func handleMouseExited(_ event: NSEvent) {
-        guard let index = trackingIndex(from: event), entries.indices.contains(index) else { return }
+        guard let index = trackingAreas.index(from: event), entries.indices.contains(index) else { return }
         entries[index].button.setBlockHovered(false)
     }
 
     /// 移除旧控件并取消其延迟反馈任务，确保流式重建不会遗留失效控件。
     private func removeAllButtons() {
-        removeBlockTrackingAreas()
+        trackingAreas.remove(from: textView)
         for entry in entries {
             entry.button.removeFromSuperview()
         }
         entries.removeAll(keepingCapacity: true)
-    }
-
-    /// 依据最新代码框几何重建逐块 tracking area，hover 不进入 SwiftUI 状态树。
-    private func rebuildBlockTrackingAreas() {
-        guard let textView else { return }
-        removeBlockTrackingAreas()
-        for (index, entry) in entries.enumerated() where !entry.blockFrame.isEmpty {
-            let area = NSTrackingArea(
-                rect: entry.blockFrame,
-                options: [.mouseEnteredAndExited, .activeAlways],
-                owner: textView,
-                userInfo: [Self.trackingIndexKey: index]
-            )
-            textView.addTrackingArea(area)
-            blockTrackingAreas.append(area)
-        }
-    }
-
-    /// 从代码块 tracking area 的 userInfo 中还原对应按钮下标。
-    private func trackingIndex(from event: NSEvent) -> Int? {
-        event.trackingArea?.userInfo?[Self.trackingIndexKey] as? Int
-    }
-
-    /// 从文本视图移除全部旧 tracking area，防止内容更新后旧范围继续响应。
-    private func removeBlockTrackingAreas() {
-        guard let textView else {
-            blockTrackingAreas.removeAll()
-            return
-        }
-        for area in blockTrackingAreas { textView.removeTrackingArea(area) }
-        blockTrackingAreas.removeAll(keepingCapacity: true)
     }
 }
 

@@ -130,8 +130,7 @@ final class TranscriptTimeDividerNSView: FlippedNSView {
     private func applyTheme() {
         let store = ThemeStore.shared
         if !rawText.isEmpty,
-           let spec = store.active.slot(.chatTimeDivider),
-           store.isOrnamentActive(for: spec.requiredLevel) {
+           store.active.slot(.chatTimeDivider) != nil {
             let para = NSMutableParagraphStyle()
             para.alignment = .center
             let starAttrs: [NSAttributedString.Key: Any] = [
@@ -217,8 +216,7 @@ final class CompactionStatusNSView: FlippedNSView {
     private func applyTheme() {
         let store = ThemeStore.shared
         let lineColor: CGColor
-        if let spec = store.active.slot(.chatTimeDivider),
-           store.isOrnamentActive(for: spec.requiredLevel) {
+        if store.active.slot(.chatTimeDivider) != nil {
             let accent = store.active.tokens.hairlineAccent
             lineColor = accent.withAlpha(min(0.45, accent.a)).cgColor
         } else {
@@ -362,15 +360,13 @@ final class QuotedReplyBlockNSView: FlippedNSView {
 // MARK: - 附件缩略图条(消息气泡与输入框共用)
 
 @MainActor
-final class AttachmentThumbNSView: FlippedNSView {
+final class AttachmentThumbNSView: HoverTrackingNSView {
     private let url: URL
     private let onRemove: (() -> Void)?
     private let image: NSImage?
     private let imageLayer = CALayer()
     private let docIcon = NSImageView()
     private let removeButton = NSImageView()
-    private var hovering = false
-    private var tracking: NSTrackingArea?
     private let tooltipToken = UUID()
     private var popover: NSPopover?
 
@@ -432,19 +428,8 @@ final class AttachmentThumbNSView: FlippedNSView {
         removeButton.frame = NSRect(x: bounds.width - 16, y: 0, width: 16, height: 16)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !TranscriptScrollActivity.isScrolling, !WaiHoverGate.isSuppressed else { return }
-        hovering = true
         if onRemove != nil { removeButton.alphaValue = 1 }
         if image == nil {
             WaiTooltip.shared.schedule(token: tooltipToken, text: url.path) { [weak self] in
@@ -455,7 +440,6 @@ final class AttachmentThumbNSView: FlippedNSView {
     }
 
     override func mouseExited(with event: NSEvent) {
-        hovering = false
         if onRemove != nil { removeButton.alphaValue = 0 }
         WaiTooltip.shared.cancel(token: tooltipToken)
     }
@@ -600,7 +584,7 @@ final class BubbleAttachmentsNSView: FlippedNSView {
 // MARK: - 长用户消息折叠摘要卡
 
 @MainActor
-final class LongUserMessageCardNSView: FlippedNSView {
+final class LongUserMessageCardNSView: HoverTrackingNSView {
     private let headerHit = FlippedNSView()
     private let docIcon = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
@@ -614,7 +598,6 @@ final class LongUserMessageCardNSView: FlippedNSView {
     private var text = ""
     private var expanded = false
     private var hovering = false
-    private var tracking: NSTrackingArea?
     private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
     var onToggle: (() -> Void)?
 
@@ -712,8 +695,7 @@ final class LongUserMessageCardNSView: FlippedNSView {
     private func applyBackground() {
         let isPrivate = message?.isPrivateMessage == true
         let store = ThemeStore.shared
-        let surfaceActive = !isPrivate && (store.active.slot(.userBubbleSurface)
-            .map { store.isOrnamentActive(for: $0.requiredLevel) } ?? false)
+        let surfaceActive = !isPrivate && (store.active.slot(.userBubbleSurface) != nil)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if isPrivate {
@@ -766,16 +748,6 @@ final class LongUserMessageCardNSView: FlippedNSView {
             let bodyW = max(1, w - 24)
             let bodySize = bodyText.measure(limit: bodyW, hug: false)
             bodyText.textView.frame = NSRect(x: 12, y: hH + 1 + 9, width: bodyW, height: bodySize.height)
-        }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
         }
     }
 
@@ -930,7 +902,7 @@ final class TurnFailureCardNSView: FlippedNSView {
 }
 
 @MainActor
-private final class TurnRetryNSButton: FlippedNSView {
+private final class TurnRetryNSButton: HoverTrackingNSView {
     private static let textColor = NSColor(red: 1, green: 0.6, blue: 0.565, alpha: 1)
     private static let fillColor = NSColor(red: 1, green: 0.37, blue: 0.33, alpha: 1)
 
@@ -941,7 +913,6 @@ private final class TurnRetryNSButton: FlippedNSView {
     private var retrying = false
     private var hovering = false
     private var action: (() -> Void)?
-    private var tracking: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1013,16 +984,6 @@ private final class TurnRetryNSButton: FlippedNSView {
         label.frame = NSRect(x: 9 + iconW + 4, y: floor((bounds.height - lh) / 2), width: lw, height: lh)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !TranscriptScrollActivity.isScrolling, !WaiHoverGate.isSuppressed else { return }
         hovering = true
@@ -1043,7 +1004,7 @@ private final class TurnRetryNSButton: FlippedNSView {
 // MARK: - 消息底部操作栏(复制 / 反馈 / 放大查看 / 悬停时刻)
 
 @MainActor
-private final class TinyGlyphButton: FlippedNSView {
+private final class TinyGlyphButton: HoverTrackingNSView {
     private let iconView = NSImageView()
     private var symbolName: String
     private var restAlpha: CGFloat = 0.4
@@ -1051,7 +1012,6 @@ private final class TinyGlyphButton: FlippedNSView {
     private var activeAlpha: CGFloat = 0.85
     private var active = false
     private var hovering = false
-    private var tracking: NSTrackingArea?
     var action: (() -> Void)?
 
     init(symbol: String, width: CGFloat, accessibilityLabel: String) {
@@ -1088,16 +1048,6 @@ private final class TinyGlyphButton: FlippedNSView {
     override func layout() {
         super.layout()
         iconView.frame = bounds
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -1582,8 +1532,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
         guard let bg = userBubbleBg else { return }
         let isPrivate = message.isPrivateMessage
         let store = ThemeStore.shared
-        let surfaceActive = !isPrivate && (store.active.slot(.userBubbleSurface)
-            .map { store.isOrnamentActive(for: $0.requiredLevel) } ?? false)
+        let surfaceActive = !isPrivate && (store.active.slot(.userBubbleSurface) != nil)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if isPrivate {

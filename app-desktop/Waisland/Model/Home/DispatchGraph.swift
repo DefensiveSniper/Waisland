@@ -35,7 +35,6 @@ struct DispatchNode: Identifiable, Equatable {
     /// 主会话名下画出的工单数
     var dispatched = 0
 
-    var isWAI: Bool { kind != .external }
     var isActive: Bool { status == .running || status == .waiting }
 }
 

@@ -47,7 +47,7 @@ final class BackgroundTaskStoreTests: XCTestCase {
         try writeLog("one\ntwo\n")
         store.promoteBackgrounded()
         XCTAssertEqual(store.records.map(\.status), [.running])
-        XCTAssertEqual(store.owner(of: "back")?.processID, "1")
+        XCTAssertEqual(store.owner(of: BackgroundTaskStore.key("back", in: chat))?.processID, "1")
         store.observe(step("back", .failed, exit: 2), in: chat)
         XCTAssertEqual(store.records.first?.status, .failed)
         XCTAssertEqual(store.records.first?.exitCode, 2)
@@ -61,7 +61,7 @@ final class BackgroundTaskStoreTests: XCTestCase {
         }
         store.observe(step("b", .done, exit: 0), in: chat)
         store.observe(step("a", .done, exit: 0), in: chat)
-        XCTAssertEqual(store.records.map(\.id), ["new-running", "old-running", "a", "b"])
+        XCTAssertEqual(store.records.map { String($0.id.split(separator: ":").last!) }, ["new-running", "old-running", "a", "b"])
     }
 
     func testReportDecidesOutcome() {
@@ -70,8 +70,78 @@ final class BackgroundTaskStoreTests: XCTestCase {
         store.observe(step("w", .failed, exit: 124), in: chat)
         var report = ExecReport(callID: "w", exitCode: 124, duration: "10m0s", command: "x")
         report.status = "timeout"
-        store.apply(report)
+        store.apply(report, in: chat)
         XCTAssertEqual(store.records.first?.status, .timeout)
+        XCTAssertEqual(store.records.first?.duration, 600)
+    }
+
+    func testReportBeforeStepsStaysTerminalAcrossRestart() throws {
+        let file = scratch.appendingPathComponent("records.json")
+        let store = BackgroundTaskStore()
+        store.attach(file: file)
+        let key = BackgroundTaskStore.key("early", in: chat)
+        let report = ExecReport(callID: "early", exitCode: 0, duration: "4.2s", command: "make", outputTail: "ok")
+        XCTAssertTrue(store.apply(report, in: chat))
+        XCTAssertFalse(store.apply(report, in: chat))
+        store.observe(step("early", .running), in: chat)
+        store.observe(step("early", .background), in: chat, backgrounded: true)
+        store.observe(step("early", .failed, exit: 1), in: chat)
+        XCTAssertNil(store.owner(of: key))
+        XCTAssertFalse(store.requestStop(key))
+        XCTAssertEqual(store.records.map(\.id), [key])
+        let record = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(record.status, .completed)
+        XCTAssertEqual(record.duration, 4.2)
+        XCTAssertEqual(record.exitCode, 0)
+        XCTAssertEqual(record.tail, "ok")
+        store.flush()
+        let restored = BackgroundTaskStore()
+        restored.attach(file: file)
+        XCTAssertFalse(restored.apply(report, in: chat))
+        XCTAssertEqual(restored.records, [record])
+    }
+
+    func testReportOverridesLocalDurationAndPreservesStepDurationWhenMissing() {
+        let store = BackgroundTaskStore()
+        store.observe(step("known", .running, ago: 200), in: chat)
+        let report = ExecReport(callID: "known", exitCode: 0, duration: "4.2s", command: "make")
+        XCTAssertTrue(store.apply(report, in: chat))
+        XCTAssertEqual(store.records.first?.duration, 4.2)
+        store.observe(step("other", .background), in: chat, backgrounded: true)
+        var end = step("other", .done, exit: 0)
+        end.duration = 9
+        store.observe(end, in: chat)
+        let missing = ExecReport(callID: "other", exitCode: 0, duration: "", command: "make")
+        XCTAssertTrue(store.apply(missing, in: chat))
+        XCTAssertEqual(store.records.first?.duration, 9)
+    }
+
+    func testRunningTasksCannotEvictRecentReportDeduplication() {
+        let store = BackgroundTaskStore()
+        for i in 0..<BackgroundTaskStore.limit {
+            store.observe(step("live-\(i)", .background, pid: String(i)), in: chat, backgrounded: true)
+        }
+        let report = ExecReport(callID: "early", exitCode: 0, duration: "1s", command: "make")
+        XCTAssertTrue(store.apply(report, in: chat))
+        XCTAssertFalse(store.apply(report, in: chat))
+        store.observe(step("early", .background), in: chat, backgrounded: true)
+        XCTAssertEqual(store.records.count, BackgroundTaskStore.limit)
+        XCTAssertNil(store.owner(of: BackgroundTaskStore.key("early", in: chat)))
+    }
+
+    func testEarlyIncognitoReportStaysInMemory() {
+        let file = scratch.appendingPathComponent("records.json")
+        let store = BackgroundTaskStore()
+        store.attach(file: file)
+        chat.memoryEnabled = false
+        let report = ExecReport(callID: "private", exitCode: 0, duration: "1s", command: "make")
+        XCTAssertTrue(store.apply(report, in: chat))
+        XCTAssertFalse(store.apply(report, in: chat))
+        XCTAssertEqual(store.records.count, 1)
+        store.flush()
+        let restored = BackgroundTaskStore()
+        restored.attach(file: file)
+        XCTAssertTrue(restored.records.isEmpty)
     }
 
     func testRestartMarksRunningAsInterruptedAndSkipsIncognito() throws {
@@ -86,8 +156,25 @@ final class BackgroundTaskStoreTests: XCTestCase {
 
         let next = BackgroundTaskStore()
         next.attach(file: file)
-        XCTAssertEqual(next.records.map(\.id), ["kept"])
+        XCTAssertEqual(next.records.map(\.id), [BackgroundTaskStore.key("kept", in: chat)])
         XCTAssertEqual(next.records.first?.status, .interrupted)
+    }
+
+    func testSameCallInTwoThreadsAndStopFailure() {
+        let store = BackgroundTaskStore()
+        let other = ChatSession(role: .side, agent: EchoAgentBridge(), permissionMode: .auto)
+        for session in [chat!, other] { store.observe(step("same", .background), in: session, backgrounded: true) }
+        let key = BackgroundTaskStore.key("same", in: chat)
+        XCTAssertTrue(store.requestStop(key))
+        XCTAssertFalse(store.requestStop(key))
+        XCTAssertTrue(store.stopFailed(key))
+        let report = ExecReport(callID: "same", exitCode: 0, duration: "1s", command: "x")
+        XCTAssertTrue(store.apply(report, in: chat))
+        XCTAssertFalse(store.apply(report, in: chat))
+        store.observe(step("same", .failed, exit: 1), in: chat)
+        XCTAssertEqual(store.records.filter(\.isRunning).count, 1)
+        XCTAssertFalse(store.records.contains(where: \.stoppedByUser))
+        XCTAssertTrue(store.owner(of: BackgroundTaskStore.key("same", in: other))?.chat === other)
     }
 
     func testCleanKeepsLastProgressAndDropsEscapes() {

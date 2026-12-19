@@ -25,6 +25,8 @@ pub(super) struct CodeModeDispatchBroker {
     dispatch_tx: async_channel::Sender<DispatchMessage>,
     dispatch_rx: async_channel::Receiver<DispatchMessage>,
     dispatch_gates: Arc<Mutex<HashMap<CellId, watch::Sender<bool>>>>,
+    // 即使等待方被取消，运行时关闭回调也会释放审批描述。
+    pub(super) cell_descriptions: Mutex<HashMap<String, String>>,
 }
 
 impl CodeModeDispatchBroker {
@@ -33,6 +35,7 @@ impl CodeModeDispatchBroker {
         Self {
             dispatch_tx,
             dispatch_rx,
+            cell_descriptions: Mutex::new(HashMap::new()),
             dispatch_gates: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -43,6 +46,9 @@ impl CodeModeDispatchBroker {
 
     pub(super) fn close_cell(&self, cell_id: &CellId) {
         remove_dispatch_gate(&self.dispatch_gates, cell_id);
+        if let Ok(mut descriptions) = self.cell_descriptions.lock() {
+            descriptions.remove(cell_id.as_str());
+        }
     }
 
     pub(super) fn start_turn_worker(
@@ -350,5 +356,33 @@ impl CoreTurnHost {
             .map_err(|_| {
                 format!("failed to inject exec notify message for cell {cell_id}: no active turn")
             })
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn runtime_close_releases_only_its_cell_even_without_a_waiter() {
+        let broker = CodeModeDispatchBroker::new();
+        let first = CellId::new("1".into());
+        let live = CellId::new("2".into());
+        for id in [&first, &live] {
+            broker.mark_cell_ready_for_dispatch(id);
+            broker
+                .cell_descriptions
+                .lock()
+                .unwrap()
+                .insert(id.to_string(), id.to_string());
+        }
+        broker.cell_closed(&first);
+        broker.close_cell(&first);
+        let gates = broker.dispatch_gates.lock().unwrap();
+        assert!(!gates.contains_key(&first));
+        assert!(gates.contains_key(&live));
+        let descriptions = broker.cell_descriptions.lock().unwrap();
+        assert!(!descriptions.contains_key(first.as_str()));
+        assert!(descriptions.contains_key(live.as_str()));
     }
 }

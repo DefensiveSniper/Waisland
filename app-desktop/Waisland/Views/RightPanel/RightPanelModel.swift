@@ -162,8 +162,6 @@ final class RightPanelModel: ObservableObject {
     private let fileStateChanged = PassthroughSubject<Void, Never>()
     /// 弹主窗口的自绘确认框(关掉有没存修改的文件标签时);主窗口建面板时接上
     var confirmPresenter: ((ConfirmRequest) -> Void)?
-    /// WAI 正在操作的标签:它触发的新弹窗归 WAI 且不抢焦点
-    var agentActingTabID: RightPanelTab.ID?
 
     var selectedTab: RightPanelTab? {
         guard let selectedID else { return nil }
@@ -384,6 +382,9 @@ final class RightPanelModel: ObservableObject {
     private func remove(_ id: RightPanelTab.ID, preferOpener: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let openerID = tabs[index].openerID
+        if let openerID {
+            browserSessions[openerID]?.cdp.page.popupClosed(id, byPage: preferOpener)
+        }
         tabs.remove(at: index)
         tearDownTabResources(id)
         if tabs.isEmpty { isCollapsed = true }
@@ -435,13 +436,15 @@ final class RightPanelModel: ObservableObject {
         var tab = RightPanelTab(kind: .web(targetURL ?? RightPanelTab.blankPage))
         tab.openerID = openerID
         let opener = tabs.first(where: { $0.id == openerID })
-        tab.openedByWAI = (agentActingTabID == openerID) || ((opener?.openedByWAI ?? false) && selectedID != openerID)
+        let agentInput = browserSessions[openerID]?.agentInput == true
+        tab.openedByWAI = agentInput || ((opener?.openedByWAI ?? false) && selectedID != openerID)
         insertWebTab(tab, after: openerID)
-        if !inBackground, selectedID == openerID || selectedID == nil { selectedID = tab.id }
+        if !inBackground, !agentInput, selectedID == openerID || selectedID == nil { selectedID = tab.id }
         if let session {
             wireBrowserSession(session, for: tab.id)
             browserSessions[tab.id] = session
         }
+        browserSessions[openerID]?.cdp.page.popupOpened(tab.id)
         return tab.id
     }
 
@@ -622,10 +625,6 @@ final class RightPanelModel: ObservableObject {
         terminalSessions[id] = session
         if startImmediately { session.startIfNeeded() }
         return session
-    }
-
-    func existingTerminalSession(for id: RightPanelTab.ID) -> TerminalSession? {
-        terminalSessions[id]
     }
 
     func terminalCwd(for id: RightPanelTab.ID) -> URL? {

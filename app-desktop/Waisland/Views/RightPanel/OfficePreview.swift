@@ -136,7 +136,8 @@ final class OfficePreviewNSView: FlippedNSView, WKNavigationDelegate, WKUIDelega
         case "selection":
             guard let selection = body["selection"] as? [String: Any],
                   let text = selection["text"] as? String,
-                  let first = Self.rect(selection["first"]), let last = Self.rect(selection["last"]) else {
+                  let first = PreviewWebBridge.selectionRect(selection["first"]),
+                  let last = PreviewWebBridge.selectionRect(selection["last"]) else {
                 reply.documentSelected(nil)
                 return
             }
@@ -146,12 +147,6 @@ final class OfficePreviewNSView: FlippedNSView, WKNavigationDelegate, WKUIDelega
         default:
             break
         }
-    }
-
-    private static func rect(_ value: Any?) -> CGRect? {
-        guard let box = value as? [String: Any], let x = box["x"] as? Double, let y = box["y"] as? Double,
-              let width = box["width"] as? Double, let height = box["height"] as? Double else { return nil }
-        return CGRect(x: x, y: y, width: width, height: height)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,

@@ -13,6 +13,7 @@
 无三方依赖(模型/embedding 全用桩),直接跑:
     python3 app-desktop/tools/evolve/test_profile_history.py
 """
+import atexit
 import json
 import os
 import sys
@@ -20,7 +21,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-os.environ["WAI_EVOLVE_ROOT"] = tempfile.mkdtemp(prefix="evolve-history-")  # 必须在 import 前
+_tmp = tempfile.TemporaryDirectory(prefix="evolve-history-")
+atexit.register(_tmp.cleanup)
+os.environ["WAI_EVOLVE_ROOT"] = _tmp.name  # 必须在 import 前
 
 import profile as pfl  # noqa: E402
 

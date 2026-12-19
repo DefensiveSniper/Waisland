@@ -1303,6 +1303,40 @@ async fn hosted_tools_follow_provider_auth_model_and_config_gates() {
 }
 
 #[tokio::test]
+async fn island_roles_limit_tools_even_when_features_are_enabled() {
+    for lane in ["job", "bot", "unbound", "text_only"] {
+        let plan = probe(|turn| {
+            update_config(turn, |cfg| cfg.island_lane = Some(lane.into()));
+            set_features(
+                turn,
+                &[
+                    Feature::IslandJobs,
+                    Feature::IslandSidechats,
+                    Feature::IslandTickets,
+                    Feature::IslandBot,
+                ],
+            );
+        })
+        .await;
+        plan.assert_registered_lacks(&[
+            "ticket_open",
+            "read_sidechat",
+            "read_session_reference",
+            "jobs_add",
+            "jobs_remove",
+            "jobs_run",
+        ]);
+        if lane == "job" {
+            plan.assert_registered_contains(&["jobs_list", "jobs_update"]);
+        }
+        if lane == "text_only" {
+            assert!(plan.registered_names.is_empty());
+            assert!(plan.visible_specs.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
 async fn island_tool_groups_follow_their_feature_flags() {
     let off = probe(|_| {}).await;
     off.assert_registered_lacks(&[
@@ -1313,12 +1347,16 @@ async fn island_tool_groups_follow_their_feature_flags() {
         "session_memory_read",
     ]);
 
-    let memory_only =
-        probe(|turn| set_feature(turn, Feature::IslandMemory, /*enabled*/ true)).await;
+    let memory_only = probe(|turn| {
+        std::sync::Arc::make_mut(&mut turn.config).island_lane = Some("side".into());
+        set_feature(turn, Feature::IslandMemory, true);
+    })
+    .await;
     memory_only.assert_visible_contains(&["remember", "recall", "memory_history", "wiki_status"]);
     memory_only.assert_registered_lacks(&["save_skill", "jobs_list", "session_memory_read"]);
 
     let all = probe(|turn| {
+        std::sync::Arc::make_mut(&mut turn.config).island_lane = Some("side".into());
         set_features(
             turn,
             &[
@@ -1422,9 +1460,19 @@ async fn read_only_turn_preserves_client_tool_specs_for_prompt_cache() {
 
 #[tokio::test]
 async fn ticket_and_bot_tools_follow_their_feature_flags() {
-    let off = probe(|_| {}).await;
+    async fn enabled(lane: &str, feature: Feature) -> ToolPlanProbe {
+        probe(|turn| {
+            update_config(turn, |cfg| cfg.island_lane = Some(lane.into()));
+            set_feature(turn, feature, /*enabled*/ true);
+        })
+        .await
+    }
+
+    let off = probe(|turn| update_config(turn, |cfg| cfg.island_lane = Some("main".into()))).await;
+    let unbound = probe(|turn| set_feature(turn, Feature::IslandTickets, /*enabled*/ true)).await;
+    unbound.assert_registered_lacks(&["ticket_open"]);
     off.assert_registered_lacks(&["ticket_open", "ticket_report"]);
-    let main = probe(|turn| set_feature(turn, Feature::IslandTickets, /*enabled*/ true)).await;
+    let main = enabled("main", Feature::IslandTickets).await;
     main.assert_visible_contains(&[
         "ticket_open",
         "ticket_send",
@@ -1433,14 +1481,14 @@ async fn ticket_and_bot_tools_follow_their_feature_flags() {
         "ticket_end",
     ]);
     main.assert_registered_lacks(&["ticket_report", "ticket_handback"]);
-    let bot = probe(|turn| set_feature(turn, Feature::IslandBot, /*enabled*/ true)).await;
+    let bot = enabled("bot", Feature::IslandBot).await;
     bot.assert_visible_contains(&["ticket_report", "ticket_handback"]);
     bot.assert_registered_lacks(&["ticket_open", "ticket_end"]);
     off.assert_registered_lacks(&["credential_request"]);
-    let creds = probe(|turn| set_feature(turn, Feature::IslandCredentials, /*enabled*/ true)).await;
+    let creds = enabled("main", Feature::IslandCredentials).await;
     creds.assert_visible_contains(&["credential_list", "credential_request", "credential_save"]);
     off.assert_registered_lacks(&["space_create"]);
-    let spaces = probe(|turn| set_feature(turn, Feature::IslandSpaces, /*enabled*/ true)).await;
+    let spaces = enabled("main", Feature::IslandSpaces).await;
     spaces.assert_visible_contains(&[
         "space_create",
         "space_list",
@@ -1449,7 +1497,7 @@ async fn ticket_and_bot_tools_follow_their_feature_flags() {
         "space_inspect",
     ]);
     off.assert_registered_lacks(&["terminal_open", "terminal_run"]);
-    let terminal = probe(|turn| set_feature(turn, Feature::IslandTerminal, /*enabled*/ true)).await;
+    let terminal = enabled("main", Feature::IslandTerminal).await;
     terminal.assert_visible_contains(&[
         "terminal_open",
         "terminal_tabs",
@@ -1459,6 +1507,7 @@ async fn ticket_and_bot_tools_follow_their_feature_flags() {
         "terminal_close",
     ]);
     let terminal_ro = probe(|turn| {
+        update_config(turn, |cfg| cfg.island_lane = Some("main".into()));
         set_feature(turn, Feature::IslandTerminal, /*enabled*/ true);
         turn.read_only_tools = true;
     })
@@ -1561,6 +1610,7 @@ async fn deferred_tool_loading_splits_core_and_on_demand_and_respects_channel_bo
     // 模拟 bot 通道：开了 computer/memory/browser/bot，未开 jobs/terminal/tickets。
     let initial = probe_with(
         |turn| {
+            std::sync::Arc::make_mut(&mut turn.config).island_lane = Some("bot".into());
             set_features(
                 turn,
                 &[
@@ -1609,6 +1659,7 @@ async fn deferred_tool_loading_splits_core_and_on_demand_and_respects_channel_bo
     // 激活 computer + ax_wake_* + 未授权的 jobs_add：只有已授权工具被追加暴露。
     let activated = probe_with(
         |turn| {
+            std::sync::Arc::make_mut(&mut turn.config).island_lane = Some("bot".into());
             set_features(
                 turn,
                 &[

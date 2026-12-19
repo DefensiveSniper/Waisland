@@ -8,15 +8,11 @@ use wai_extension_api::ExtensionRegistryBuilder;
 use wai_extension_api::PromptFragment;
 use wai_extension_api::ThreadLifecycleContributor;
 use wai_extension_api::ThreadStartInput;
-use wai_extension_api::ToolContributor;
 use wai_features::Feature;
 use wai_utils_absolute_path::AbsolutePathBuf;
 
-use crate::local::LocalMemoriesBackend;
 use crate::prompts::build_memory_tool_developer_instructions;
-use crate::tools;
 
-/// Contributes Codex memory read-path prompt context and memory read tools.
 /// The begin line of the summary block in `read_path.md`.
 const MEMORY_SUMMARY_MARKER: &str = "========= MEMORY_SUMMARY BEGINS =========";
 
@@ -26,7 +22,6 @@ pub(crate) struct MemoriesExtension;
 #[derive(Clone, Debug)]
 pub(crate) struct MemoriesExtensionConfig {
     pub(crate) enabled: bool,
-    pub(crate) dedicated_tools: bool,
     pub(crate) root: AbsolutePathBuf,
 }
 
@@ -37,7 +32,6 @@ impl MemoriesExtensionConfig {
             enabled: config.features.enabled(Feature::MemoryTool)
                 && config.memories.use_memories
                 && config.island_lane.as_deref() != Some("research"),
-            dedicated_tools: config.memories.dedicated_tools,
             root: config.memories.read_root(&config.codex_home),
         }
     }
@@ -92,28 +86,9 @@ impl ConfigContributor<Config> for MemoriesExtension {
     }
 }
 
-impl ToolContributor for MemoriesExtension {
-    fn tools(
-        &self,
-        _session_store: &ExtensionData,
-        thread_store: &ExtensionData,
-    ) -> Vec<Arc<dyn wai_extension_api::ToolExecutor<wai_extension_api::ToolCall>>> {
-        let Some(config) = thread_store.get::<MemoriesExtensionConfig>() else {
-            return Vec::new();
-        };
-        if !config.enabled || !config.dedicated_tools {
-            return Vec::new();
-        }
-
-        tools::memory_tools(LocalMemoriesBackend::from_memory_root(config.root.to_path_buf()))
-    }
-}
-
-/// Installs the memories extension contributors into the extension registry.
 pub fn install(registry: &mut ExtensionRegistryBuilder<Config>) {
     let extension = Arc::new(MemoriesExtension);
     registry.thread_lifecycle_contributor(extension.clone());
     registry.config_contributor(extension.clone());
-    registry.prompt_contributor(extension.clone());
-    registry.tool_contributor(extension);
+    registry.prompt_contributor(extension);
 }

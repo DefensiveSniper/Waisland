@@ -1,5 +1,7 @@
 # 模型的思考折叠进处理过程树
 
+Status: implemented
+
 ## Problem
 
 岛上从不显示模型的思考：思考条目只用来让状态栏闪一下「思考中…」，内容直接丢掉。DeepSeek / Kimi 的

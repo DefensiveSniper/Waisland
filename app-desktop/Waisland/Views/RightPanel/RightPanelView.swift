@@ -421,7 +421,6 @@ private final class RightPanelTabBarNSView: FlippedNSView {
 
     private var tabFrames = PanelTabFrames()
     private var tabDrag: PanelTabDrag?
-    private var cachedTabsWidth: CGFloat = 0
     private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
 
     init(model: RightPanelModel) {
@@ -628,7 +627,6 @@ private final class RightPanelTabBarNSView: FlippedNSView {
         if !dividerShown {
             groupDivider.isHidden = true
         }
-        cachedTabsWidth = x
         docView.frame = NSRect(x: 0, y: 0, width: x, height: side)
 
         let shownStripWidth = min(x, room)
@@ -781,7 +779,6 @@ private final class RightPanelTabItemView: FlippedNSView {
     private var selected = false
     private var dirty = false
     private var hovering = false
-    private var lifted = false
 
     private var dragDownInDoc: CGPoint?
     private var isDraggingTab = false
@@ -878,7 +875,6 @@ private final class RightPanelTabItemView: FlippedNSView {
     }
 
     func setLifted(_ flag: Bool) {
-        lifted = flag
         liftLayer.isHidden = !flag
         updateVisualState()
     }
@@ -1056,10 +1052,9 @@ private final class RightPanelTabItemView: FlippedNSView {
     }
 }
 
-private final class TabCloseButtonView: FlippedNSView {
+private final class TabCloseButtonView: HoverTrackingNSView {
     var action: (() -> Void)?
     private let icon = NSImageView()
-    private var tracking: NSTrackingArea?
     private var hovering = false
 
     override init(frame frameRect: NSRect) {
@@ -1090,12 +1085,6 @@ private final class TabCloseButtonView: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()
@@ -1193,12 +1182,11 @@ private final class RightPanelEmptyNSView: FlippedNSView {
     }
 }
 
-private final class PanelEntryButtonNSView: FlippedNSView {
+private final class PanelEntryButtonNSView: HoverTrackingNSView {
     var action: (() -> Void)?
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let chevronView = NSImageView()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
     private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
@@ -1265,12 +1253,6 @@ private final class PanelEntryButtonNSView: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()

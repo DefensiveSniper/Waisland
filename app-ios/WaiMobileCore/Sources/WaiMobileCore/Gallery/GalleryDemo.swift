@@ -15,11 +15,11 @@ public enum GalleryDemo {
         func ago(_ minutes: Double) -> Int64 { nowMs - Int64(minutes * 60_000) }
         let sessions = [
             BridgeSessionInfo(targetId: mainTargetId, role: .main, title: "主会话", busy: false, phase: "idle",
-                              preview: "已提交 fix(export)：金额列固定两位小数", updatedAtMs: ago(3)),
-            BridgeSessionInfo(targetId: "ticket-release-notes", role: .bot, title: "写发版说明", busy: false,
-                              phase: "awaitingUser", preview: "等你确认 git push origin release/1.4",
+                              preview: "周三晚上留给游泳，周四去看展", updatedAtMs: ago(3)),
+            BridgeSessionInfo(targetId: "ticket-pottery", role: .bot, title: "陶艺体验课", busy: false,
+                              phase: "awaitingUser", preview: "等你确认给陶艺教室的邮件",
                               ticketId: "T-0412", ticketStage: "needs_you/answer", updatedAtMs: ago(6)),
-            BridgeSessionInfo(targetId: "research-pricing", role: .research, title: "竞品定价调研", busy: true,
+            BridgeSessionInfo(targetId: "research-hiking", role: .research, title: "周末徒步路线", busy: true,
                               phase: "running", preview: "四个成员在查，已读 23 个网页", updatedAtMs: ago(1)),
             BridgeSessionInfo(targetId: "side-kyoto", role: .side, title: "京都旅行", busy: false,
                               phase: "awaitingUser", preview: "住河原町还是祇园？", updatedAtMs: ago(12)),
@@ -29,10 +29,10 @@ public enum GalleryDemo {
                               preview: "今天有 3 封要回的邮件", updatedAtMs: ago(180)),
         ]
         let approval = BridgeApprovalDTO(
-            id: UUID(uuidString: "5E1A0C1E-0000-4000-8000-000000000001")!, kind: "command",
-            command: "git push origin release/1.4", cwd: "~/Projects/aurora",
-            reason: "发版说明写好了，推到 release 分支触发构建",
-            targetId: "ticket-release-notes", sourceName: "写发版说明", createdAtMs: ago(6))
+            id: UUID(uuidString: "5E1A0C1E-0000-4000-8000-000000000001")!, kind: "mcp",
+            command: "发送邮件", emailPreview: BridgeEmailPreview(
+                to: ["hi@example.org"], subject: "周六的陶艺课", bodyExcerpt: "下午场还有两个名额吗？"),
+            targetId: "ticket-pottery", sourceName: "陶艺体验课", createdAtMs: ago(6))
         let question = BridgeUserInputDTO(
             id: UUID(uuidString: "5E1A0C1E-0000-4000-8000-000000000002")!, targetId: "side-kyoto",
             sourceName: "京都旅行",
@@ -44,11 +44,11 @@ public enum GalleryDemo {
                 ])],
             createdAtMs: ago(12))
         let held = BridgeWikiHeldDTO(
-            id: "held-1", target: "pages/projects/aurora iCloud 同步.md", title: "aurora iCloud 同步",
-            agent: "claude-code", summaryExcerpt: "补充了冲突合并的规则和离线队列的上限",
+            id: "held-1", target: "pages/topics/京都散步路线.md", title: "京都散步路线",
+            agent: "claude-code", summaryExcerpt: "补充了沿鸭川散步的路线和沿途的咖啡店",
             changedLater: false, createdAtMs: ago(25))
         let external = BridgeExternalAgentDTO(
-            id: "ext-1", source: "codex", agentName: "Codex", place: "aurora", waitingFor: "等你确认是否升级依赖")
+            id: "ext-1", source: "codex", agentName: "Codex", place: "相册", waitingFor: "等你确认重复照片")
         let run = BridgeLiveRunDTO(
             key: "run-inbox", targetId: "job-digest", title: "整理收件箱", outcome: "running",
             line: "正在读第 12 封邮件", lockLine: "整理收件箱：第 12 封邮件", stepCount: 14,
@@ -59,29 +59,17 @@ public enum GalleryDemo {
                                              wikiHeld: [held], external: [external]),
             liveRuns: [run], serverTimeMs: nowMs)
         let history = [
-            BridgeHistoryMessage(role: "user", text: "aurora 导出 CSV 时，金额列偶尔会丢掉小数，帮我查一下",
-                                 createdAtMs: ago(9)),
-            BridgeHistoryMessage(role: "assistant", text: """
-                找到了。`CSVWriter` 用的 `NumberFormatter` 没有固定小数位，金额是整数时会写成 `12`，\
-                导入记账软件时这一列就被当成整数。
-
-                改法是把小数位固定成两位：
-
-                ```swift
-                formatter.minimumFractionDigits = 2
-                formatter.maximumFractionDigits = 2
-                ```
-
-                `swift test --filter CSVWriterTests` 已经全部通过。要提交吗？
-                """, createdAtMs: ago(7)),
-            BridgeHistoryMessage(role: "user", text: "提交吧", createdAtMs: ago(4)),
-            BridgeHistoryMessage(role: "assistant", text: "已提交 **fix(export): 金额列固定两位小数**，一共改了 2 个文件。",
+            BridgeHistoryMessage(role: "user", text: "周三晚上还能去看展吗？", createdAtMs: ago(9)),
+            BridgeHistoryMessage(role: "assistant", text: "周三 19:00 有游泳课。周四晚上空着，要把看展安排在周四吗？",
+                                 createdAtMs: ago(7)),
+            BridgeHistoryMessage(role: "user", text: "好，周四六点半。", createdAtMs: ago(4)),
+            BridgeHistoryMessage(role: "assistant", text: "已把看展加到周四 **18:30**。周三晚上留给游泳。",
                                  createdAtMs: ago(3)),
         ]
         let archive = [
-            BridgeArchiveEntry(threadId: "a1", title: "SwiftData 迁移方案", subtitle: "旧模型分三步迁移",
+            BridgeArchiveEntry(threadId: "a1", title: "西湖边的咖啡店", subtitle: "安静、有露台的三家",
                                updatedAtMs: ago(60 * 26), live: false),
-            BridgeArchiveEntry(threadId: "a2", title: "App Store 截图文案", subtitle: "五张图的标题与副标题",
+            BridgeArchiveEntry(threadId: "a2", title: "春季书单", subtitle: "从上个月的读书笔记里选了五本",
                                updatedAtMs: ago(60 * 50), live: false),
             BridgeArchiveEntry(threadId: "a3", title: "周末露营装备清单", subtitle: "按重量排好了",
                                updatedAtMs: ago(60 * 98), live: false),
@@ -89,7 +77,7 @@ public enum GalleryDemo {
         return [
             .snapshot(snapshot),
             .history(targetId: mainTargetId, messages: history),
-            .activity(targetId: "research-pricing", title: nil, phase: "running",
+            .activity(targetId: "research-hiking", title: nil, phase: "running",
                       text: "四个成员在查，已读 23 个网页", lockText: nil),
             .archiveList(archive, firstPage: true, hasMore: false),
         ]

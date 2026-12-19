@@ -1,11 +1,7 @@
 import Foundation
 
-/// 工单与 bot:主会话把一件事开成工单,每张工单配一个 bot 执行。bot 是一个独立的 wai-app-server 子进程
-/// 加一条线程,复用侧聊的会话机制(`ChatSession` 角色 `.bot`),不上会话条。
-/// - 工单的阶段只说它在等谁,不跟随 bot 进程;bot 一轮结束后 1 小时没被唤醒就休眠,有输入时自动接上。
-/// - 汇报:bot 用 ticket_report 写状态,一轮结束时给主会话投 `<ticket_report>`;没写就由岛代记。
-/// - 追问直达:用户点开工单直接说话,消息进这张工单的 bot,主会话只在汇报里知情。
-/// - 审批与提问挂到用户正看着的会话上,卡头写明来自哪张工单。
+/// 每张工单使用独立根线程，工单状态与线程是否驻留分开管理。
+/// 追问直达 bot，汇报送主会话，审批展示在当前可见会话。
 @MainActor
 extension SessionCenter {
 
@@ -79,7 +75,7 @@ extension SessionCenter {
     }
 
     /// 这张工单的 bot 会话对象;重启后第一次用到时按登记表建成休眠态,记录从 rollout 读回。
-    /// 已结束的也能建(只读记录、不起进程),直到有输入把它接回来。
+    /// 已结束的工单先只读记录，收到输入时再恢复线程。
     func ensureBotChat(_ id: String) async -> ChatSession? {
         if let chat = botCluster.chat(id) { return chat }
         guard let t = botCluster.ticket(id) else { return nil }
@@ -99,7 +95,7 @@ extension SessionCenter {
         return chat
     }
 
-    /// 开新一轮。休眠的先接上(后台起进程 + thread/resume,首轮 turn 会等它)。
+    /// 休眠的 bot 先恢复线程，首轮输入等待恢复完成。
     func startBotTurn(_ chat: ChatSession, text: String, fromMain: Bool) {
         guard let id = chat.ticketID else { return }
         botCluster.turnFromMain[id] = fromMain
@@ -107,64 +103,55 @@ extension SessionCenter {
         runAgentTurn(on: chat, userBubble: text, agentInput: [.text(text)])
     }
 
-    /// ticket_send。返回 disposition:started / queued / resumed / steered。
+    /// 工单空闲时开启后续回合，执行中只接受当轮插话。
     /// 已结束的工单照样能发:重新打开、接上原来的线程再开新一轮(同一件事的后续归同一张工单)。
     func sendToTicket(_ id: String, message: String, mode: String) async throws -> String {
         guard let t = botCluster.ticket(id) else { throw TicketTools.Failure.notFound(id) }
         let resuming = t.ended != nil
         if resuming { try TicketTools.checkResume(t, mode: mode) }
         guard let chat = await ensureBotChat(id) else { throw TicketTools.Failure.notFound(id) }
-        switch mode {
-        case "progress":
-            guard chat.isBusy else {
-                throw TicketTools.Failure.badArgs("progress 只对正在跑的工单有效,它现在是 \(botCluster.stage(id).rawValue)")
-            }
-            try await chat.agent.steer(inputItems: [.text(Self.botProgressQuestion)])
-            registerSteer(chat, agentText: Self.botProgressQuestion, text: Self.botProgressQuestion,
-                          attached: [], imagePaths: [], filePaths: [])
-            botCluster.progressSent.insert(id)
-            return "steered"
-        case "steer" where chat.isBusy:
-            do {
-                try await chat.agent.steer(inputItems: [.text(message)])
-                registerSteer(chat, agentText: message, text: message, attached: [], imagePaths: [], filePaths: [])
-                botCluster.update(id) { $0.lastInputAt = Date() }
-                return "steered"
-            } catch {
-                botCluster.update(id) { $0.inputs.append(message) }
-                return "queued"
-            }
-        default:
-            if chat.isBusy || !chat.isIdle {
-                botCluster.update(id) { $0.inputs.append(message) }
-                return "queued"
-            }
+        guard botCluster.chat(id) === chat, botCluster.ticket(id)?.ended == t.ended, !isShuttingDown else {
+            throw TicketTools.Failure.badArgs("工单状态已变化")
+        }
+        if chat.isIdle, mode != "progress" {
             startBotTurn(chat, text: message, fromMain: true)
             return resuming ? "resumed" : "started"
         }
+        guard chat.canSteer else { throw TicketTools.Failure.badArgs("当前工单无法接收插话") }
+        let generation = chat.turnGeneration
+        let text = mode == "progress" ? Self.botProgressQuestion : message
+        try await chat.agent.steer(inputItems: [.text(text)])
+        guard chat.turnGeneration == generation, chat.isBusy, botCluster.chat(id) === chat else {
+            throw TicketTools.Failure.badArgs("工单回合已结束")
+        }
+        registerSteer(chat, agentText: text, text: text, attached: [], imagePaths: [], filePaths: [])
+        if mode == "progress" { botCluster.progressSent.insert(id) }
+        else { botCluster.update(id) { $0.lastInputAt = Date() } }
+        return "steered"
     }
 
-    /// 中止这一轮并清掉排队的输入;没在跑返回 false。`byMain` 的中止不再回投通知。
+    /// 中止这一轮;没在跑返回 false。`byMain` 的中止不再回投通知。
     @discardableResult
     func abortTicketTurn(_ id: String, byMain: Bool = false) -> Bool {
-        botCluster.update(id) { $0.inputs = [] }
         guard let chat = botCluster.chat(id), !chat.isDormant, chat.isBusy else { return false }
         if byMain { botCluster.turnEndedByMain.insert(id) }
         cancel(chat)   // 转发出去的卡属于这一轮:随之回绝,别处挂着的那张跟着撤
         return true
     }
 
-    /// 结束工单:中止在跑的一轮、作废排队的输入。叫停的同时收掉进程;记录与目录留着,之后有输入还能接回来。
+    /// 结束工单时中止当前轮，保留记录和工作目录。
     func endTicket(_ id: String, outcome: TicketEnd.Outcome, by actor: TicketEnd.Actor) {
         guard let t = botCluster.ticket(id) else { return }
+        botCluster.acknowledgeRecovery(id)
         if t.ended == nil {
             abortTicketTurn(id, byMain: actor == .main)
             botCluster.update(id) { $0.ended = TicketEnd(at: Date(), by: actor, outcome: outcome) }
         }
-        // 已结束的工单再被叫停:结束记录不改,只收进程。
+        // 重复停止只释放租约。
         guard outcome == .stopped, let chat = botCluster.chat(id) else { return }
         for surface in surfaces where surface.selectedChat === chat { surface.switchTo(mainChat) }
         releaseComputerLease(endedBy: chat)
+        interruptBackgroundCommands(chat)
         chat.shutdown()
         botCluster.detach(id)
     }
@@ -328,18 +315,6 @@ extension SessionCenter {
             try? await Task.sleep(nanoseconds: 6_500_000_000)
             self?.botCluster.bump()
         }
-        deliverNextInput(to: chat)
-    }
-
-    /// 排着的输入:这轮之后按顺序接着发。被中止时队列已清空。
-    private func deliverNextInput(to chat: ChatSession) {
-        guard let id = chat.ticketID, let next = botCluster.ticket(id)?.inputs.first else { return }
-        Task { @MainActor [weak self, weak chat] in
-            guard let self, let chat, chat.isIdle,
-                  self.botCluster.ticket(id)?.inputs.first == next else { return }
-            self.botCluster.update(id) { $0.inputs.removeFirst() }
-            self.startBotTurn(chat, text: next, fromMain: true)
-        }
     }
 
     // MARK: - 每分钟:重启恢复、休眠与检查提醒
@@ -356,7 +331,7 @@ extension SessionCenter {
                     postToMain(ticketCheckNotice(t, chat: chat, kind: "stalled", elapsed: now.timeIntervalSince(started)))
                 }
                 let laps = Int(now.timeIntervalSince(started) / BotCluster.longRunningEvery)
-                if laps >= 1, laps > botCluster.longRunningCount[id, default: 0] {
+                if !waitingCard, laps >= 1, laps > botCluster.longRunningCount[id, default: 0] {
                     botCluster.longRunningCount[id] = laps
                     postToMain(ticketCheckNotice(t, chat: chat, kind: "long_running", elapsed: now.timeIntervalSince(started)))
                 }
@@ -373,10 +348,13 @@ extension SessionCenter {
 
     /// 上一轮被应用退出打断的工单自动接着做。主会话的内核就绪后才动,只做一次。
     private func recoverInterruptedTickets() {
-        guard mainChat.agent is AppServerBridge else { return }
-        for t in botCluster.takeInterrupted() {
+        guard !schedulingPaused, !isShuttingDown, mainChat.agent is AppServerBridge else { return }
+        for t in botCluster.pendingRecoveries() where botCluster.recovering.insert(t.id).inserted {
             Task { @MainActor [weak self] in
-                guard let self, let chat = await self.ensureBotChat(t.id), chat.isIdle,
+                guard let self else { return }
+                defer { self.botCluster.recovering.remove(t.id) }
+                guard let chat = await self.ensureBotChat(t.id), chat.isIdle, !self.isShuttingDown,
+                      !self.schedulingPaused, self.botCluster.interrupted.contains(t.id),
                       self.botCluster.ticket(t.id)?.ended == nil else { return }
                 // 线程都没建出来的,原任务从头发一遍。
                 self.startBotTurn(chat, text: t.thread == nil ? t.task : Self.botRecoveryNote, fromMain: true)

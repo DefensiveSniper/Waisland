@@ -21,11 +21,11 @@ Status: implemented
 
 **用过之后在同一会话里当场修订。** 内核在技能被点名注入或被读取时往 `~/.wai/skills/runs.jsonl` 记
 `{slug, thread, turn}`(turn 与岛收到的 turn id 一致)。一轮正常结束后,岛按 thread + turn 查这一轮用过的 WAI 技能
-(`IslandViewModel.usedWaiSkills`),有就在同一线程跑一轮静默 `<island_notice kind="skill_revise">`:同一个助手刚走完这条路,
+(`IslandViewModel.usedWaiSkills`),有就在同一线程跑一轮静默 `<island_notice kind="skill_revise" body="hidden">`:同一个助手刚走完这条路,
 对照着决定改不改;要改就调岛内工具 `skill_revise(slug, body, reason)`(后端 `teach.py revise` →
-`skill_store.revise_in_place`,保持状态、版本加一、旧版进 `.history`),不改或任务还没做完就回 NO_REPLY。
+`skill_store.revise_in_place`,保持状态、版本加一、旧版进 `.history`),不改或任务还没做完就静默结束。
 
-触发条件:这一轮不是岛自己的静默轮(通知、收尾整理、修订本身都是静默轮,不会自我触发)、没有报错、用户没有排队的消息
+触发条件:这一轮不是岛自己的静默轮(通知、收尾整理、修订本身都是静默轮,不会自我触发)、没有报错、会话仍空闲且没有更高优先级的内部工作
 (有就先发用户的,不插修订轮)。此外通过 `SessionCenter.skillsNeedingRevision` 按技能状态与步骤结果过滤:
 本轮存在失败步骤时,用到的全部 WAI 技能都触发修订;本轮零失败步骤时,仅对草稿期技能(`SkillStore.isWaiDraft`,非 `adopted`/`verified`)触发修订,
 成熟技能顺跑不再每轮空检。第三方技能不花这笔。
@@ -40,6 +40,6 @@ Status: implemented
 - 首次启动会把现有 17 条 WAI 草稿迁进根目录,它们的 description 从此常驻每个会话的技能清单;其中有几对近似重复
   (如 `ssh-aliyun-disk-check` 与 `check-aliyun-server-disk-usage`),没有自动合并。
 - `score_evolve_skills` / `skill_score.py` 仍只给已采纳的技能打分;草稿靠会话内修订迭代,不打分。
-- 测试:Swift `SkillRevisionTests`(本轮用过的 WAI 技能识别、修订轮紧随其后且 NO_REPLY 不留气泡、迁移跳过停用与第三方、
+- 测试:Swift `SkillRevisionTests`(本轮用过的 WAI 技能识别、修订轮紧随其后且隐藏正文不留气泡、迁移跳过停用与第三方、
   停用与启用往返),Python `skysight/test_skill_store.py`(草稿落根目录、第三方不覆盖、覆盖与修订留历史、状态只改 meta、迁移规则)。
 - 相关:[删除配方车道](../simplification/2026-10-28-remove-recipe-lane.md)。

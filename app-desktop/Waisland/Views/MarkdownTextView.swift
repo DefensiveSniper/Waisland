@@ -195,7 +195,7 @@ struct MarkdownTextView: NSViewRepresentable {
 
     /// 排版用到的高度。回执卡压尾时(拒绝审批会就此结束一轮),占位行末尾的换行会再生出一行空行,
     /// 卡片下方平白多一截空白 —— 那一行不算。
-    private static func usedHeight(_ tv: NSTextView, _ lm: NSLayoutManager, _ tc: NSTextContainer) -> CGFloat {
+    fileprivate static func usedHeight(_ tv: NSTextView, _ lm: NSLayoutManager, _ tc: NSTextContainer) -> CGFloat {
         var height = lm.usedRect(for: tc).height
         if let storage = tv.textStorage, storage.length > 0,
            storage.attribute(.mdReceipt, at: storage.length - 1, effectiveRange: nil) != nil {
@@ -356,7 +356,7 @@ final class MarkdownTextController {
         IslandRenderInstrumentation.recordMarkdownLayout()
         lm.ensureLayout(for: tc)
         textView.clampCodeFramesIfNeeded(toAvailable: clampedWidth)
-        let height = Self.usedHeight(textView, lm, tc)
+        let height = MarkdownTextView.usedHeight(textView, lm, tc)
         if textView.frame.size.width != clampedWidth || textView.frame.size.height != height {
             textView.setFrameSize(NSSize(width: clampedWidth, height: height))
         }
@@ -396,15 +396,6 @@ final class MarkdownTextController {
             let receiptToggle = input.onReceiptToggle
             textView.refreshReceipts(onToggle: { receiptToggle?($0) })
         }
-    }
-
-    private static func usedHeight(_ tv: NSTextView, _ lm: NSLayoutManager, _ tc: NSTextContainer) -> CGFloat {
-        var height = lm.usedRect(for: tc).height
-        if let storage = tv.textStorage, storage.length > 0,
-           storage.attribute(.mdReceipt, at: storage.length - 1, effectiveRange: nil) != nil {
-            height -= lm.extraLineFragmentUsedRect.height
-        }
-        return ceil(max(0, height))
     }
 }
 
@@ -664,11 +655,6 @@ final class SelectableMarkdownTextView: NSTextView {
         return length > 0 ? NSRange(location: start, length: length) : NSRange(location: 0, length: ns.length)
     }
 
-    /// 路径里最后一段之前那部分的长度(UTF-16):`a/b/c.swift:12` → `a/b/`;末尾的 `/` 不算一段
-    static func directoryPrefix(of path: String) -> Int {
-        visibleSlugRange(in: path).location
-    }
-
     /// 指针下的路径小标签(悬停时底色加深)
     private func pathSlug(at point: NSPoint) -> NSRange? {
         guard let lm = layoutManager, let tc = textContainer, let storage = textStorage,
@@ -698,7 +684,6 @@ final class SelectableMarkdownTextView: NSTextView {
     static private(set) var isAnySelectionDragActive = false
 
     var codeCopyButtonCount: Int { codeCopyOverlay.buttonCount }
-    var codeCopyTrackingAreaCount: Int { codeCopyOverlay.trackingAreaCount }
 
     /// 用自带的 `MarkdownLayoutManager` 装配 TextKit 1 文本栈(代码块圆角底框、引用竖条
     /// 由它绘制;TextKit 1 的 `usedRect` 也用于 sizeThatFits 量高,稳定可靠)。
@@ -1726,8 +1711,7 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     private static func themedChromeAccent(alpha: Double) -> NSColor? {
         MainActor.assumeIsolated {
             let store = ThemeStore.shared
-            guard let spec = store.active.slot(.chatMarkdownChrome),
-                  store.isOrnamentActive(for: spec.requiredLevel) else { return nil }
+            guard store.active.slot(.chatMarkdownChrome) != nil else { return nil }
             return store.active.tokens.accent.withAlpha(alpha).nsColor
         }
     }
@@ -1735,8 +1719,7 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     private static func themedRuleLineColor() -> NSColor? {
         MainActor.assumeIsolated {
             let store = ThemeStore.shared
-            guard let spec = store.active.slot(.chatMarkdownChrome),
-                  store.isOrnamentActive(for: spec.requiredLevel) else { return nil }
+            guard store.active.slot(.chatMarkdownChrome) != nil else { return nil }
             let accent = store.active.tokens.hairlineAccent
             return accent.withAlpha(min(0.42, accent.a)).nsColor
         }
@@ -2150,7 +2133,7 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return plans
     }
 
-    /// 阶梯像素角矩形(与 SwiftUI `PixelWindowShape` 同一点序;视图是 flipped 坐标,y 向下)。
+    /// 阶梯像素角矩形使用翻转坐标，y 轴向下。
     fileprivate static func pixelWindowPath(_ r: NSRect, step s: CGFloat) -> NSBezierPath {
         let p = NSBezierPath()
         p.move(to: NSPoint(x: r.minX, y: r.minY + 2 * s))
@@ -2691,7 +2674,7 @@ enum MarkdownNSRenderer {
         case .list(let items):
             appendList(items, to: s, typography: t)
         case .code(let language, let code):
-            appendCode(language: language, code: code, to: s, availableWidth: availableWidth)
+            appendCode(language: language, code: code, to: s)
         case .quote(let lines):
             appendQuote(lines, to: s, typography: t)
         case .table(let header, let rows, let aligns):
@@ -2750,8 +2733,7 @@ enum MarkdownNSRenderer {
     /// 代码块 = B3 像素窗:窗头带(26px 定高占位行,精灵窗标+语言名+带底虚线由装饰层画)
     /// + 代码正文。窗宽按最长行实测收拢、钳到可用宽;复制按钮仍走 overlay。
     /// 窗头占位行会被 `plainText(from:in:)` 剔除,拖选复制只有代码。
-    private static func appendCode(language: String?, code: String, to s: NSMutableAttributedString,
-                                   availableWidth: CGFloat) {
+    private static func appendCode(language: String?, code: String, to s: NSMutableAttributedString) {
         let S = MarkdownTableStyle.self
         let lang = (language?.isEmpty == false) ? language : nil
 
@@ -3073,9 +3055,6 @@ enum MarkdownNSRenderer {
     }
 
     // MARK: 小工具
-
-    /// 路径小标签两侧留出的空隙(字距),圆角底画在这段空隙里
-    static let pathSlugGap: CGFloat = 4
 
     private static func isRule(_ block: MarkdownBlock) -> Bool {
         if case .rule = block { return true }

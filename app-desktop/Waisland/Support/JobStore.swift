@@ -1,5 +1,36 @@
 import Foundation
 
+/// 网关凭证由提供商管理，任务只保存创建时的路由和推理参数。
+struct JobModel: Codable, Equatable {
+    let model: String
+    let providerID: UUID?
+    let baseURL: String
+    var wireApi: String
+    var effort: String
+
+    var posture: ModelPosture {
+        ModelPosture(model: model, effort: effort, wireApi: wireApi, providerID: providerID)
+    }
+
+    @MainActor static func capture(_ chat: ChatSession) -> Self {
+        let config: AppServerBridge.Config
+        if let bridge = chat.agent as? AppServerBridge {
+            config = bridge.configSnapshot()
+        } else {
+            var template = AppServerBridge.Config.devDefault()
+            template.apply(chat.posture)
+            config = template
+        }
+        return Self(model: config.model, providerID: config.providerID, baseURL: config.baseURL,
+                    wireApi: config.wireApi, effort: config.effort)
+    }
+
+    func selecting(_ model: String, provider: ModelProvider) -> Self {
+        Self(model: model, providerID: provider.id, baseURL: provider.baseURL,
+             wireApi: wireApi, effort: effort)
+    }
+}
+
 /// 定时任务(job):岛侧唯一的定时原语。到点开独立会话跑一轮,模型调 tell_user 才有结果,不调即静默。
 /// 落盘 `~/.wai/jobs/jobs.json`;设置页与内核工具(jobs_*)通过 `jobs.lock` 读写同一份。
 struct ScheduledJob: Codable, Identifiable, Equatable {
@@ -8,6 +39,9 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
     var schedule: JobSchedule
     var constraints: JobConstraints = JobConstraints()
     var prompt: String
+    var createdModel: JobModel?
+    var selectedModel: JobModel?
+    var executionModel: JobModel? { selectedModel ?? createdModel }
     /// 上次运行留给下次的短笔记(进 prompt),模型用 jobs_update 改它。
     var scratch: String = ""
     /// 绑定的空间编号:运行时提示词带上空间目录,结果写进它的 data/;删空间时连带删掉。
@@ -21,10 +55,16 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
     var lastScheduledRunAt: Date?
     /// 最近一次实际运行时刻(含手动触发,仅作展示与排序)。
     var lastRunAt: Date?
-    /// 单次任务(`once`)按计划执行完成并自动停用的时刻。
+    /// 单次任务(`once`)按计划触发并自动停用的时刻。
     var completedAt: Date?
     /// 上次运行的结果(回复首行);没跑成时是「⚠️ 报错原文」
     var lastResult: String?
+    struct Run: Codable, Equatable {
+        enum Status: String, Codable { case running, done, silent, stopped, failed, interrupted, timeout }
+        let id: UUID
+        var status: Status
+    }
+    var lastRun: Run?
 
     /// 没跑成的结果以它开头,后面是报错原文
     static let failureMark = "⚠️"
@@ -34,8 +74,8 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, schedule, constraints
-        case prompt, scratch, space, report, enabled
-        case scheduleUpdatedAt, lastScheduledRunAt, lastRunAt, completedAt, lastResult
+        case createdModel, selectedModel, prompt, scratch, space, report, enabled
+        case scheduleUpdatedAt, lastScheduledRunAt, lastRunAt, completedAt, lastResult, lastRun
     }
 
     init(id: String, title: String, schedule: JobSchedule, constraints: JobConstraints = JobConstraints(),
@@ -63,6 +103,8 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
         id = try c.decode(String.self, forKey: .id)
         title = try c.decode(String.self, forKey: .title)
         prompt = try c.decode(String.self, forKey: .prompt)
+        createdModel = try c.decodeIfPresent(JobModel.self, forKey: .createdModel)
+        selectedModel = try c.decodeIfPresent(JobModel.self, forKey: .selectedModel)
         scratch = try c.decodeIfPresent(String.self, forKey: .scratch) ?? ""
         let rawSpace = try c.decodeIfPresent(String.self, forKey: .space)
         space = rawSpace.flatMap { $0.isEmpty ? nil : $0 }
@@ -72,6 +114,7 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
         lastScheduledRunAt = try c.decodeIfPresent(Date.self, forKey: .lastScheduledRunAt)
         lastRunAt = try c.decodeIfPresent(Date.self, forKey: .lastRunAt)
         completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
+        lastRun = try c.decodeIfPresent(Run.self, forKey: .lastRun)
         lastResult = try c.decodeIfPresent(String.self, forKey: .lastResult)
         constraints = try c.decodeIfPresent(JobConstraints.self, forKey: .constraints) ?? JobConstraints()
 
@@ -85,6 +128,8 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
         try c.encode(schedule, forKey: .schedule)
         if !constraints.isEmpty { try c.encode(constraints, forKey: .constraints) }
         try c.encode(prompt, forKey: .prompt)
+        try c.encodeIfPresent(createdModel, forKey: .createdModel)
+        try c.encodeIfPresent(selectedModel, forKey: .selectedModel)
         try c.encode(scratch, forKey: .scratch)
         if let space, !space.isEmpty { try c.encode(space, forKey: .space) }
         if !report { try c.encode(report, forKey: .report) }
@@ -93,11 +138,13 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
         try c.encodeIfPresent(lastScheduledRunAt, forKey: .lastScheduledRunAt)
         try c.encodeIfPresent(lastRunAt, forKey: .lastRunAt)
         try c.encodeIfPresent(completedAt, forKey: .completedAt)
+        try c.encodeIfPresent(lastRun, forKey: .lastRun)
         try c.encodeIfPresent(lastResult, forKey: .lastResult)
     }
 
     /// 上次没跑成时的报错原文;跑成了、还没出结果或没跑过为 nil
     var failure: String? {
+        if let status = lastRun?.status, ![.failed, .timeout, .interrupted].contains(status) { return nil }
         guard let result = lastResult, result.hasPrefix(Self.failureMark) else { return nil }
         let raw = result.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
         return raw.isEmpty ? "没有报错原文" : raw
@@ -144,6 +191,7 @@ struct ScheduledJob: Codable, Identifiable, Equatable {
             }
         }
         lastRunAt = now
+        lastRun = Run(id: UUID(), status: .running)
         lastResult = nil
     }
 
@@ -374,6 +422,7 @@ enum JobStore {
             case .loaded(let loaded, let kept, _):
                 jobs = loaded; unparseable = kept
             }
+            guard !jobs.contains(where: { $0.id == id && $0.lastRun?.status == .running }) else { return false }
             let before = jobs.count
             jobs.removeAll { $0.id == id }
             guard jobs.count != before else { return false }
@@ -381,16 +430,32 @@ enum JobStore {
         }
     }
 
+    /// 启动时只结算上个进程留下的运行，保留已消费的计划触发点。
+    static func recoverInterruptedRuns() {
+        transaction {
+            guard case .loaded(var jobs, let kept, _) = loadSnapshot() else { return }
+            var changed = false
+            for i in jobs.indices where jobs[i].lastRun?.status == .running {
+                jobs[i].lastRun?.status = .interrupted
+                jobs[i].lastResult = ScheduledJob.failureMark + " 应用退出，任务中断"
+                changed = true
+            }
+            if changed { _ = writeSnapshot(jobs: jobs, unparseable: kept) }
+        }
+    }
+
     /// 内置「主动检查」的提示词。屏幕上发生的事由观察信号漏斗推送,这里只看日程与待办的前瞻。
     static let proactiveCheckPrompt = """
         看一眼今天剩余的日程(list_events)和待办(list_reminders),判断有没有**值得现在就告诉用户**的事:\
         临近的日程缺信息、快到期还没完成的待办、用户之前让你盯着的东西有了变化。\
-        有就用 tell_user 一句话说清并给出你能做的下一步;没有就直接结束。屏幕上发生的事由观察信号另行送达,不用去查观察记录。
+        屏幕上发生的事由观察信号另行送达,不用去查观察记录。
+        每轮先用 jobs_update 把检查时间和结论写入本任务的 scratch，确认保存成功后再决定是否上报。
+        有值得上报的事，最后单独调用一次 tell_user 说清情况和下一步，提交成功立即结束任务。没有就静默结束。
         """
 
     /// 内置「主动检查」缺席时补上(默认关;主动性「高」档打开)。
     /// 若文件损坏则绝不写入，防止启动时把用户的任务表覆盖清空。
-    static func ensureProactiveCheck(now: Date = Date()) {
+    static func ensureProactiveCheck(now: Date = Date(), model: JobModel? = nil) {
         transaction {
             var jobs: [ScheduledJob]
             let unparseable: [Any]
@@ -409,6 +474,7 @@ enum JobStore {
                     id: ScheduledJob.proactiveCheckID, title: "主动检查",
                     schedule: .interval(everyMinutes: 30), prompt: proactiveCheckPrompt,
                     enabled: false, scheduleUpdatedAt: now), at: 0)
+                jobs[0].createdModel = model
                 changed = true
             }
             for i in jobs.indices where jobs[i].scheduleAnchor == nil && jobs[i].schedule.isRecurring {

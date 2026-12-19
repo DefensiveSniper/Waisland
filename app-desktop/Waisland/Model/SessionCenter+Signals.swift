@@ -16,11 +16,12 @@ extension SessionCenter {
             pendingSignals.removeAll { $0.id == signal.id }
             pendingSignals.append(signal)
         }
-        flushSignals()
+        flushMainNotices()
     }
 
     /// 由 `flushMainNotices` 带着调(轮结束、分钟表):先结掉等接话超时的、过期的,条件齐了投一条。
     func flushSignals() {
+        guard !schedulingPaused, !isShuttingDown, !mainContextInFlight else { return }
         let now = Date()
         if let waiting = signalAwaitingReply, now.timeIntervalSince(waiting.at) >= Self.signalReplyWindow {
             ObservationSignals.record(waiting.id, .unanswered)
@@ -46,7 +47,6 @@ extension SessionCenter {
 
         let signal = pendingSignals.removeFirst()
         bridge.armSignalTurn(id: signal.id, brief: signal.brief)
-        ObservationSignals.record(signal.id, .delivered)
         let agentText = """
             <island_notice kind="observed_signal" id="\(signal.id)" body="hidden"/>
             岛根据屏幕观察整理出一条信号，放在本轮的 observed_signal 上下文里。这一轮只能查看，不能写入。
@@ -55,7 +55,9 @@ extension SessionCenter {
             """
         let firstLine = signal.brief.split(whereSeparator: \.isNewline).first.map(String.init) ?? signal.brief
         runAgentTurn(on: main, userBubble: firstLine, agentInput: [.text(agentText)],
-                     islandNotice: true) { [weak self] text, _ in
+                     islandNotice: true) { [weak self] text, error in
+            guard error == nil else { return }
+            ObservationSignals.record(signal.id, .delivered)
             if text.told.isEmpty {
                 ObservationSignals.record(signal.id, .silent)
             } else {

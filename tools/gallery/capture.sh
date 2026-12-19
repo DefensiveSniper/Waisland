@@ -16,7 +16,7 @@ BIN="$(swift build --package-path "$ROOT" --show-bin-path)/Waisland"
 export CFFIXED_USER_HOME="$EMPTY" WAI_HOME="$EMPTY" WAI_EVOLVE_ROOT="$EMPTY/evolve" WAI_SKILLS_ROOT="$EMPTY/skills" \
   WAI_SKYSIGHT_ROOT="$EMPTY/skysight" WAI_WIKI_ROOT="$EMPTY/wiki" WAI_SPACES_ROOT="$EMPTY/spaces" \
   WAI_SNAPSHOT_DIR="$SHOTS"
-WAI_SNAPSHOT_ONLY=gallery-island,gallery-home,gallery-session,gallery-mention,gallery-docs,gallery-marquee "$BIN"
+WAI_SNAPSHOT_ONLY=gallery-island,gallery-home,gallery-review,memory-graph,gallery-session,gallery-mention,gallery-docs,gallery-marquee "$BIN"
 
 # 内置浏览器要真的 Chromium:借已打好的包里的内核拼一个临时 .app,资料目录和钥匙串都用临时的
 # 网页由本地小站提供;没打过包就跳过这张
@@ -58,9 +58,11 @@ gif() {
 }
 gif gallery-island-collapsed 1520 island-collapsed.gif
 gif gallery-island-expanded 1520 island-expanded.gif
+gif gallery-review 1400 daily-recall.gif
 gif gallery-home 1180 desktop-home.gif
 gif gallery-marquee 1120 panel-marquee.gif
 
+sips -Z 1600 "$SHOTS/memory-graph.png" --out "$ROOT/media/memory-graph.png" >/dev/null
 sips -Z 1600 "$SHOTS/gallery-session.png" --out "$ROOT/media/desktop-session.png" >/dev/null
 cp "$SHOTS/gallery-mention.png" "$ROOT/media/desktop-mention.png"
 # Word 与 Excel 两张预览并排,中间留 24pt 缝

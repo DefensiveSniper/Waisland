@@ -7636,6 +7636,23 @@ async fn thread_idle_lifecycle_waits_for_trigger_turn_mailbox_work() {
 }
 
 #[tokio::test]
+async fn try_start_turn_if_idle_publishes_start_before_returning() {
+    let (sess, _tc, rx) = make_session_and_context_with_rx().await;
+    sess.try_start_turn_if_idle(vec![user_message("wake")])
+        .await
+        .expect("idle turn");
+    let mut started = false;
+    while let Ok(event) = rx.try_recv() {
+        if matches!(event.msg, EventMsg::TurnStarted(_)) {
+            started = true;
+            break;
+        }
+    }
+    sess.abort_all_tasks(TurnAbortReason::Interrupted).await;
+    assert!(started);
+}
+
+#[tokio::test]
 async fn try_start_turn_if_idle_rejects_active_turn_without_injecting() {
     let (sess, tc, _rx) = make_session_and_context_with_rx().await;
     sess.spawn_task(

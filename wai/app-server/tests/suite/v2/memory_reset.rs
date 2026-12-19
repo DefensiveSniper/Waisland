@@ -51,7 +51,7 @@ async fn memory_reset_clears_memory_files_and_rows_preserves_threads() -> Result
 
     let stage1_outputs = state_db
         .memories()
-        .list_stage1_outputs_for_global(/*n*/ 10)
+        .list_stage1_outputs(/*n*/ 10)
         .await?;
     assert_eq!(stage1_outputs, Vec::new());
     assert_eq!(
@@ -110,10 +110,6 @@ async fn seed_stage1_output(state_db: &Arc<StateRuntime>, codex_home: &Path) -> 
             .await?,
         "stage1 success should be recorded"
     );
-    state_db
-        .memories()
-        .enqueue_global_consolidation(now.timestamp())
-        .await?;
 
     Ok(thread_id)
 }

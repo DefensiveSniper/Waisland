@@ -18,7 +18,6 @@ use crate::tools::context::ToolOutput;
 use crate::tools::context::ToolPayload;
 use crate::tools::credential_vault;
 use crate::tools::flat_tool_name;
-use crate::tools::handlers::island_common::WRAPUP_FORK;
 use crate::tools::handlers::island_common::allowed_in_wrapup;
 use crate::tools::handlers::multi_agents_spec::MULTI_AGENT_V1_NAMESPACE;
 use crate::tools::hook_names::HookToolName;
@@ -49,6 +48,10 @@ pub use wai_tools::ToolExposure;
 /// Implementers provide the shared `ToolExecutor` behavior plus optional
 /// core-owned metadata for hooks, telemetry, tool search, and argument diffs.
 pub(crate) trait CoreToolRuntime: ToolExecutor<ToolInvocation> {
+    fn is_island_tool(&self) -> bool {
+        false
+    }
+
     fn matches_kind(&self, payload: &ToolPayload) -> bool {
         matches!(
             payload,
@@ -285,6 +288,10 @@ impl ToolExecutor<ToolInvocation> for ExposureOverride {
 }
 
 impl CoreToolRuntime for ExposureOverride {
+    fn is_island_tool(&self) -> bool {
+        self.handler.is_island_tool()
+    }
+
     fn matches_kind(&self, payload: &ToolPayload) -> bool {
         self.handler.matches_kind(payload)
     }
@@ -422,7 +429,7 @@ impl ToolRegistry {
         Some(tool.waits_for_runtime_cancellation())
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) async fn dispatch_any(
         &self,
         invocation: ToolInvocation,
@@ -468,8 +475,27 @@ impl ToolRegistry {
             invocation.tool_name = canonical_name;
         }
 
+        if invocation.turn.config.island_lane.as_deref() == Some("text_only")
+            || (tool.is_island_tool()
+                && !crate::tools::handlers::island_policy::allowed(
+                    &invocation.turn,
+                    &invocation.tool_name.name,
+                ))
+        {
+            let err = FunctionCallError::RespondToModel(format!("当前角色不能调用 {tool_name}"));
+            track_tool_call(
+                &invocation,
+                None,
+                Duration::ZERO,
+                ToolCallStatus::Rejected,
+                None,
+            );
+            dispatch_trace.record_failed(&err);
+            return Err(err);
+        }
+
         // 收尾整理分身没有人看着,只放行记忆工具。
-        if (invocation.turn.config.island_wrapup.is_some() || WRAPUP_FORK.is_some())
+        if invocation.turn.config.island_wrapup.is_some()
             && !allowed_in_wrapup(&invocation.tool_name)
         {
             let err = FunctionCallError::RespondToModel(format!(
@@ -560,6 +586,7 @@ impl ToolRegistry {
 
         // 凭证占位符:按网站绑定换成原文交给工具(看不出网站先问用户),拒绝的原因告诉模型。
         // 只有工具本身拿到原文;之后的记账、钩子与输出都用占位符那一份,输出里的原文换回占位符。
+        credential_vault::strip_host_claim(&invocation.tool_name, &mut invocation.payload);
         let credential_thread = invocation.session.thread_id.to_string();
         let credentials_in_play = credential_vault::has_secrets(&credential_thread);
         let placeholder_payload = invocation.payload.clone();
@@ -816,43 +843,11 @@ pub(crate) fn blocked_in_read_only_turn(tool: &ToolName) -> bool {
     if is_mcp {
         return false;
     }
-    if matches!(
-        tool.namespace.as_deref(),
-        Some("multi_agent" | "image_generation")
-    ) {
-        return true;
-    }
-    matches!(
-        tool.name.as_str(),
-        "shell"
-            | "shell_command"
-            | "local_shell"
-            | "exec_command"
-            | "write_stdin"
-            | "wait_for"
-            | "exec_stop"
-            | "computer"
-            | "apply_patch"
-            | "web_search"
-            | "imagegen"
-            | "generate_image"
-            | "terminal_open"
-            | "terminal_tabs"
-            | "terminal_run"
-            | "terminal_send_key"
-            | "terminal_read"
-            | "terminal_close"
-            | "spawn_agent"
-            | "send_message"
-            | "send_input"
-            | "followup_task"
-            | "wait_agent"
-            | "close_agent"
-            | "resume_agent"
-            | "list_agents"
-            | wai_code_mode::PUBLIC_TOOL_NAME
-            | wai_code_mode::WAIT_TOOL_NAME
-    )
+    tool.namespace.is_some()
+        || !(matches!(
+            tool.name.as_str(),
+            "update_plan" | "view_image" | "tool_search"
+        ) || crate::tools::handlers::island_policy::signal_tool(&tool.name))
 }
 
 #[cfg(test)]

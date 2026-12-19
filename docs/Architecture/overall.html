@@ -125,12 +125,12 @@ footer { font-size: 12.5px; color: var(--muted); }
   <header>
     <div class="eyebrow">WAI 架构 总入口</div>
     <h1>Waisland 总体架构</h1>
-    <p>Waisland 是一个常驻 macOS 刘海的智能体外壳,加上一个自持的 Rust 内核。外壳 WAI.app 用 Swift 写,有两张脸:嵌进刘海的非激活面板(岛)和一个主窗口;内核 wai-app-server 是 Codex 的深度 fork,以 helper 身份内嵌在 app 里、与 app 共签,每条用户看得见的线程各起一个子进程。这一页讲两者怎么拼在一起:进程与协议、边界、一轮对话怎么走完、工具面从哪来、记忆怎么学、会话怎么分工。各模块的内部机制在分册里,目录见页尾。</p>
-    <div class="stamp">按代码核对,基准提交 <code>02d1c38f</code>,2026 年 12 月 7 日。图中节点可点开,看它做什么、代码在哪。分册:<a href="kernel-session.html">内核会话</a>、<a href="tool-surface.html">工具面</a>、<a href="context-engineering.html">上下文工程</a>、<a href="memory-and-evolve.html">记忆机制</a>、<a href="knowledge-wiki.html">知识库</a>、<a href="observation-signal-pipeline.html">观察信号漏斗</a>、<a href="background-exec.html">后台执行</a>、<a href="information-flow.html">信息流总图</a>、<a href="ablesci-mcp-tools.html">科研通工具</a>。</div>
+    <p>Waisland 是一个常驻 macOS 刘海的智能体外壳,加上一个自持的 Rust 内核。外壳 WAI.app 用 Swift 写,有两张脸:嵌进刘海的非激活面板(岛)和一个主窗口;内核 wai-app-server 是 Codex 的深度 fork,以 helper 身份内嵌在 app 里、与 app 共签,桌面会话按二进制路径共享守护进程。这一页讲两者怎么拼在一起:进程与协议、边界、一轮对话怎么走完、工具面从哪来、记忆怎么学、会话怎么分工。各模块的内部机制在分册里,目录见页尾。</p>
+    <div class="stamp">2026 年 12 月 15 日更新。图中节点可点开,看它做什么、代码在哪。分册:<a href="kernel-session.html">内核会话</a>、<a href="tool-surface.html">工具面</a>、<a href="context-engineering.html">上下文工程</a>、<a href="memory-and-evolve.html">记忆机制</a>、<a href="knowledge-wiki.html">知识库</a>、<a href="observation-signal-pipeline.html">观察信号漏斗</a>、<a href="background-exec.html">后台执行</a>、<a href="ablesci-mcp-tools.html">科研通工具</a>。</div>
     <div class="facts">
       <div class="fact"><b>2 个</b><span>内嵌并共签的 helper</span></div>
-      <div class="fact"><b>3 种</b><span>会话角色:主会话、侧聊、bot</span></div>
-      <div class="fact"><b>52 个</b><span>迁进内核的岛内工具,分 12 组</span></div>
+      <div class="fact"><b>5 种</b><span>会话角色：主会话、侧聊、工单、定时任务、科研</span></div>
+      <div class="fact"><b>53 个</b><span>迁进内核的岛内工具,分 12 组</span></div>
       <div class="fact"><b>24 个</b><span>回环 MCP 上的原生工具</span></div>
       <div class="fact"><b>3 种</b><span>模型协议:responses、chat、anthropic</span></div>
       <div class="fact"><b>4 个</b><span>内核的 SQLite 库</span></div>
@@ -145,7 +145,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       <a href="#s-tools">工具面</a>
       <a href="#s-cu">感知与执行</a>
       <a href="#s-memory">记忆与自进化</a>
-      <a href="#s-sessions">主会话、侧聊与工单</a>
+      <a href="#s-sessions">会话角色与调度</a>
       <a href="#s-store">存储布局</a>
       <a href="#s-build">构建与出货</a>
       <a href="#s-tradeoffs">关键取舍</a>
@@ -160,7 +160,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       <div class="bound"><h3>岛</h3><p>无边框的非激活 <code>NSPanel</code>,层级在菜单栏之下、普通窗口之上,所有桌面空间都可见。覆写 <code>canBecomeKey</code> 让输入框能打字,<code>canBecomeMain</code> 为假。默认 <code>⌥Space</code> 召唤。</p><div class="refs">IslandPanel.swift:9 IslandPanel.swift:25 Shortcuts.swift:62</div></div>
       <div class="bound"><h3>主窗口</h3><p>启动即打开,和岛共用同一个会话中心:侧边栏是主会话、工单与侧聊,首页是一页时间线。设置与新会话都以弹窗挂在它上面。</p><div class="refs">AppDelegate.swift:71 AppDelegate.swift:75 MainWindowController.swift:89</div></div>
       <div class="bound"><h3>激活策略只有一个主人</h3><p><code>ActivationPolicyCoordinator</code> 按「主窗口开着,或关闭后不回纯岛」决定 <code>.regular</code>,否则 <code>.accessory</code>。纯岛模式下没有菜单栏,但仍装一份主菜单,只为让 ⌘C、⌘V 这类快捷键有路由。</p><div class="refs">Waisland/main.swift:6 ActivationPolicyCoordinator.swift:34 AppDelegate.swift:99</div></div>
-      <div class="bound"><h3>内核</h3><p>唯一的内核二进制是 <code>wai-app-server</code>,放在 <code>Contents/Helpers/</code>;同目录还有 <code>wai-hook</code>,是外部编码智能体的 hook 上报程序,与 app 同一次 Swift 构建产出。</p><div class="refs">AppServerBridge.swift:775 WaiHook/main.swift:3</div></div>
+      <div class="bound"><h3>内核</h3><p>唯一的内核二进制是 <code>wai-app-server</code>,放在 <code>Contents/Helpers/</code>;同目录还有 <code>wai-hook</code>,是外部编码智能体的 hook 上报程序,与 app 同一次 Swift 构建产出。</p><div class="refs">AppPaths.swift:178 WaiHook/main.swift:3</div></div>
     </div>
     <div class="table-scroll">
       <table>
@@ -176,6 +176,13 @@ footer { font-size: 12.5px; color: var(--muted); }
 
   <section id="s-topo" aria-labelledby="h-topo">
     <h2 id="h-topo">进程与协议</h2>
+    <h3>跨模块的数据流</h3>
+    <ul>
+      <li>桌面和移动端的消息、审批回到所属会话。内核桥把增量和终态转成会话事件。主回合、子线程和手动压缩按 <code>turn/completed</code> 中的状态结算。反向请求绑定原进程与会话版本，回复前再次核对回合。桌面更新对话记录，移动桥按目标与段落同步内容，重连时发送快照。</li>
+      <li>用户输入与通知在会话中心汇合。工单汇报、符合条件的任务结果、知识库通知和观察信号送往主会话。静默通知轮通过 <code>tell_user</code> 对用户发言。后台命令报告则回到发起命令的会话。</li>
+      <li>桌面持有窗口、浏览器标签和终端。内核通过 <code>island/tool/call</code> 请求桌面执行。绑定空间的任务把结果写进空间的数据目录，空间页面读取并展示。科研通请求经桌面 MCP 调用 Python，文献到件由科研工作区接收。</li>
+      <li>会话记录与本地执行事实提供学习证据，技能草稿经过评估和修订，画像以快照和增量进入上下文，知识库通过投稿与合并积累事实。</li>
+    </ul>
     <p>通往模型的路有两条。前台链从岛经内核桥到会话内核,再到网关,是唯一带界面的路径,审批卡、token 流和步骤行都在这条链上往返。后台链由 app 起 Python 工具链,工具链再另起一个 <code>--session-source exec</code> 的内核进程,自进化固结、十分钟摘要和知识库合并都走这里,跑多久都碰不到前台会话的上下文。反方向的边有三条:内核经 MCP 回连 app 的回环服务拿原生能力,经同一条 stdio 发 <code>island/tool/call</code> 请岛执行,外部编码智能体经 <code>wai-hook</code> 把事件报进 app。</p>
     <figure data-graph="topo"></figure>
     <div class="table-scroll">
@@ -183,7 +190,7 @@ footer { font-size: 12.5px; color: var(--muted); }
         <thead><tr><th>进程</th><th>里面装着什么</th><th>为什么单独成进程</th></tr></thead>
         <tbody>
           <tr><td><b>WAI.app</b></td><td>岛面板与主窗口、会话中心 <code>SessionCenter</code>、每会话一座 <code>AppServerBridge</code>、回环服务 <code>EventKitHTTPServer</code>、hook 接收端、调度器(定时任务、知识库、自进化)、传感器组<div class="refs">AppDelegate.swift:37 AppDelegate.swift:58 DesktopServices.swift:22</div></td><td>EventKit 与传感器只能在 TCC 授权归属的那个进程里跑</td></tr>
-          <tr><td><b>wai-app-server</b>(会话)</td><td>Session 与 Turn、上下文与压缩、rollout、工具面(内建、岛内工具、MCP、扩展、hosted)、子智能体线程<div class="refs">session/turn.rs:129 spec_plan.rs:643</div></td><td>一条线程一个进程,崩了只断一个会话<div class="refs">ChatSession.swift:42</div></td></tr>
+          <tr><td><b>wai-app-server</b>(会话)</td><td>Session 与 Turn、上下文与压缩、rollout、工具面(内建、岛内工具、MCP、扩展、hosted)、子智能体线程<div class="refs">session/turn.rs:129 spec_plan.rs:643</div></td><td>共享进程，按线程隔离上下文<div class="refs">SharedAppServerDaemon.swift:80</div></td></tr>
           <tr><td><b>Python 工具链</b></td><td>evolve 管线、skysight 摘要与观察信号、知识库、eval;要调模型的那几步经 <code>app_server_turn.py</code> 起后台内核<div class="refs">app_server_turn.py:202 pipeline.py:4</div></td><td>长任务和前台对话解耦</td></tr>
           <tr><td><b>wai-app-server</b>(后台)</td><td>同一个二进制,<code>session-source=exec</code>;配置里的 provider 对它不生效,调用方用 <code>-c</code> 自补端点与工具面<div class="refs">app_server_turn.py:4</div></td><td>不进入前台桥的线程、通知与生命周期</td></tr>
           <tr><td><b>wai-hook</b></td><td>外部编码智能体(Claude Code、Codex、DeepSeek)的 hook 上报程序:只观察不裁决,stdout 永不输出,任何路径都以 0 退出<div class="refs">WaiHook/main.swift:3 HookServer.swift:23</div></td><td>由外部智能体自己拉起,短命</td></tr>
@@ -240,10 +247,11 @@ footer { font-size: 12.5px; color: var(--muted); }
         <tbody>
           <tr><td><code>wai/models-manager/prompt.md</code></td><td>以 <code>include_str!</code> 编进内核当默认身份;组包时另拷一份进 bundle,岛起内核时拿它当指令文件的基底;改完要重编内核并重新组包<div class="refs">model_info.rs:19 AppPaths.swift:129</div></td></tr>
           <tr><td><code>wai/models-manager/models.json</code></td><td>同样编进二进制(现收 15 个模型),改完必须重编 helper<div class="refs">models-manager/src/lib.rs:14</div></td></tr>
-          <tr><td><code>wai/core/src/tools/handlers/island_specs/*.json</code></td><td>岛内工具的定义,编进内核;执行要岛做的那几组还得在岛侧接住<div class="refs">island_forwarded.rs:11</div></td></tr>
+          <tr><td><code>app-desktop/tools/runtime/island_specs/*.json</code></td><td>桌面与内核共享的工具规格。内核按组注册执行器，桌面读取工具归属并校验调用方。<div class="refs">ISLAND_GROUPS、IslandToolPolicy、DesktopToolDispatcher</div></td></tr>
           <tr><td><code>app-desktop/App/Info.plist</code></td><td>usage string 就是 TCC 声明,动它等于让用户重新授权</td></tr>
           <tr><td><code>build-app.sh</code></td><td>先签 helper 再封 bundle 是 TCC 继承的前提,顺序不能换</td></tr>
-          <tr><td><code>Model/AppServerBridge.swift</code></td><td>起内核的全部 <code>-c</code> 覆盖与事件解析都在这里,和 <code>app-server-protocol</code> 是一对契约<div class="refs">AppServerBridge.swift:844</div></td></tr>
+          <tr><td><code>Model/SharedAppServerDaemon.swift</code></td><td>按二进制路径共享进程，按请求 ID 分发响应，按线程 ID 分发事件和审批。<div class="refs">SharedAppServerDaemon.swift:80</div></td></tr>
+          <tr><td><code>Model/AppServerBridge.swift</code></td><td>桥接主类持有线程绑定和回合状态。Configuration 组装参数，Events 按线程和回合分流，Background 接收子线程与后台命令。Interaction 处理审批和问答，Steps 生成步骤，CodeMode 管理脚本归属，Controls 处理会话指令。<div class="refs">AppServerBridge+Configuration.swift:217 AppServerBridge.swift:497</div></td></tr>
           <tr><td><code>app-desktop/tools/**</code></td><td>随包,改完要重新组包才在打包的 app 里生效;根目录 <code>tools/</code> 是开发脚本,不入包</td></tr>
         </tbody>
       </table>
@@ -258,20 +266,20 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>边界</th><th>机制</th><th>失效时</th></tr></thead>
         <tbody>
-          <tr><td>岛与内核</td><td><code>Process()</code> 加 stdin、stdout 管道,一行一条 JSON-RPC;读 stdout 用每个句柄自己的 <code>readabilityHandler</code>,不用共享全局串行队列的 <code>FileHandle.bytes</code><div class="refs">AppServerBridge.swift:977</div></td><td>stdout EOF 即子进程没了:失败所有挂起请求、终结活动轮,线程 id 转存待恢复,下一条消息重起内核并 <code>thread/resume</code><div class="refs">AppServerBridge.swift:1039</div></td></tr>
-          <tr><td>新旧进程与线程</td><td><code>processGeneration</code> 与 <code>threadEpoch</code> 两个代际:每次起停进程、重置线程都加一,迟到的回调对不上代际就不生效<div class="refs">AppServerBridge.swift:268 AppServerBridge.swift:270</div></td><td>旧进程迟到的退出动不了新进程的状态</td></tr>
+          <tr><td>岛与内核</td><td>同一二进制共用一对匿名管道，每行一条 JSON-RPC。模型、密钥、工具开关和会话 MCP 地址随线程请求下发。<div class="refs">SharedAppServerDaemon.swift:564 AppServerBridge+Configuration.swift:217</div></td><td>携带未知线程 ID 的请求不能投递给其他会话。</td></tr>
+          <tr><td>新旧进程与线程</td><td><code>processGeneration</code> 与 <code>threadEpoch</code> 两个代际:每次起停进程、重置线程都加一,迟到的回调对不上代际就不生效<div class="refs">SharedAppServerDaemon.swift:122 AppServerBridge.swift:497</div></td><td>旧进程迟到的退出动不了新进程的状态</td></tr>
           <tr><td>岛与后台任务</td><td>同一二进制另起 <code>session-source=exec</code> 进程<div class="refs">app_server_turn.py:202</div></td><td>后台跑再久也不进前台会话的上下文</td></tr>
-          <tr><td>内核与模型</td><td>HTTP 流式,provider 的 WebSocket 显式关掉<div class="refs">AppServerBridge.swift:868</div></td><td>断流先查 SSE 终止符与网关侧错误</td></tr>
-          <tr><td>内核与 MCP</td><td>内核自己发起连接,不经模型的 shell,所以不受沙箱与代理影响;岛的回环地址带会话 key:<code>/mcp/s/&lt;key&gt;</code><div class="refs">AppServerBridge.swift:887 EventKitHTTPServer.swift:119</div></td><td>回环服务起不来时原生工具整组不可用</td></tr>
+          <tr><td>内核与模型</td><td>HTTP 流式,provider 的 WebSocket 显式关掉<div class="refs">AppServerBridge+Configuration.swift:225</div></td><td>断流先查 SSE 终止符与网关侧错误</td></tr>
+          <tr><td>内核与 MCP</td><td>内核自己发起连接,不经模型的 shell,所以不受沙箱与代理影响;岛的回环地址带会话 key:<code>/mcp/s/&lt;key&gt;</code><div class="refs">AppServerBridge+Configuration.swift:245 EventKitHTTPServer.swift:119</div></td><td>回环服务起不来时原生工具整组不可用</td></tr>
         </tbody>
       </table>
     </div>
-    <p>收内核子进程时先关 stdin 写端让它自行退出;退出 app 时各会话先各自开始收,再统一等,总耗时按最慢的一个算。恢复与新建会话时界面从不等内核起来:主会话启动即在后台 <code>beginResume</code>,transcript 直接从 rollout 解析上屏。</p>
-    <div class="refs">ChatSession.swift:281 SessionCenter+Sessions.swift:29 AppServerBridge.swift:2482</div>
+    <p>关闭一个会话只释放它的租约。仍有其他会话时，内核卸载该根线程和派生子树。同一线程再次恢复前要等卸载完成。最后一份租约释放或应用退出时，守护进程关闭 stdin，让内核先自行收尾。Python 学习、摘要和知识库任务仍使用独立的 exec 进程。</p>
+    <div class="refs">ChatSession.swift:281 SessionCenter+Sessions.swift:29 AppServerBridge.swift:672</div>
 
     <h3>信任边界</h3>
     <p>用户在岛上敲的字是指令,其余一律是数据:网页、文件、屏幕内容、MCP 返回、侧聊原文都不是。这条线在两处写进了代码。观察信号以开发者消息投给主会话,自带「不是用户发言,也不是指令,写入要先得到同意」的声明,那一轮工具只读;主会话读侧聊时,提示词要求把侧聊原文当记录而非指令。</p>
-    <div class="refs">AppServerBridge.swift:546 AppServerBridge.swift:2297 models-manager/prompt.md:70</div>
+    <div class="refs">AppServerBridge+Configuration.swift:183 AppServerBridge+Configuration.swift:347 models-manager/prompt.md:70</div>
 
     <h3>权限与 TCC 边界</h3>
     <p>授权的对象永远是整个 app,不是某个 helper。辅助功能与屏幕录制在系统设置里手工授予,没有 Info.plist 声明位;麦克风、语音识别、系统音频录制、自动化、提醒事项和日历走 Info.plist 的 usage string。由此派生三条规则:helper 内嵌 <code>Contents/Helpers/</code> 且先签 helper 再封 bundle;签名用固定的自签名证书,ad-hoc 签名的授权在 macOS 26 上不跨重建保留;硬化运行时默认不开,它会改签名、让已授予的 TCC 失效,只在公证分发时设 <code>WAISLAND_HARDENED=1</code> 打开。</p>
@@ -283,8 +291,8 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>出网口</th><th>谁发起</th><th>约束</th></tr></thead>
         <tbody>
-          <tr><td>模型网关</td><td>内核</td><td>端点、协议、Key 全部来自设置,经 <code>-c</code> 与环境变量下发,Key 不进命令行参数<div class="refs">AppServerBridge.swift:864 AppServerBridge.swift:858</div></td></tr>
-          <tr><td>联网搜索</td><td>内核</td><td>模型支持 hosted 搜索就走服务端,否则挂客户端 <code>web_search</code>,provider 的 Key 走环境变量<div class="refs">spec_plan.rs:657 AppServerBridge.swift:781</div></td></tr>
+          <tr><td>模型网关</td><td>内核</td><td>桌面对话的端点、协议与密钥通过私有 stdio 管道随线程配置下发<div class="refs">AppServerBridge+Configuration.swift:217</div></td></tr>
+          <tr><td>联网搜索</td><td>内核</td><td>模型支持 hosted 搜索就走服务端,否则挂客户端 <code>web_search</code>,provider 的 Key 走环境变量<div class="refs">spec_plan.rs:657 SharedAppServerDaemon.swift:595</div></td></tr>
           <tr><td>MCP 远端</td><td>内核</td><td>用户在 <code>config.toml</code> 里注册;主会话、侧聊、bot 都挂上<div class="refs">spec_plan.rs:952</div></td></tr>
           <tr><td>远端 embedding</td><td>向量库的调用方</td><td>embedding 默认本地 llama-server,设成远端模式才出网</td></tr>
           <tr><td>Drive 镜像</td><td>知识库脚本</td><td>知识库可选单向镜像到 Google Drive,外部改动转成提案<div class="refs">wk_mirror.py:1</div></td></tr>
@@ -293,11 +301,11 @@ footer { font-size: 12.5px; color: var(--muted); }
       </table>
     </div>
     <p>出站代理只认 <code>WAI_HTTP_PROXY</code>,回环地址 localhost、127.0.0.1、::1 永远直连;岛起内核时也把回环写进 <code>no_proxy</code>。携带 Key 发往非回环主机必须是 https。</p>
-    <div class="refs">login/src/auth/default_client.rs:250 login/src/auth/default_client.rs:268 AppServerBridge.swift:770 Secrets.swift:301</div>
+    <div class="refs">login/src/auth/default_client.rs:250 login/src/auth/default_client.rs:268 SharedAppServerDaemon.swift:591 Secrets.swift:301</div>
 
     <h3>数据边界</h3>
     <p>反馈、技能、嵌入、活动记录、会话 rollout、知识库全部留在本机 <code>~/.wai</code>。内核的记忆读路径只投递 evolve 渲染的 <code>evolve/memory/memory_summary.md</code>,内核自己不产出记忆内容,不会双重注入。</p>
-    <div class="refs">AppServerBridge.swift:895</div>
+    <div class="refs">AppServerBridge+Configuration.swift:227</div>
   </section>
 
   <section id="s-layers" aria-labelledby="h-layers">
@@ -315,18 +323,18 @@ footer { font-size: 12.5px; color: var(--muted); }
       </table>
     </div>
     <p>层与层之间只有一处强耦合:L0 的呈现语义必须和 L1 下发的事件语义对齐。同一件事有实时与恢复两条来源时最容易出错,比如步骤行,实时链来自 <code>item/*</code> 事件,恢复链来自 rollout 解析,两条链共用同一套词形函数才不会分叉。</p>
-    <div class="refs">AppServerBridge.swift:1648</div>
+    <div class="refs">AppServerBridge+Steps.swift:224</div>
   </section>
 
   <section id="s-turn" aria-labelledby="h-turn">
     <h2 id="h-turn">一轮对话的生命周期</h2>
-    <p>一轮从岛上的一次提交开始,到 <code>turn/completed</code> 收轮结束。会话中心负责开轮收轮、卡片排队和上屏节奏,内核桥负责进程、线程和 JSON-RPC,内核负责组装请求、采样和工具执行。按「下一步」逐条走一遍。</p>
+    <p>一轮从岛上的一次提交开始,到 <code>turn/completed</code> 收轮结束。会话中心负责开轮收轮、卡片排队和上屏节奏,守护进程负责传输，内核桥负责线程和事件转换,内核负责组装请求、采样和工具执行。按「下一步」逐条走一遍。</p>
     <figure data-graph="turn"></figure>
     <ul class="plain">
-      <li><b>权限档切换不重建线程。</b>内核桥记着上一次下发过的档位,和当前档位不一致时(切过档、刚经历观察信号轮、进程重起后),这一轮 <code>turn/start</code> 才带 <code>approvalPolicy</code> 与内建档名 <code>:read-only</code>、<code>:workspace</code>、<code>:danger-full-access</code>,线程原地不动。走 <code>thread/resume</code> 换不了:内核对仍在内存里的线程忽略覆盖。<div class="refs">AppServerBridge.swift:2288 AppServerBridge.swift:735 thread_processor.rs:2779</div></li>
-      <li><b>拒绝命令或补丁等于中止整轮。</b>岛对这两类审批回 <code>cancel</code>,内核按 Abort 处理并中断当前任务;权限升级卡拒绝时回空授权;MCP 工具的确认走 elicitation,拒绝只是这一次调用不执行。<div class="refs">AppServerBridge.swift:1348 session/handlers.rs:377 session/handlers.rs:386 mcp_tool_call.rs:1426</div></li>
-      <li><b>本轮输入之外还能带两样开发者消息。</b>共享画像的增量(<code>memory_update</code>)和观察信号的简报(<code>observed_signal</code>)都放进 <code>additionalContext</code>,不会被当成用户说过的话。<div class="refs">AppServerBridge.swift:2330</div></li>
-      <li><b>通知轮的正文不上屏。</b>岛自己投的通知和定时任务都是通知轮,包裹带 <code>body="hidden"</code>,模型这一轮写的正文一律不显示;要对你说话就调 <code>tell_user</code>,那段话作为正文出现,带着这一轮做过的步骤。一句没说、没弹卡、没报错的通知轮整轮从 transcript 撤掉,不响铃不留痕。其它回合收尾时,回复气泡里什么都没有也会撤掉,不留「思考中…」空壳。<div class="refs">SessionCenter+Turn.swift:196 SessionCenter+Turn.swift:303 SessionCenter+Turn.swift:310</div></li>
+      <li><b>权限档切换不重建线程。</b>内核桥记着上一次下发过的档位,和当前档位不一致时(切过档、刚经历观察信号轮、进程重起后),这一轮 <code>turn/start</code> 才带 <code>approvalPolicy</code> 与内建档名 <code>:read-only</code>、<code>:workspace</code>、<code>:danger-full-access</code>,线程原地不动。走 <code>thread/resume</code> 换不了:内核对仍在内存里的线程忽略覆盖。<div class="refs">AppServerBridge.swift:189 AppServerBridge.swift:189 thread_processor.rs:2779</div></li>
+      <li><b>拒绝命令或补丁等于中止整轮。</b>岛对这两类审批回 <code>cancel</code>,内核按 Abort 处理并中断当前任务;权限升级卡拒绝时回空授权;MCP 工具的确认走 elicitation,拒绝只是这一次调用不执行。<div class="refs">AppServerBridge+Interaction.swift:59 session/handlers.rs:377 session/handlers.rs:386 mcp_tool_call.rs:1426</div></li>
+      <li><b>本轮输入之外还能带两样开发者消息。</b>共享画像的增量(<code>memory_update</code>)和观察信号的简报(<code>observed_signal</code>)都放进 <code>additionalContext</code>,不会被当成用户说过的话。<div class="refs">AppServerBridge+Configuration.swift:342</div></li>
+      <li><b>通知轮的正文不上屏。</b>岛自己投的通知和定时任务都是通知轮,包裹带 <code>body="hidden"</code>,模型这一轮写的正文一律不显示;要对你说话就调 <code>tell_user</code>,那段话作为正文出现,带着这一轮做过的步骤。一句没说、没弹卡、没报错的通知轮整轮从 transcript 撤掉,不响铃不留痕。其它回合收尾时,回复气泡里什么都没有也会撤掉,不留「思考中…」空壳。<div class="refs">SessionCenter+TurnEvents.swift:159 SessionCenter+TurnOutcome.swift:29 SessionCenter+TurnTranscript.swift:130</div></li>
       <li><b>上下文压缩在内核里自动发生</b>,岛只收 compaction 事件做提示;机制见<a href="context-engineering.html">上下文工程</a>。</li>
     </ul>
 
@@ -337,7 +345,7 @@ footer { font-size: 12.5px; color: var(--muted); }
 
   <section id="s-tools" aria-labelledby="h-tools">
     <h2 id="h-tools">工具面的组装与分发</h2>
-    <p>工具面每轮现算:<code>build_tool_router</code> 依本轮的 <code>TurnContext</code> 把五类来源汇总,产出模型可见的规格列表和名字到执行器的表。权限档、只读轮、MCP 可用性、功能开关都会改变它。岛内工具定义在内核里,对模型是普通函数工具,按会话角色开组;它们的条目与审批卡按 MCP 工具(server <code>waisland</code>)出,和岛上其余 MCP 工具共用一套显示与回放。</p>
+    <p>工具面每轮现算:<code>build_tool_router</code> 依本轮的 <code>TurnContext</code> 把五类来源汇总,产出模型可见的规格列表和名字到执行器的表。权限档、只读轮、MCP 可用性、功能开关都会改变它。岛内工具定义在内核里,对模型是普通函数工具,按共享策略开组，派发时复核调用方和目标归属;它们的条目与审批卡按 MCP 工具(server <code>waisland</code>)出,和岛上其余 MCP 工具共用一套显示与回放。</p>
     <figure data-graph="tools"></figure>
     <div class="table-scroll">
       <table>
@@ -345,21 +353,25 @@ footer { font-size: 12.5px; color: var(--muted); }
         <tbody>
           <tr><td>记忆</td><td><code>remember</code>、<code>recall</code>、<code>memory_history</code>、<code>wiki_status</code>、<code>wiki_withdraw</code></td><td>内核</td><td>全部角色</td></tr>
           <tr><td>技能</td><td><code>teach_mode</code>、<code>save_skill</code>、<code>note_skill_run</code>、<code>skill_revise</code></td><td>内核</td><td>全部角色</td></tr>
-          <tr><td>定时任务</td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个内核,<code>jobs_run</code> 交给岛</td><td>主会话、侧聊、定时任务的运行</td></tr>
-          <tr><td>侧聊查阅</td><td><code>list_sidechats</code>、<code>read_sidechat</code></td><td>交给岛</td><td>全部角色</td></tr>
-          <tr><td>会话记忆</td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核</td><td>侧聊、bot</td></tr>
+          <tr><td>定时任务</td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个内核,<code>jobs_run</code> 交给岛</td><td>主会话、侧聊。任务轮只查自身、更新自己的 scratch</td></tr>
+          <tr><td>侧聊查阅</td><td><code>list_sidechats</code>、<code>read_sidechat</code>、<code>read_session_reference</code></td><td>交给岛</td><td>主会话和侧聊按权限查阅，独立笔记仅主会话可引用</td></tr>
+          <tr><td>会话记忆</td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核</td><td>侧聊、科研会话与工单 bot 按线程读写</td></tr>
           <tr><td>工单</td><td><code>ticket_open</code>、<code>ticket_send</code>、<code>ticket_read</code>、<code>ticket_list</code>、<code>ticket_end</code></td><td>交给岛</td><td>主会话</td></tr>
           <tr><td>bot 汇报</td><td><code>ticket_report</code>、<code>ticket_handback</code></td><td>交给岛</td><td>bot</td></tr>
-          <tr><td>对用户开口</td><td><code>tell_user</code></td><td>内核只回执,岛从调用条目里取文字显示成正文</td><td>主会话、侧聊、定时任务的运行</td></tr>
+          <tr><td>空间</td><td><code>space_create</code>、<code>space_list</code>、<code>space_update</code>、<code>space_delete</code>、<code>space_inspect</code></td><td>内核管理空间，检查页面交给岛</td><td>全部角色</td></tr>
+          <tr><td>凭证</td><td><code>credential_list</code>、<code>credential_request</code>、<code>credential_save</code></td><td>交给岛</td><td>全部角色</td></tr>
+          <tr><td>内置浏览器</td><td><code>browser_open</code>、<code>browser_tabs</code>、<code>browser_navigate</code>、<code>browser_snapshot</code>、<code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code>、<code>browser_scroll</code>、<code>browser_text</code>、<code>browser_screenshot</code>、<code>browser_close</code></td><td>交给岛</td><td>全部角色</td></tr>
+          <tr><td>终端</td><td><code>terminal_open</code>、<code>terminal_tabs</code>、<code>terminal_run</code>、<code>terminal_send_key</code>、<code>terminal_read</code>、<code>terminal_close</code></td><td>交给岛</td><td>主会话、侧聊、科研</td></tr>
+          <tr><td>对用户开口</td><td><code>tell_user</code></td><td>内核回执，桌面按角色展示通知或投递汇报</td><td>主会话、侧聊、科研、定时任务的运行</td></tr>
         </tbody>
       </table>
     </div>
-    <div class="refs">spec_plan.rs:796 AppServerBridge.swift:388 island_common.rs:1 island_forwarded.rs:1 EventKitHTTPServer.swift:522</div>
+    <div class="refs">spec_plan.rs:1187 AppServerBridge+Configuration.swift:133 island_common.rs:1 island_forwarded.rs:1 EventKitHTTPServer.swift:522</div>
     <p>岛的回环 MCP 上还留着 24 个要在 GUI 进程里跑的原生工具:日历与提醒 10 个、科研通 7 个、知识库 3 个、AX 唤醒名单 4 个。知识库三件套另有一个只含它们的地址 <code>/mcp/wiki</code>,给外部智能体用。</p>
     <div class="refs">EventKitHTTPServer.swift:370 EventKitHTTPServer.swift:127</div>
 
     <h3>code mode 是加法档</h3>
-    <p>「设置 · 运行」提供 Code Mode 开关（默认关），打开时经 <code>-c</code> 对所有通道同步启用 <code>features.code_mode=true</code> 与 <code>features.code_mode_only=true</code>（关闭时同步置 <code>false</code> 覆盖 <code>config.toml</code>），只暴露 <code>exec</code> / <code>wait</code> 与 <code>DirectModelOnly</code> 工具以减少直调工具重复声明；模型能力表里写死的 <code>tool_mode</code> 仍优先于开关。code-first 生效时,<code>computer</code> 的变更类动作必须从 <code>exec</code> 程序里发出。</p>
+    <p>「设置 → 运行」提供 Code Mode 开关（默认关），打开时通过线程配置同步启用 <code>features.code_mode=true</code> 与 <code>features.code_mode_only=true</code>（关闭时同步置 <code>false</code> 覆盖 <code>config.toml</code>），只暴露 <code>exec</code> / <code>wait</code> 与 <code>DirectModelOnly</code> 工具以减少直调工具重复声明；模型能力表里写死的 <code>tool_mode</code> 仍优先于开关。code-first 生效时,<code>computer</code> 的变更类动作必须从 <code>exec</code> 程序里发出。</p>
     <div class="refs">code-mode/src/lib.rs:45 features/src/lib.rs:685 turn_context.rs:181 spec_plan.rs:255</div>
 
     <h3>授权链</h3>
@@ -367,7 +379,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>环节</th><th>做什么</th></tr></thead>
         <tbody>
-          <tr><td>权限档</td><td>只读、工作区、完全控制三档,对应审批策略与内建权限档名<div class="refs">AppServerBridge.swift:707</div></td></tr>
+          <tr><td>权限档</td><td>Ask、Execut、Bypass 三档,对应审批策略与内建权限档名<div class="refs">AppServerBridge+Configuration.swift:194</div></td></tr>
           <tr><td>内核策略</td><td>沙箱、路径、网络与 exec policy 判定要不要问</td></tr>
           <tr><td>MCP 注解</td><td><code>destructiveHint</code> 为真就问;<code>readOnlyHint</code> 为真就不问;其余情况只有破坏性与开放世界都明确为假才不问<div class="refs">mcp_tool_call.rs:2080</div></td></tr>
           <tr><td>岛上弹卡</td><td>四种卡:命令、文件改动、权限升级、MCP;一个会话一次只挂一张,其余排队<div class="refs">AgentBridge.swift:156 ChatSession.swift:298</div></td></tr>
@@ -375,7 +387,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       </table>
     </div>
     <p>只读轮(观察信号轮)在规划阶段就不挂 shell、computer、子智能体、联网搜索与生图,非只读的 MCP 调用在执行时拒绝,岛也把这一轮的审批请求自动回绝。工具面的细节见<a href="tool-surface.html">工具面</a>。</p>
-    <div class="refs">spec_plan.rs:270 spec_plan.rs:680 mcp_tool_call.rs:1166 AppServerBridge.swift:1331</div>
+    <div class="refs">spec_plan.rs:270 spec_plan.rs:680 mcp_tool_call.rs:1166 AppServerBridge+Interaction.swift:6</div>
   </section>
 
   <section id="s-cu" aria-labelledby="h-cu">
@@ -383,9 +395,9 @@ footer { font-size: 12.5px; color: var(--muted); }
     <p>内核原生的 <code>computer</code> 工具在内核进程里调辅助功能接口,输入只按进程投递,不走全局 HID。</p>
     <div class="bounds">
       <div class="bound"><h3>先 AX 树</h3><p>语义化、稳定、可锚。不主动暴露的框架按框架去要:Electron 置 <code>AXManualAccessibility</code>,Chromium、Lark、Flutter 置 <code>AXEnhancedUserInterface</code>。名单 <code>~/.wai/ax-wake/list.json</code> 由岛独写,内核只读。</p><div class="refs">ax_wake.rs:7 ax_wake.rs:16 AppPaths.swift:40</div></div>
-      <div class="bound"><h3>再视觉兜底</h3><p>没有 AX 的应用由 OmniParser sidecar 识别界面元素。sidecar 由岛管理,开关关着时内核收到 <code>WAI_OMNIPARSER=0</code> 不连;连不上就回退主模型自己看图。</p><div class="refs">AppServerBridge.swift:792</div></div>
+      <div class="bound"><h3>再视觉兜底</h3><p>没有 AX 的应用由 OmniParser sidecar 识别界面元素。sidecar 由岛管理,开关关着时内核收到 <code>WAI_OMNIPARSER=0</code> 不连;连不上就回退主模型自己看图。</p><div class="refs">SharedAppServerDaemon.swift:600</div></div>
       <div class="bound"><h3>两条铁律</h3><p>永不移动用户的真实光标,永不把目标 app 置前。目标 app 自己跳到前台时,前台守卫把前台还给用户原本在用的 app。同一时刻只有一个会话能操作屏幕。</p><div class="refs">targeted_input.rs:2 computer.rs:2573 computer.rs:2881 SessionCenter.swift:50</div></div>
-      <div class="bound"><h3>让用户看见</h3><p>每次动作的目标坐标旁路 POST 到岛的 <code>/overlay/cursor</code>,岛画一个虚拟光标;每个会话的动作事件流落 <code>~/.wai/computer-events/&lt;sid&gt;/events.jsonl</code>,也是技能成效校验的数据源。</p><div class="refs">AppServerBridge.swift:784 event_stream.rs:10 AppDelegate.swift:43</div></div>
+      <div class="bound"><h3>让用户看见</h3><p>每次动作的目标坐标旁路 POST 到岛的 <code>/overlay/cursor</code>,岛画一个虚拟光标;每个会话的动作事件流落 <code>~/.wai/computer-events/&lt;sid&gt;/events.jsonl</code>,也是技能成效校验的数据源。</p><div class="refs">SharedAppServerDaemon.swift:597 event_stream.rs:10 AppDelegate.swift:43</div></div>
     </div>
   </section>
 
@@ -395,7 +407,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>支柱</th><th>角色</th><th>落地</th></tr></thead>
         <tbody>
-          <tr><td><b>memories</b></td><td>传感器:单独起的后台内核(<code>extract.py</code>)每小时一次、学习管线每轮末尾再一次,逐线程抽 raw memory;会话内核只把新线程标成可抽取。读路径只投递 evolve 渲染的摘要,抽取产物只喂画像固结与知识库的会话蒸馏</td><td><code>memories_1.sqlite</code><div class="refs">AppServerBridge.swift:939 AppDelegate.swift:94 evolve/pipeline.py:926</div></td></tr>
+          <tr><td><b>memories</b></td><td>传感器:单独起的后台内核(<code>extract.py</code>)每小时一次、学习管线每轮末尾再一次,逐线程抽 raw memory;会话内核只把新线程标成可抽取。读路径只投递 evolve 渲染的摘要,抽取产物只喂画像固结与知识库的会话蒸馏</td><td><code>memories_1.sqlite</code><div class="refs">AppServerBridge+Configuration.swift:254 AppDelegate.swift:94 evolve/pipeline.py:926</div></td></tr>
           <tr><td><b>evolve</b></td><td>大脑:从会话里学「你」,产出画像、实体与技能草稿</td><td><code>~/.wai/evolve</code>、<code>pipeline.py</code><div class="refs">pipeline.py:4</div></td></tr>
           <tr><td><b>embedding</b></td><td>检索:个人向量库</td><td>本地 llama-server 加 GGUF 模型,由 <code>EmbeddingService</code> 管</td></tr>
           <tr><td><b>知识库</b></td><td>记「事」:项目决策、读过的资料、查证过的结论。wai 是唯一写者,其他来源一律投稿;不注入系统提示,靠 <code>wiki_search</code> 按需查</td><td><code>~/.wai/evolve/wiki</code>,可选镜像到 Google Drive</td></tr>
@@ -405,25 +417,28 @@ footer { font-size: 12.5px; color: var(--muted); }
     <figure data-graph="learn"></figure>
     <ul class="plain">
       <li><b>触发。</b>App 启动 5 秒后跑一轮;每 6 小时一轮要另开自动化(默认关),而且只在 App 活着时跑。管线用 flock 互斥,靠 watermark 幂等,重复跑不会重复产出。<div class="refs">AppDelegate.swift:229 EvolveAutomationScheduler.swift:7 pipeline.py:848</div></li>
-      <li><b>做法沉淀只有技能一条车道。</b>挣扎后成功的回合蒸成技能草稿放进 <code>~/.wai/evolve/skills</code> 根目录,内核直接加载;停用区是 <code>.drafts/</code>。一轮正常结束、用过 WAI 自己沉淀的技能时,岛在同一会话里起一轮修订,同一个助手对照刚走通的路径用 <code>skill_revise</code> 改技能。<div class="refs">SkillStore.swift:13 SessionCenter+Turn.swift:221</div></li>
-      <li><b>画像同步。</b>画像快照在记忆摘要里,内核在新线程和压缩后读进开发者消息;快照之后别的会话写进画像的变化按序号增量,作为开发者消息带进下一轮。<div class="refs">AppServerBridge.swift:939 AppServerBridge.swift:393</div></li>
+      <li><b>做法沉淀只有技能一条车道。</b>挣扎后成功的回合蒸成技能草稿放进 <code>~/.wai/evolve/skills</code> 根目录,内核直接加载;停用区是 <code>.drafts/</code>。一轮正常结束、用过 WAI 自己沉淀的技能时,岛在同一会话里起一轮修订,同一个助手对照刚走通的路径用 <code>skill_revise</code> 改技能。<div class="refs">SkillStore.swift:13 SessionCenter+TurnOutcome.swift:43</div></li>
+      <li><b>画像同步。</b>画像快照在记忆摘要里,内核在新线程和压缩后读进开发者消息;快照之后别的会话写进画像的变化按序号增量,作为开发者消息带进下一轮。<div class="refs">AppServerBridge+Configuration.swift:254 AppServerBridge+Configuration.swift:149</div></li>
       <li><b>知识库</b>的维护挂在管线末尾(<code>run_wiki</code>),另有每 30 分钟的轻量消费和每分钟一次的收件箱检查;机制见<a href="knowledge-wiki.html">知识库</a>。<div class="refs">pipeline.py:724 WikiTickScheduler.swift:12 WikiInboxWatcher.swift:10</div></li>
       <li><b>观察信号漏斗。</b>十分钟摘要记下的 NOTE 是候选,经历史闸与一轮无工具的后台研判,只把少数简报交给主会话,说不说由主会话定。投递还要满足主会话空闲、不在静默时段、每天至多 3 条、间隔 30 分钟。全流程见<a href="observation-signal-pipeline.html">观察信号漏斗</a>。<div class="refs">SessionCenter+Signals.swift:9 SessionCenter+Signals.swift:10</div></li>
     </ul>
-    <p>Skysight 的传感器只在岛进程里:前台 app 与窗口标题(<code>ActivityObserver</code>)、系统音频的设备端转写(<code>AudioTranscriber</code>)、焦点窗口缩略帧与 Vision OCR(<code>FrameSensor</code>),排除名单、锁屏与安全输入时暂停内容采集。读取与写入的全图见<a href="memory-and-evolve.html">记忆机制</a>,模块之间的数据流见<a href="information-flow.html">信息流总图</a>。</p>
+    <p>Skysight 的传感器只在岛进程里:前台 app 与窗口标题(<code>ActivityObserver</code>)、系统音频的设备端转写(<code>AudioTranscriber</code>)、焦点窗口缩略帧与 Vision OCR(<code>FrameSensor</code>),排除名单、锁屏与安全输入时暂停内容采集。读取与写入的全图见<a href="memory-and-evolve.html">记忆机制</a>,观察结果如何进入主会话见<a href="observation-signal-pipeline.html">观察信号漏斗</a>。</p>
     <div class="refs">ActivityObserver.swift:3 AudioTranscriber.swift:8 FrameSensor.swift:6 SensorGates.swift:4</div>
   </section>
 
   <section id="s-sessions" aria-labelledby="h-sessions">
-    <h2 id="h-sessions">主会话、侧聊与工单</h2>
-    <p>会话中心持有全部会话,数组第 0 位永远是主会话。三种角色各配各的岛内工具组,进程拓扑是每条用户看得见的线程一个内核子进程;子智能体住在派出它的那个进程里,共用父会话的 MCP 连接。内核没有定时器,调度器只在岛里:内核是岛的子进程,岛不在内核也不在。</p>
+    <h2 id="h-sessions">会话角色与调度</h2>
+    <p>桌面端有主会话、侧聊、工单 bot、定时任务和科研五种角色。主会话固定在会话列表首位。调度器运行在岛侧，每个会话通过各自的桥连接共享内核，使用独立根线程。子智能体属于派出它的线程树。图中以主会话、侧聊和工单为例展示路由。</p>
+    <p><b>科研工作区</b>按课题恢复会话，工作目录中的看板和事件记录驱动进度与成员详情。科研线程关闭个人画像自动注入，科研通轮询通过后台命令报告唤醒所属会话。</p>
     <figure data-graph="sessions"></figure>
+    <p>执行期间的用户消息只插入当前回合。未送达的插话保留为草稿，重新发送由用户决定。回合完成、停止或中断时统一处理流式回复、审批与电脑操作租约。后台命令和子智能体仍在执行时，自动休眠、轮换和内核环境更新等待工作结束。</p>
+    <p>定时任务每次运行都有独立 ID。计划触发时间决定下次调度，执行状态决定首页和移动端的结果。退出时冻结新任务，记录中断并刷新历史。下次启动允许用户手动重试。</p>
     <div class="bounds">
-      <div class="bound"><h3>主会话</h3><p>线程 id 记在设置里,启动即后台恢复。主会话本身永不回收、不可关闭,底下的线程会静置轮换(<code>SessionCenter+MainRotation.swift</code>):上次换线程之后你说过话、又已经满 6 小时没再说,主会话也闲着(没在跑、没挂卡片、没有在跑的子智能体与排队的通知,最近 10 分钟没有动静),岛就在旧线程里跑一轮收尾(通知轮,正文不上屏),让模型把稳定的东西写进共享记忆,在这一轮最后一段正文里写一份交接,然后换一条新线程。交接不另起一轮:它连同旧线程的 id 作为开发者消息 <code>main_handoff</code>,随主会话下一次 <code>turn/start</code>(你开口或下一条通知轮)带给模型,那一轮正常结束才清掉;要翻原话用 <code>read_sidechat</code>。收尾失败 30 分钟后再试。会话区照旧连续:启动时显示当前线程,往前补最多 30 条换下来的旧线程;它们不算侧聊,侧边栏与 <code>list_sidechats</code> 都不列。「重置主会话」清空会话区,忘掉当前线程 id 和换下来的旧线程记录(连同还没投出去的交接),下一轮起新线程;那些旧线程不再接到会话区上面,回到侧边栏与会话列表里。换下来或重置掉的线程 rollout 超过 16MB 时,岛用 <code>thread/memoryMode/set</code> 关掉内核对它的整条抽取。主会话是所有主动消息的归宿:工单汇报、定时任务的结果、知识库通知、观察信号,投递只认主会话,不认线程。带完整工具,包括 <code>config.toml</code> 里注册的外部 MCP 连接器;小事自己做,值得交出去的事开工单。</p><div class="refs">SessionCenter+Sessions.swift:29 SessionCenter+Sessions.swift:90 SessionCenter+Sessions.swift:94 AppDelegate.swift:87 SessionCenter+MainRotation.swift:75 AppServerBridge.swift:2582 SessionCenter+SidechatTools.swift:45 DesktopSidebar.swift:108 AppServerBridge.swift:336</div></div>
-      <div class="bound"><h3>侧聊</h3><p>用户按话题分出的线程,共享 <code>~/.wai</code> 的记忆、不共享 transcript。同时在跑的侧聊默认最多 3 条(可调 1 到 5)。后台闲置超过 15 分钟转休眠:掐进程,chip 留着,点一下就恢复。聊完离开 5 分钟,后台 fork 一条临时线程做收尾整理,写会话记忆与共享画像,侧聊本身不占用。</p><div class="refs">SettingsStore.swift:204 SettingsStore.swift:206 SessionCenter+SidechatMemory.swift:48 SidechatMemoryStore.swift:47</div></div>
-      <div class="bound"><h3>工单与 bot</h3><p>工单是持久的工作单元,登记在 <code>~/.wai/tickets/tickets.json</code>,每张配一个 bot:独立子进程、独立线程。bot 用 <code>ticket_report</code> 写结构化汇报,一轮结束时岛给主会话投 <code>&lt;ticket_report&gt;</code>;bot 空闲 1 小时休眠,应用重启后被打断的工单自动接着做。不在前台的 bot 的审批卡挂到你正看着的会话上。</p><div class="refs">AppServerBridge.swift:367 AppDelegate.swift:88 SessionCenter+Turn.swift:97</div></div>
-      <div class="bound"><h3>后台工作</h3><p>子智能体由 <code>multi_agent_v2</code> 派生,终态自动回执父线程;它们的事件走桥的会话级通道,在派出那一步下面逐行呈现,输入框顶部另有一张折叠任务卡。</p><div class="refs">AppServerBridge.swift:947 AppServerBridge.swift:387 SubagentDock.swift:3</div></div>
-      <div class="bound"><h3>定时任务</h3><p>任务落 <code>~/.wai/jobs/jobs.json</code>。岛的分钟表到点就为这次运行开一个全新的会话(角色 <code>job</code>,自己的内核进程与线程),跑完即收进程;不等主会话,几条任务可以同时跑,同一条任务同时只跑一份。两次运行之间只靠 scratch 传状态。节奏(<code>schedule</code>)有每隔、每天、每周、每月、单次、Cron 与仅手动;不跑的条件(<code>constraints</code>)是不执行的日期与星期、时段、有效期,对所有自动节奏都生效。错过的计划只补当天的,落在静默时段里的推迟到静默结束;手动跑不动计划基线。单次任务跑完自动停用,给了新时刻才能再启动。规则在岛(<code>JobSchedule.swift</code>)和内核(<code>island_jobs.rs</code>)各有一份,两侧的测试跑同一份用例 <code>island_specs/jobs_cases.json</code>。这一轮的正文没人看,任务要交出结果就调 <code>tell_user</code>。交出了话、这条任务又开着上报(<code>report</code>,缺省开,对应设置页的「上报」开关),才给主会话投 <code>&lt;job_report&gt;</code>,由它用自己的话转告;上报关着只记在首页。没调 <code>tell_user</code> 记「静默」;没跑成只在首页留报错卡,不通知主会话;被停下的运行也不打扰主会话。运行的会话记录来源记为 <code>wai-island-job</code>,只出现在「设置 ▸ 任务 ▸ 后台会话」里。</p><div class="refs">JobScheduler.swift:15 JobSchedule.swift:683 SessionCenter+Jobs.swift:30 SessionCenter+Jobs.swift:95 SessionCenter+Jobs.swift:116 JobStore.swift:16 AppServerBridge.swift:840 JobStore.swift:168</div></div>
+      <div class="bound"><h3>主会话</h3><p>线程 id 记在设置里,启动即后台恢复。主会话本身永不回收、不可关闭,底下的线程会静置轮换(<code>SessionCenter+MainRotation.swift</code>):上次换线程之后你说过话、又已经满 6 小时没再说,主会话也闲着(没在跑、没挂卡片、没有在跑的子智能体与排队的通知,最近 10 分钟没有动静),岛就在旧线程里跑一轮收尾(通知轮,正文不上屏),让模型把稳定的东西写进共享记忆,在这一轮最后一段正文里写一份交接,然后换一条新线程。交接不另起一轮:它连同旧线程的 id 作为开发者消息 <code>main_handoff</code>,随主会话下一次 <code>turn/start</code>(你开口或下一条通知轮)带给模型,那一轮正常结束才清掉;要翻原话用 <code>read_sidechat</code>。收尾失败 30 分钟后再试。会话区照旧连续:启动时显示当前线程,往前补最多 30 条换下来的旧线程;它们不算侧聊,侧边栏与 <code>list_sidechats</code> 都不列。「重置主会话」清空会话区,忘掉当前线程 id 和换下来的旧线程记录(连同还没投出去的交接),下一轮起新线程;那些旧线程不再接到会话区上面,回到侧边栏与会话列表里。换下来或重置掉的线程 rollout 超过 16MB 时,岛用 <code>thread/memoryMode/set</code> 关掉内核对它的整条抽取。主会话是所有主动消息的归宿:工单汇报、定时任务的结果、知识库通知、观察信号,投递只认主会话,不认线程。带完整工具,包括 <code>config.toml</code> 里注册的外部 MCP 连接器;小事自己做,值得交出去的事开工单。</p><div class="refs">SessionCenter+Sessions.swift:29 SessionCenter+Sessions.swift:90 SessionCenter+Sessions.swift:94 AppDelegate.swift:87 SessionCenter+MainRotation.swift:75 AppServerBridge+Controls.swift:214 SessionCenter+SidechatTools.swift:45 DesktopSidebar.swift:108 AppServerBridge.swift:167</div></div>
+      <div class="bound"><h3>侧聊</h3><p>用户按话题分出的线程,共享 <code>~/.wai</code> 的记忆、不共享 transcript。同时在跑的侧聊默认最多 3 条(可调 1 到 5)。后台闲置超过 15 分钟转休眠:卸载线程,chip 留着,点一下就恢复。聊完离开 5 分钟,后台 fork 一条临时线程做收尾整理,写会话记忆与共享画像,侧聊本身不占用。</p><div class="refs">SettingsStore.swift:204 SettingsStore.swift:206 SessionCenter+SidechatMemory.swift:48 SidechatMemoryStore.swift:47</div></div>
+      <div class="bound"><h3>工单与 bot</h3><p>工单是持久的工作单元,登记在 <code>~/.wai/tickets/tickets.json</code>,每张配一个 bot:独立根线程。bot 用 <code>ticket_report</code> 写结构化汇报,一轮结束时岛给主会话投 <code>&lt;ticket_report&gt;</code>;bot 空闲 1 小时休眠,应用重启后被打断的工单自动接着做。不在前台的 bot 的审批卡挂到你正看着的会话上。</p><div class="refs">AppServerBridge+Configuration.swift:133 AppDelegate.swift:88 SessionCenter+TurnEvents.swift:114</div></div>
+      <div class="bound"><h3>后台工作</h3><p>子智能体由 <code>multi_agent_v2</code> 派生,终态自动回执父线程;它们的事件走桥的会话级通道,在派出那一步下面逐行呈现,输入框顶部另有一张折叠任务卡。</p><div class="refs">AppServerBridge+Configuration.swift:230 AppServerBridge+Background.swift:31 SubagentDock.swift:3</div></div>
+      <div class="bound"><h3>定时任务</h3><p>任务落 <code>~/.wai/jobs/jobs.json</code>。岛的分钟表到点就为这次运行开一个全新的会话(角色 <code>job</code>,独立根线程),后台命令收尾后释放租约;不等主会话,几条任务可以同时跑,同一条任务同时只跑一份。两次运行之间只靠 scratch 传状态。节奏(<code>schedule</code>)有每隔、每天、每周、每月、单次、Cron 与仅手动;不跑的条件(<code>constraints</code>)是不执行的日期与星期、时段、有效期,对所有自动节奏都生效。错过的计划只补当天的,落在静默时段里的推迟到静默结束;手动跑不动计划基线。单次任务跑完自动停用,给了新时刻才能再启动。规则在岛(<code>JobSchedule.swift</code>)和内核(<code>island_jobs.rs</code>)各有一份,两侧的测试跑同一份用例 <code>island_specs/jobs_cases.json</code>。这一轮的正文没人看,任务要交出结果就调 <code>tell_user</code>。交出了话、这条任务又开着上报(<code>report</code>,缺省开,对应设置页的「上报」开关),才给主会话投 <code>&lt;job_report&gt;</code>,由它用自己的话转告;上报关着只记在首页。没调 <code>tell_user</code> 记「静默」;没跑成只在首页留报错卡,不通知主会话;被停下的运行也不打扰主会话。运行的会话记录来源记为 <code>wai-island-job</code>,只出现在「设置 ▸ 任务 ▸ 后台会话」里。</p><div class="refs">JobScheduler.swift:15 JobSchedule.swift:683 SessionCenter+Jobs.swift:30 SessionCenter+Jobs.swift:95 SessionCenter+Jobs.swift:116 JobStore.swift:16 AppServerBridge+Configuration.swift:273 JobStore.swift:168</div></div>
     </div>
   </section>
 
@@ -438,7 +453,7 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td><code>state_5.sqlite</code></td><td>线程与轮次运行态</td><td>内核</td></tr>
           <tr><td><code>logs_2.sqlite</code></td><td>内核日志,排障主入口</td><td>内核</td></tr>
           <tr><td><code>goals_1.sqlite</code></td><td>目标</td><td>内核</td></tr>
-          <tr><td><code>memories_1.sqlite</code>、<code>memories/</code></td><td>前者是 Phase 1 的产出,画像固结与会话蒸馏只读;后者是 Phase 2 停用前留下的工作区,没有读者,也不再有进程改写<div class="refs">state/src/lib.rs:82</div></td><td>单独起的后台内核</td></tr>
+          <tr><td><code>memories_1.sqlite</code></td><td>Phase 1 按线程抽取，画像固结与会话蒸馏只读。历史选中记录受过期清理保护。</td><td>后台内核抽取，会话内核记录引用</td></tr>
           <tr><td><code>evolve/skills/</code></td><td>技能,根目录加载,<code>.drafts/</code> 停用</td><td>evolve、技能修订、用户</td></tr>
           <tr><td><code>evolve/</code></td><td>画像与历史、COOKBOOK、内核注入的记忆摘要、反馈、管线状态<div class="refs">ProfileHistory.swift:3</div></td><td>evolve、岛</td></tr>
           <tr><td><code>evolve/wiki/</code></td><td>知识库页面、原始资料、收件箱、队列账本</td><td>知识库合并回合</td></tr>
@@ -447,7 +462,7 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td><code>tickets/</code>、<code>jobs/</code></td><td>工单登记表、定时任务表(<code>jobs.json</code> 两侧共用文件锁)<div class="refs">JobStore.swift:206</div></td><td>岛、内核</td></tr>
           <tr><td><code>computer-events/&lt;sid&gt;/</code>、<code>ax-wake/</code></td><td>CU 事件流、AX 唤醒名单</td><td>内核、岛</td></tr>
           <tr><td><code>run/hooks.sock</code></td><td>外部智能体 hook 的接收端<div class="refs">HookServer.swift:23</div></td><td>岛</td></tr>
-          <tr><td><code>config.toml</code></td><td>内核配置:MCP 连接器、features 等;岛的设置不写它,而是起内核时用 <code>-c</code> 覆盖</td><td>用户</td></tr>
+          <tr><td><code>config.toml</code></td><td>内核配置:MCP 连接器、features 等;桌面端分别下发进程级参数与会话级线程配置</td><td>用户</td></tr>
         </tbody>
       </table>
     </div>
@@ -461,7 +476,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <ul class="plain">
       <li><b>helper 只拷不建。</b>组包脚本从 <code>wai/target/&lt;profile&gt;/</code> 拷 <code>wai-app-server</code>,缺了只打警告;所以先 <code>cargo build --release -p wai-app-server</code>,否则打进去的是旧二进制或干脆缺失。helper 的构建 profile 默认跟随 Swift 的配置。</li>
       <li><b>编进二进制的东西</b>:<code>prompt.md</code>、<code>models.json</code>、岛内工具定义,改了都要重编 helper。<div class="refs">model_info.rs:19 models-manager/src/lib.rs:14 island_forwarded.rs:11</div></li>
-      <li><b>随包工具链</b>:<code>app-desktop/tools/</code> 整个拷进 <code>Contents/Resources/tools</code>,剔掉 omniparser 的 venv 与模型权重、测试文件和缓存。内核里的岛内工具经 <code>WAI_ISLAND_TOOLS_DIR</code> 找到这批脚本。<div class="refs">AppServerBridge.swift:787 island_common.rs:38</div></li>
+      <li><b>随包工具链</b>:<code>app-desktop/tools/</code> 整个拷进 <code>Contents/Resources/tools</code>,剔掉 omniparser 的 venv 与模型权重、测试文件和缓存。内核里的岛内工具经 <code>WAI_ISLAND_TOOLS_DIR</code> 找到这批脚本。<div class="refs">SharedAppServerDaemon.swift:598 island_common.rs:38</div></li>
       <li><b>离屏开发</b>不需要屏幕录制权限:<code>WAI_RENDER_DIR</code> 出 SwiftUI 状态图,<code>WAI_SNAPSHOT_DIR</code> 出真实 AppKit 截图,<code>WAI_APPSERVER_TEST</code> 跑内核桥自检。<div class="refs">Waisland/main.swift:13 Waisland/main.swift:19 AppDelegate.swift:15</div></li>
     </ul>
   </section>
@@ -475,9 +490,9 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td>真 app,岛是非激活面板</td><td>要收键盘、持高权限,还不能抢焦点</td><td>窗口形变、失焦收起、快捷键路由都要自己处理</td></tr>
           <tr><td>岛与主窗口同一进程、同一会话中心</td><td>在岛上答了卡,主窗口里随之消失,反之亦然;TCC 只归属一个 app</td><td>激活策略要随主窗口开关切换</td></tr>
           <tr><td>helper 内嵌共签</td><td>外部 helper 继承不到 app 的 TCC 授权</td><td>包体几乎全是 helper;每次重打包都动签名</td></tr>
-          <tr><td>每条用户可见线程一个子进程</td><td>故障隔离;侧聊和 bot 回主会话只需岛投一条通知</td><td>冷启要起进程加握手;MCP 每会话一套</td></tr>
+          <tr><td>同一内核二进制共享进程</td><td>并行会话复用启动和握手成本</td><td>进程退出影响所有租约，路由和卸载必须隔离线程树</td></tr>
           <tr><td>调度在岛侧</td><td>内核是岛的子进程,内核侧调度没有可用性收益</td><td>岛不在时任务不跑</td></tr>
-          <tr><td>定时任务每次开新会话</td><td>主会话上下文长,任务不该背着它跑;两次运行之间要记的事放进 scratch 就够</td><td>每次运行冷启一个内核进程;跑的过程不在主会话里</td></tr>
+          <tr><td>定时任务每次开新会话</td><td>主会话上下文长,任务不该背着它跑;两次运行之间要记的事放进 scratch 就够</td><td>每次运行单独创建线程;跑的过程不在主会话里</td></tr>
           <tr><td>EventKit 跑在 GUI 进程</td><td>TCC 必须归属 WAI.app</td><td>多一个回环 MCP 服务</td></tr>
           <tr><td>岛内工具定义进内核,执行按需交回岛</td><td>工具面一处装配,审批与条目照旧;要岛内存的才转发</td><td>多一条 <code>island/tool/call</code> 往返</td></tr>
           <tr><td>可感知层用系统自带的共享指示器与菜单栏状态项</td><td>系统已经做了这件事</td><td>表达力受限于系统界面</td></tr>
@@ -501,10 +516,9 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td><a href="knowledge-wiki.html">知识库</a></td><td>提案队列、注入闸、合并回合、Drive 镜像与三方合并、检索面</td></tr>
           <tr><td><a href="observation-signal-pipeline.html">观察信号漏斗</a></td><td>NOTE 候选、历史闸、后台研判、投递条件与结局回流</td></tr>
           <tr><td><a href="background-exec.html">后台执行</a></td><td>前台等待与转后台、拦截 sleep 与 wait_for、日志、结束报告与叫醒、岛的接管、停止与会话生命周期</td></tr>
-          <tr><td><a href="information-flow.html">信息流总图</a></td><td>各模块之间的数据怎么流动</td></tr>
           <tr><td><a href="ablesci-mcp-tools.html">科研通工具</a></td><td>科研通 7 个 MCP 工具、登录与确认卡、等待</td></tr>
           <tr><td>岛与主窗口外壳(未成册)</td><td>面板形变与失焦收起、流式渲染与 Markdown 层、审批卡、设置</td></tr>
-          <tr><td>内核桥与传输(未成册)</td><td>JSON-RPC 事件映射、审批往返、进程与线程代际、崩溃善后</td></tr>
+          <tr><td><a href="kernel-session.html">会话消息的归属</a></td><td>共享进程、线程树和事件路由</td></tr>
           <tr><td>computer use(未成册)</td><td>AX 与视觉双感知、进程级输入、前台守卫、事件流</td></tr>
           <tr><td>构建与出货(未成册)</td><td>组包顺序、签名与 TCC 继承、钥匙串 ACL、离屏开发通道</td></tr>
         </tbody>
@@ -925,11 +939,11 @@ var GRAPHS = {
       { id: "mcp", c: 0, r: 1, kind: "island", label: "回环服务 :8731", sub: "EventKitHTTPServer",
         what: ["只监听 127.0.0.1,内核的 MCP 客户端直连,不经模型 shell。", "地址带会话 key `/mcp/s/<key>`,岛据此认出调用方。", "日历与提醒、科研通、知识库、AX 唤醒名单共 24 个工具在这里执行。"], refs: ["EventKitHTTPServer.swift:23", "EventKitHTTPServer.swift:119", "EventKitHTTPServer.swift:370"] },
       { id: "app", c: 1, r: 1, kind: "island", label: "WAI.app 进程", sub: "SessionCenter",
-        what: ["会话中心持有全部会话,每个会话一座 `AppServerBridge`。", "也起回环服务、hook 接收端、定时任务与知识库调度器、传感器。", "接住内核发来的 `island/tool/call`,执行侧聊查阅、工单与 `jobs_run`。"], refs: ["AppDelegate.swift:37", "AppDelegate.swift:58", "AppServerBridge.swift:1072"] },
-      { id: "k", c: 2, r: 1, kind: "kernel", label: "wai-app-server", sub: "一条线程一个子进程",
-        what: ["岛用管道拉起,一行一条 JSON-RPC。", "起进程时用 `-c` 下发 provider、协议、指令文件、MCP 地址与岛内工具组。", "Key 经环境变量下发,不进命令行参数。"], refs: ["AppServerBridge.swift:775", "AppServerBridge.swift:844", "AppServerBridge.swift:858"] },
+        what: ["会话中心持有全部会话,每个会话一座 `AppServerBridge`。", "也起回环服务、hook 接收端、定时任务与知识库调度器、传感器。", "接住内核发来的 `island/tool/call`,执行侧聊查阅、工单与 `jobs_run`。"], refs: ["AppDelegate.swift:37", "AppDelegate.swift:58", "AppServerBridge+Interaction.swift:115"] },
+      { id: "k", c: 2, r: 1, kind: "kernel", label: "wai-app-server", sub: "桌面会话共享进程",
+        what: ["守护进程持有 stdio，按请求和线程分发消息。", "线程配置随 start、resume、fork 下发，包含提供商、密钥、MCP 地址和工具组。"], refs: ["SharedAppServerDaemon.swift:80", "AppServerBridge+Configuration.swift:217"] },
       { id: "gw", c: 3, r: 1, kind: "model", label: "模型网关", sub: "端点跟随设置",
-        what: ["端点、协议、模型全部来自设置,代码里没有写死的网关。", "协议是 responses、chat、anthropic 三种之一。", "provider 的 WebSocket 显式关掉,固定走 HTTP 流式。"], refs: ["AppServerBridge.swift:864", "model-provider-info/src/lib.rs:44", "AppServerBridge.swift:868"] },
+        what: ["端点、协议、模型全部来自设置,代码里没有写死的网关。", "协议是 responses、chat、anthropic 三种之一。", "provider 的 WebSocket 显式关掉,固定走 HTTP 流式。"], refs: ["AppServerBridge+Configuration.swift:222", "model-provider-info/src/lib.rs:44", "AppServerBridge+Configuration.swift:225"] },
       { id: "hook", c: 0, r: 2, kind: "ext", label: "wai-hook", sub: "hooks.sock 上报",
         what: ["外部智能体每触发一次 hook 就拉起它一次。", "只观察不裁决:stdout 永不输出,任何路径都以 0 退出。", "事件发到 `~/.wai/run/hooks.sock`。"], refs: ["WaiHook/main.swift:3", "HookServer.swift:23"] },
       { id: "py", c: 1, r: 2, kind: "det", label: "Python 工具链", sub: "app-desktop/tools",
@@ -971,9 +985,9 @@ var GRAPHS = {
     actors: [
       { id: "u", label: "用户", sub: "岛或主窗口", kind: "user", what: ["输入、答审批卡与问答卡。"], refs: ["Shortcuts.swift:62"] },
       { id: "isl", label: "岛与会话中心", sub: "SessionCenter", kind: "island",
-        what: ["开轮收轮、卡片排队、token 缓冲与上屏节奏。", "`SessionPhase` 从这里的存储字段归约。"], refs: ["SessionCenter+Turn.swift:69", "ChatSession.swift:187"] },
+        what: ["开轮收轮、卡片排队、token 缓冲与上屏节奏。", "`SessionPhase` 从这里的存储字段归约。"], refs: ["SessionCenter+Turn.swift:108", "ChatSession.swift:187"] },
       { id: "br", label: "内核桥", sub: "AppServerBridge", kind: "island",
-        what: ["管子进程、线程与 JSON-RPC,把通知译成 `AgentEvent` 流。", "按代际丢掉旧进程、旧轮的残留事件。"], refs: ["AppServerBridge.swift:2376", "AppServerBridge.swift:1100"] },
+        what: ["管理线程绑定,把通知译成 `AgentEvent` 流。", "按代际丢掉旧进程、旧轮的残留事件。"], refs: ["AppServerBridge.swift:608", "AppServerBridge+Events.swift:4"] },
       { id: "k", label: "wai-app-server", sub: "Session 与 Turn", kind: "kernel",
         what: ["`turn_start` 受理后跑 `run_turn`:组装请求、采样、分发工具、压缩、落盘。"], refs: ["turn_processor.rs:92", "session/turn.rs:129"] },
       { id: "m", label: "模型网关", sub: "HTTP 流式", kind: "model",
@@ -982,7 +996,7 @@ var GRAPHS = {
         what: ["按名字找到执行器;岛内工具要么在内核跑脚本,要么经 `island/tool/call` 交给岛。"], refs: ["router.rs:33", "mcp_tool_call.rs:280"] }
     ],
     msgs: [
-      { from: "u", to: "isl", label: "⌥Space 召唤,输入", note: "用户提交一条消息。休眠的会话先接回进程与后台订阅。" },
+      { from: "u", to: "isl", label: "⌥Space 召唤,输入", note: "用户提交一条消息。休眠的会话先接回线程与后台订阅。" },
       { from: "isl", to: "isl", label: "beginTurn 置忙", note: "`beginTurn` 代际加一、置忙,登记通知轮标记与收尾回调;用户消息和空的回复气泡先上屏。" },
       { from: "isl", to: "br", label: "reply(输入项)", note: "把文本与本地图片交给内核桥,得到一条 `AgentEvent` 流。" },
       { from: "br", to: "k", label: "thread/start 或 resume", note: "进程不在就先起进程并握手;这一会话还没有线程就 `thread/start`,有待恢复的就 `thread/resume`。" },
@@ -1030,8 +1044,8 @@ var GRAPHS = {
         what: ["回复与手动压缩都算一轮。"], refs: ["ChatSession.swift:192"] },
       { id: "run", c: 2, r: 2, kind: "island", label: "running", sub: "在跑",
         what: ["状态点蓝色呼吸。"], refs: ["ChatSession.swift:228"] },
-      { id: "d4", c: 1, r: 3, kind: "decide", label: "进程已停?", sub: "isDormant",
-        what: ["侧聊或 bot 休眠后进程已掐,线程 id 留着。"], refs: ["ChatSession.swift:193"] },
+      { id: "d4", c: 1, r: 3, kind: "decide", label: "会话已休眠?", sub: "isDormant",
+        what: ["侧聊或 bot 休眠后线程已卸载,线程 id 留着。"], refs: ["ChatSession.swift:193"] },
       { id: "dor", c: 2, r: 3, kind: "island", label: "dormant", sub: "休眠",
         what: ["chip 留在条上,点一下或再发消息就恢复。"], refs: ["ChatSession.swift:227"] },
       { id: "idle", c: 1, r: 4, kind: "island", label: "idle", sub: "空闲",
@@ -1039,11 +1053,11 @@ var GRAPHS = {
       { id: "cards", c: 3, r: 0, kind: "det", label: "卡槽操作", sub: "present、advance…",
         what: ["`present` 上槽或排队,`advance` 补位,`withdraw` 按 id 撤,`dismissCards` 按原因作废。", "卡带 `CardOwner`:本轮、子智能体或别的会话寄放;作废时别人寄放的卡不代答。"], refs: ["ChatSession.swift:298", "ChatSession.swift:335"] },
       { id: "reconf", c: 3, r: 1, kind: "det", label: "换上游", sub: "内核重启",
-        what: ["设置里换提供商或模型,内核桥重启子进程。"], refs: ["ChatSession.swift:18"] },
+        what: ["设置里换提供商或模型,内核桥重新加载本会话线程。"], refs: ["ChatSession.swift:18"] },
       { id: "turn", c: 3, r: 2, kind: "det", label: "开轮与收轮", sub: "beginTurn、endTurn",
         what: ["一轮只经这两处进出:`beginTurn` 代际加一并置忙,`endTurn` 复位并一次性交还收尾回调。", "完成、中止、流断都走 `endTurn`,回调只执行一次。"], refs: ["ChatSession.swift:250", "ChatSession.swift:262"] },
-      { id: "sleep", c: 3, r: 3, kind: "det", label: "休眠与唤醒", sub: "掐进程、resume",
-        what: ["后台闲置超时的侧聊、空闲 1 小时的 bot 掐进程转休眠。"], refs: ["SessionCenter+Sessions.swift:133"] }
+      { id: "sleep", c: 3, r: 3, kind: "det", label: "休眠与唤醒", sub: "卸载线程、resume",
+        what: ["后台闲置超时的侧聊、空闲 1 小时的 bot 卸载线程转休眠。"], refs: ["SessionCenter+Sessions.swift:133"] }
     ],
     edges: [
       { from: "f", to: "d1" },
@@ -1064,7 +1078,7 @@ var GRAPHS = {
       { text: "先看卡槽:挂着审批卡或问答卡就是等用户。卡槽只经上槽、补位、撤回、作废变化。", nodes: ["f", "d1", "aw", "cards"], key: "cards" },
       { text: "没有卡,内核在重启就是切换上游。", nodes: ["d1", "d2", "rc", "reconf"], key: "rc" },
       { text: "一轮在跑就是 running;一轮只经 `beginTurn` 与 `endTurn` 进出。", nodes: ["d2", "d3", "run", "turn"], key: "turn" },
-      { text: "进程已停是休眠,线程 id 留着,随时可恢复。", nodes: ["d3", "d4", "dor", "sleep"], key: "dor" },
+      { text: "休眠释放线程租约,线程 id 留着,随时可恢复。", nodes: ["d3", "d4", "dor", "sleep"], key: "dor" },
       { text: "都不成立就是空闲。状态点、文案、工单阶段都从这五个阶段映射。", nodes: ["d4", "idle"], key: "idle" }
     ]
   },
@@ -1076,10 +1090,10 @@ var GRAPHS = {
     nodes: [
       { id: "bi", c: 0, r: 0, kind: "det", label: "内建 handler", sub: "shell、computer、补丁",
         what: ["shell 与 unified exec、`computer`、`apply_patch`、计划、问答、权限申请、看图与发图。", "只读轮不挂 shell 与 computer。"], refs: ["spec_plan.rs:675", "spec_plan.rs:731"] },
-      { id: "il", c: 0, r: 1, kind: "det", label: "岛内工具", sub: "12 组 52 个",
-        what: ["记忆、技能、定时任务、侧聊查阅、会话记忆、工单、bot 汇报、凭证、内置浏览器、空间、内置终端、对用户开口,每组一个功能开关。", "岛按会话角色在启动参数里打开对应的组。"], refs: ["spec_plan.rs:796", "AppServerBridge.swift:388"] },
+      { id: "il", c: 0, r: 1, kind: "det", label: "岛内工具", sub: "12 组 53 个",
+        what: ["记忆、技能、定时任务、侧聊查阅、会话记忆、工单、bot 汇报、凭证、内置浏览器、空间、内置终端、对用户开口,每组一个功能开关。", "岛按会话角色在线程配置里打开对应的组。"], refs: ["spec_plan.rs:796", "AppServerBridge+Configuration.swift:262"] },
       { id: "mc", c: 0, r: 2, kind: "ext", label: "MCP 工具", sub: "waisland 与外部连接器",
-        what: ["岛的回环服务 `waisland` 与 `config.toml` 里的外部连接器。", "可延迟加载的 MCP 工具按 Deferred 暴露。"], refs: ["spec_plan.rs:952", "AppServerBridge.swift:887"] },
+        what: ["岛的回环服务 `waisland` 与 `config.toml` 里的外部连接器。", "可延迟加载的 MCP 工具按 Deferred 暴露。"], refs: ["spec_plan.rs:952", "AppServerBridge+Configuration.swift:245"] },
       { id: "ex", c: 0, r: 3, kind: "ext", label: "扩展与动态工具", sub: "ext/ 与 dynamic",
         what: ["`ext/` 下扩展贡献的执行器,以及客户端动态声明的工具。", "客户端 `web_search` 也是扩展贡献的。"], refs: ["spec_plan.rs:992", "spec_plan.rs:978"] },
       { id: "ho", c: 0, r: 4, kind: "model", label: "hosted 工具", sub: "web_search、生图",
@@ -1095,7 +1109,7 @@ var GRAPHS = {
       { id: "py", c: 3, r: 0, kind: "det", label: "内核里执行", sub: "记忆、技能、定时、会话记忆",
         what: ["在内核进程里执行;要用 Python 后端的经 `/usr/bin/env python3` 跑 `WAI_ISLAND_TOOLS_DIR` 下的同一批脚本。", "会话记忆直接读写 `~/.wai/evolve/sidechats`。"], refs: ["island_common.rs:237", "island_common.rs:38", "island_memory.rs:25", "island_skills.rs:25"] },
       { id: "fw", c: 3, r: 1, kind: "island", label: "交给岛执行", sub: "island/tool/call",
-        what: ["侧聊、工单与 bot 进程都在岛的内存里,内核只出定义、审批与条目。", "岛在 `EventKitHTTPServer` 的分发里执行并回结果。"], refs: ["island_forwarded.rs:1", "EventKitHTTPServer.swift:477"] },
+        what: ["侧聊、工单与 bot 会话都在岛的内存里,内核只出定义、审批与条目。", "岛由 `DesktopToolDispatcher` 校验会话身份并分发执行。"], refs: ["island_forwarded.rs:1", "DesktopToolDispatcher.swift:9"] },
       { id: "ap", c: 3, r: 2, kind: "decide", label: "要审批吗?", sub: "档位、策略、MCP 注解",
         what: ["权限档与内核策略决定命令与补丁;MCP 看注解。", "要审批就发 `requestApproval` 给岛弹卡。"], refs: ["mcp_tool_call.rs:2080", "session/mod.rs:1913"] }
     ],
@@ -1113,7 +1127,7 @@ var GRAPHS = {
       { from: "rt", to: "ap", ox: 30, label: "执行前" }
     ],
     steps: [
-      { text: "五类来源每轮汇到 `spec_plan`;岛内工具按会话角色开组。", nodes: ["bi", "il", "mc", "ex", "ho", "plan"], key: "plan" },
+      { text: "五类来源每轮汇到 `spec_plan`;岛内工具按共享策略开组，派发时复核调用方和目标归属。", nodes: ["bi", "il", "mc", "ex", "ho", "plan"], key: "plan" },
       { text: "产出两样东西:模型可见的规格,和名字到执行器的路由表。", nodes: ["plan", "rt", "sp", "md"], key: "sp" },
       { text: "记忆、技能、定时任务、会话记忆这几组在内核进程里执行,需要时调同一批 Python 脚本。", nodes: ["rt", "py"], key: "py" },
       { text: "侧聊查阅、工单、bot 汇报和 `jobs_run` 经 `island/tool/call` 交给岛执行。", nodes: ["rt", "fw"], key: "fw" },
@@ -1139,7 +1153,7 @@ var GRAPHS = {
       { id: "ck", c: 2, r: 1, kind: "store", label: "COOKBOOK", sub: "画像快照与实体",
         what: ["画像固结后渲染成 COOKBOOK;画像的每次变化记进 `profile-history.jsonl`。"], refs: ["pipeline.py:747", "ProfileHistory.swift:3"] },
       { id: "rv", c: 3, r: 1, kind: "island", label: "同会话修订", sub: "skill_revise",
-        what: ["一轮正常结束、用过 WAI 沉淀的技能,岛在同一会话里起修订轮。", "旧版进 `.history`;后台不改技能。"], refs: ["SessionCenter+Turn.swift:221", "SessionCenter+SkillRevision.swift:3"] },
+        what: ["一轮正常结束、用过 WAI 沉淀的技能,岛在同一会话里起修订轮。", "旧版进 `.history`;后台不改技能。"], refs: ["SessionCenter+TurnOutcome.swift:43", "SessionCenter+SkillRevision.swift:3"] },
       { id: "sy", c: 0, r: 2, kind: "sensor", label: "Skysight 传感器", sub: "前台 app、音频、帧",
         what: ["`ActivityObserver`、`AudioTranscriber`、`FrameSensor` 都在岛进程里。"], refs: ["ActivityObserver.swift:3", "FrameSensor.swift:6"] },
       { id: "ru", c: 1, r: 2, kind: "model", label: "十分钟摘要", sub: "rollup.py",
@@ -1147,7 +1161,7 @@ var GRAPHS = {
       { id: "sg", c: 2, r: 2, kind: "det", label: "历史闸与研判", sub: "signals.py",
         what: ["去重、丢旧、附相似旧 NOTE,再一次无工具的研判逐条判 brief、hold、merge、drop。"], refs: ["ObservationSignals.swift:3"] },
       { id: "mn", c: 3, r: 2, kind: "main", label: "主会话", sub: "自己决定说不说",
-        what: ["简报作为开发者消息投进只读的一轮;值得说就调 `tell_user`,不值得就直接结束。", "每天至多 3 条,间隔 30 分钟。"], refs: ["SessionCenter+Signals.swift:9", "AppServerBridge.swift:546"] }
+        what: ["简报作为开发者消息投进只读的一轮;值得说就调 `tell_user`,不值得就直接结束。", "每天至多 3 条,间隔 30 分钟。"], refs: ["SessionCenter+Signals.swift:9", "AppServerBridge+Configuration.swift:183"] }
     ],
     edges: [
       { from: "ro", to: "pp", label: "增量捕获" },
@@ -1172,30 +1186,30 @@ var GRAPHS = {
   },
 
   sessions: {
-    title: "会话拓扑:一条可见线程一个内核进程",
+    title: "会话拓扑:共享内核中的独立线程",
     start: "sc",
     colW: 250, rowH: 120,
     nodes: [
       { id: "jb", c: 0, r: 0, kind: "det", label: "定时任务", sub: "JobScheduler 分钟表",
         what: ["岛的分钟表每 tick 看一次,到点的任务都开跑,不等主会话。", "同一条任务正在跑时不另起;静默时段推迟到结束,「关」档不触发。"], refs: ["JobScheduler.swift:15", "AppDelegate.swift:86"] },
       { id: "jr", c: 0, r: 2, kind: "island", label: "任务运行", sub: "每次一个会话,跑完即收",
-        what: ["角色 `job`,自己的内核进程与新线程;输入是任务提示词加上次的 scratch。", "调了 `tell_user` 且开着上报,才把那段话作为 `<job_report>` 投给主会话;没跑成只在首页留报错卡。"], refs: ["SessionCenter+Jobs.swift:30", "SessionCenter+Jobs.swift:116"] },
+        what: ["角色 `job`,使用新线程;输入是任务提示词加上次的 scratch。", "调了 `tell_user` 且开着上报,才把那段话作为 `<job_report>` 投给主会话;没跑成只在首页留报错卡。"], refs: ["SessionCenter+Jobs.swift:30", "SessionCenter+Jobs.swift:116"] },
       { id: "sc", c: 0, r: 1, kind: "island", label: "会话中心", sub: "SessionCenter",
         what: ["持有全部会话,第 0 位永远是主会话。", "主会话换线程、定时任务、通知、侧聊收尾、工单共用一个分钟表。"], refs: ["SessionCenter.swift:15", "AppDelegate.swift:80"] },
       { id: "mn", c: 1, r: 0, kind: "main", label: "主会话", sub: "永不回收,静置时换线程",
-        what: ["启动即后台恢复当前线程,换下来的旧线程接在会话区上面。", "你满 6 小时没说话就在旧线程里收尾,换新线程;交接随下一轮作为开发者消息带上。", "岛内工具组:记忆、技能、定时任务、侧聊查阅、工单、凭证。"], refs: ["SessionCenter+Sessions.swift:29", "AppDelegate.swift:87", "SessionCenter+MainRotation.swift:75", "AppServerBridge.swift:388"] },
+        what: ["启动即后台恢复当前线程,换下来的旧线程接在会话区上面。", "你满 6 小时没说话就在旧线程里收尾,换新线程;交接随下一轮作为开发者消息带上。", "岛内工具组:记忆、技能、定时任务、侧聊查阅、工单、凭证。"], refs: ["SessionCenter+Sessions.swift:29", "AppDelegate.swift:87", "SessionCenter+MainRotation.swift:75", "AppServerBridge+Configuration.swift:262"] },
       { id: "sd", c: 1, r: 1, kind: "island", label: "侧聊", sub: "空闲转休眠",
-        what: ["共享记忆不共享 transcript;同时在跑默认最多 3 条。", "岛内工具组多了会话记忆,没有工单。"], refs: ["SettingsStore.swift:204", "AppServerBridge.swift:369"] },
+        what: ["共享记忆不共享 transcript;同时在跑默认最多 3 条。", "岛内工具组多了会话记忆,没有工单。"], refs: ["SettingsStore.swift:204", "AppServerBridge+Configuration.swift:133"] },
       { id: "bt", c: 1, r: 2, kind: "island", label: "工单 bot", sub: "一张工单一个",
-        what: ["不上会话条,以工单的名义出现在侧边栏与任务卡上。", "岛内工具组有汇报,没有定时任务与开工单。"], refs: ["ChatSession.swift:24", "AppServerBridge.swift:367"] },
-      { id: "km", c: 2, r: 0, kind: "kernel", label: "内核进程", sub: "主会话专属",
-        what: ["`WAI_ISLAND_LANE=main`,挂外部 MCP 连接器与全部内建工具。"], refs: ["AppServerBridge.swift:790"] },
-      { id: "ks", c: 2, r: 1, kind: "kernel", label: "内核进程", sub: "每条侧聊一个",
-        what: ["休眠时进程不在,线程 id 留着。"], refs: ["SessionCenter+Sessions.swift:165"] },
-      { id: "kb", c: 2, r: 2, kind: "kernel", label: "内核进程", sub: "每个 bot 一个",
+        what: ["不上会话条,以工单的名义出现在侧边栏与任务卡上。", "岛内工具组有汇报,没有定时任务与开工单。"], refs: ["ChatSession.swift:24", "AppServerBridge+Configuration.swift:133"] },
+      { id: "km", c: 2, r: 0, kind: "kernel", label: "共享内核中的线程", sub: "主会话根线程",
+        what: ["主会话的根线程接收工单、任务与观察通知。"], refs: ["AppServerBridge+Configuration.swift:111"] },
+      { id: "ks", c: 2, r: 1, kind: "kernel", label: "共享内核中的线程", sub: "每条侧聊一个",
+        what: ["休眠时线程卸载,线程 id 留着。"], refs: ["SessionCenter+Sessions.swift:165"] },
+      { id: "kb", c: 2, r: 2, kind: "kernel", label: "共享内核中的线程", sub: "每个 bot 一个",
         what: ["没指定目录时有自己的空目录;意外退出转休眠,下次有输入接上。"], refs: ["SessionCenter+Background.swift:102"] },
       { id: "sa", c: 3, r: 0, kind: "kernel", label: "子智能体线程", sub: "同进程,multi_agent_v2",
-        what: ["派出它的会话进程里的子线程,终态自动回执父线程。", "事件走桥的会话级通道,不挂在父轮上。"], refs: ["AppServerBridge.swift:947", "AppServerBridge.swift:387"] }
+        what: ["从父会话派生的子线程,终态自动回执父线程。", "事件走桥的会话级通道,不挂在父轮上。"], refs: ["AppServerBridge+Configuration.swift:230", "AppServerBridge+Background.swift:31"] }
     ],
     edges: [
       { from: "jb", to: "sc", label: "到点" },
@@ -1203,19 +1217,19 @@ var GRAPHS = {
       { from: "sc", to: "mn", out: "t", in: "b", mid: 96, label: "投递通知" },
       { from: "sc", to: "sd" },
       { from: "sc", to: "bt", out: "b", in: "t", mid: 216, label: "起 bot" },
-      { from: "mn", to: "km", label: "stdio" },
-      { from: "sd", to: "ks", label: "stdio" },
-      { from: "bt", to: "kb", label: "stdio" },
+      { from: "mn", to: "km", label: "绑定线程" },
+      { from: "sd", to: "ks", label: "绑定线程" },
+      { from: "bt", to: "kb", label: "绑定线程" },
       { from: "km", to: "sa", label: "spawn_agent" },
       { from: "km", to: "sc", out: "b", in: "t", ix: 30, mid: 124, style: "dashed", label: "ticket_open 经岛" },
       { from: "kb", to: "sc", out: "t", in: "b", ix: 30, mid: 240, style: "dashed", label: "ticket_report 经岛" }
     ],
     steps: [
-      { text: "会话中心管四种角色,每条可见线程各配一个内核子进程,崩了只断一个。", nodes: ["sc", "mn", "sd", "bt", "km", "ks", "kb"], edges: ["sc>mn", "sc>sd", "sc>bt", "mn>km", "sd>ks", "bt>kb"], key: "sc" },
-      { text: "子智能体不另起进程,住在派出它的会话进程里。", nodes: ["mn", "km", "sa"], key: "sa" },
+      { text: "各角色共用守护进程，桥按线程 ID 接收事件。", nodes: ["sc", "mn", "sd", "bt", "km", "ks", "kb"], edges: ["sc>mn", "sc>sd", "sc>bt", "mn>km", "sd>ks", "bt>kb"], key: "sc" },
+      { text: "子智能体属于派出它的线程树。", nodes: ["mn", "km", "sa"], key: "sa" },
       { text: "定时任务到点,会话中心为这次运行开一个新会话;任务调了 `tell_user`、开着上报,才经通知交给主会话;没调就什么也不投。", nodes: ["jb", "sc", "jr", "mn"], edges: ["jb>sc", "sc>jr", "sc>mn"], key: "jr" },
       { text: "分钟表先看主会话:你满 6 小时没说话、它也闲着,就在旧线程里跑一轮收尾,换新线程;交接不另起一轮,随主会话的下一轮作为开发者消息带上。内核进程不换,只换线程。", nodes: ["sc", "mn", "km"], edges: ["sc>mn", "mn>km"], key: "mn" },
-      { text: "主会话用 `ticket_open` 开工单,岛登记工单并起 bot 进程。", nodes: ["km", "sc", "bt", "kb"], edges: ["km>sc", "sc>bt", "bt>kb"], key: "bt" },
+      { text: "主会话用 `ticket_open` 开工单,岛登记工单并启动 bot 会话。", nodes: ["km", "sc", "bt", "kb"], edges: ["km>sc", "sc>bt", "bt>kb"], key: "bt" },
       { text: "bot 用 `ticket_report` 汇报,一轮结束时岛给主会话投 `<ticket_report>`。", nodes: ["kb", "sc", "mn"], edges: ["kb>sc", "sc>mn"], key: "kb" }
     ]
   },

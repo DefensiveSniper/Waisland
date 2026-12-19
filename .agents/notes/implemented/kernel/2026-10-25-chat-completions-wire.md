@@ -1,5 +1,7 @@
 # Chat Completions 协议取代 Gemini 原生协议，namespace 工具在非 Responses 协议下摊平
 
+Status: implemented
+
 ## Problem
 
 内核讲 Responses、Anthropic Messages、Gemini 原生三套协议。DeepSeek / Kimi / 通义 / GLM 的官方 API、

@@ -1250,18 +1250,6 @@
       "additionalProperties": false,
       "description": "Memories settings loaded from config.toml.",
       "properties": {
-        "consolidate_memories": {
-          "description": "When `true`, run phase 2 consolidation. `use_memories` alone does not start it.",
-          "type": "boolean"
-        },
-        "consolidation_model": {
-          "description": "Model used for memory consolidation.",
-          "type": "string"
-        },
-        "dedicated_tools": {
-          "description": "When `true`, expose dedicated memory tools through the extension tool surface.",
-          "type": "boolean"
-        },
         "disable_on_external_context": {
           "description": "When `true`, external context sources mark the thread `memory_mode` as `\"polluted\"`.",
           "type": "boolean"
@@ -1273,13 +1261,6 @@
         "generate_memories": {
           "description": "When `false`, newly created threads are stored with `memory_mode = \"disabled\"` in the state DB.",
           "type": "boolean"
-        },
-        "max_raw_memories_for_consolidation": {
-          "description": "Maximum number of recent raw memories retained for global consolidation.",
-          "format": "uint",
-          "maximum": 4096.0,
-          "minimum": 1.0,
-          "type": "integer"
         },
         "max_rollout_age_days": {
           "description": "Maximum age of the threads used for memories.",
@@ -1294,7 +1275,7 @@
           "type": "integer"
         },
         "max_unused_days": {
-          "description": "Maximum number of days since a memory was last used before it becomes ineligible for phase 2 selection.",
+          "description": "Maximum number of days since a memory was last used before unprotected raw output expires.",
           "format": "int64",
           "type": "integer"
         },
@@ -1311,7 +1292,7 @@
           "type": "integer"
         },
         "model_provider": {
-          "description": "Key in `model_providers` used by memory extraction and consolidation. Defaults to the session provider.",
+          "description": "Key in `model_providers` used by memory extraction. Defaults to the session provider.",
           "type": "string"
         },
         "reasoning_effort": {
@@ -1320,10 +1301,10 @@
               "$ref": "#/definitions/ReasoningEffort"
             }
           ],
-          "description": "Reasoning effort for memory extraction and consolidation. Defaults to each phase's built-in effort."
+          "description": "Reasoning effort for memory extraction. Defaults to the built-in effort."
         },
         "root": {
-          "description": "Directory the read path loads `memory_summary.md` from. Defaults to `$CODEX_HOME/memories`. Phase 2 never writes here.",
+          "description": "Directory the read path loads `memory_summary.md` from. Defaults to `$CODEX_HOME/memories`.",
           "type": "string"
         },
         "startup_pipeline": {
@@ -4399,6 +4380,11 @@
     },
     "instructions": {
       "description": "System instructions.",
+      "type": "string"
+    },
+    "island_job_id": {
+      "default": null,
+      "description": "Scheduled job bound to this thread by the desktop host.",
       "type": "string"
     },
     "island_lane": {

@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import QuartzCore
 
-/// 纯 AppKit 输入栏：引用条、附件条、排队消息条、原生 `SubmittableTextView` 多行输入框与底部工具栏。
+/// 纯 AppKit 输入栏：引用条、附件条、未送达草稿条、原生 `SubmittableTextView` 多行输入框与底部工具栏。
 @MainActor
 final class ComposerBarNSView: FlippedNSView {
     private static let maxInputLines = 4
@@ -23,7 +23,7 @@ final class ComposerBarNSView: FlippedNSView {
 
     private let quoteChip = ReplyQuoteChipNSView()
     private let attachmentStrip = ComposerAttachmentStripNSView()
-    private let queuedStrip = QueuedInputStripNSView()
+    private let unsentStrip = UnsentInputStripNSView()
     private let textHost: GrowingTextHost
     private let placeholderLabel = PassThroughPlaceholderField(labelWithString: "")
 
@@ -41,8 +41,8 @@ final class ComposerBarNSView: FlippedNSView {
     private struct RefreshSnapshot: Equatable {
         let replyQuote: String?
         let attachmentIDs: [UUID]
-        let queuedChatID: UUID
-        let queuedIDs: [UUID]
+        let unsentChatID: UUID
+        let unsentIDs: [UUID]
         let input: String
         let hasText: Bool
         let skillSlugs: Set<String>
@@ -88,11 +88,11 @@ final class ComposerBarNSView: FlippedNSView {
 
         quoteChip.isHidden = true
         attachmentStrip.isHidden = true
-        queuedStrip.isHidden = true
+        unsentStrip.isHidden = true
         quoteChip.onClear = { [weak vm] in vm?.replyQuote = nil }
         attachmentStrip.onRemove = { [weak vm] att in vm?.removeAttachment(att) }
-        queuedStrip.onEdit = { [weak vm] item, chat in vm?.editQueued(item, from: chat) }
-        queuedStrip.onRemove = { [weak vm] item, chat in vm?.center.removeQueued(item, from: chat) }
+        unsentStrip.onEdit = { [weak vm] item, chat in vm?.editUnsent(item, from: chat) }
+        unsentStrip.onRemove = { [weak vm] item, chat in vm?.center.removeUnsent(item, from: chat) }
 
         placeholderLabel.font = .systemFont(ofSize: 15)
         placeholderLabel.configureSingleLine(truncation: .byTruncatingTail)
@@ -150,7 +150,7 @@ final class ComposerBarNSView: FlippedNSView {
 
         addSubview(quoteChip)
         addSubview(attachmentStrip)
-        addSubview(queuedStrip)
+        addSubview(unsentStrip)
         addSubview(textHost.scrollView)
         addSubview(placeholderLabel)
         addSubview(attachButton)
@@ -240,7 +240,7 @@ final class ComposerBarNSView: FlippedNSView {
 
     private func resolvedDefaultPlaceholder() -> String {
         let store = ThemeStore.shared
-        if store.isOrnamentActive(for: .subtle),
+        if !store.active.isDefault,
            let custom = store.active.copy.composerPlaceholder,
            !custom.isEmpty {
             return custom
@@ -250,8 +250,7 @@ final class ComposerBarNSView: FlippedNSView {
 
     private func triggerSendSparkle() {
         let store = ThemeStore.shared
-        guard let spec = store.active.slot(.composerSendFeedback),
-              store.isOrnamentActive(for: spec.requiredLevel),
+        guard store.active.slot(.composerSendFeedback) != nil,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let hostLayer = layer else { return }
         let center = CGPoint(x: sendButton.frame.midX, y: sendButton.frame.midY)
@@ -335,8 +334,8 @@ final class ComposerBarNSView: FlippedNSView {
         let next = RefreshSnapshot(
             replyQuote: vm.replyQuote,
             attachmentIDs: vm.attachments.map(\.id),
-            queuedChatID: chat.id,
-            queuedIDs: chat.queuedInputs.map(\.id),
+            unsentChatID: chat.id,
+            unsentIDs: chat.unsentInputs.map(\.id),
             input: input,
             hasText: hasText,
             skillSlugs: vm.skillSlugs,
@@ -378,12 +377,12 @@ final class ComposerBarNSView: FlippedNSView {
             layoutDirty = true
         }
 
-        if prev == nil || prev?.queuedIDs != next.queuedIDs || prev?.queuedChatID != next.queuedChatID {
-            if !next.queuedIDs.isEmpty {
-                queuedStrip.isHidden = false
-                queuedStrip.configure(items: chat.queuedInputs, chat: chat)
+        if prev == nil || prev?.unsentIDs != next.unsentIDs || prev?.unsentChatID != next.unsentChatID {
+            if !next.unsentIDs.isEmpty {
+                unsentStrip.isHidden = false
+                unsentStrip.configure(items: chat.unsentInputs, chat: chat)
             } else {
-                queuedStrip.isHidden = true
+                unsentStrip.isHidden = true
             }
             layoutDirty = true
         }
@@ -531,9 +530,9 @@ final class ComposerBarNSView: FlippedNSView {
             addSpacing()
             y += Layout.attachmentStripHeight
         }
-        if !queuedStrip.isHidden {
+        if !unsentStrip.isHidden {
             addSpacing()
-            y += queuedStrip.measureHeight(width: w)
+            y += unsentStrip.measureHeight(width: w)
         }
         addSpacing()
         y += max(Self.inputLineHeight, textHost.contentHeight)
@@ -573,10 +572,10 @@ final class ComposerBarNSView: FlippedNSView {
             attachmentStrip.frame = NSRect(x: 0, y: y, width: w, height: Layout.attachmentStripHeight)
             y += Layout.attachmentStripHeight
         }
-        if !queuedStrip.isHidden {
+        if !unsentStrip.isHidden {
             addSpacing()
-            let h = queuedStrip.measureHeight(width: w)
-            queuedStrip.frame = NSRect(x: 0, y: y, width: w, height: h)
+            let h = unsentStrip.measureHeight(width: w)
+            unsentStrip.frame = NSRect(x: 0, y: y, width: w, height: h)
             y += h
         }
 
@@ -663,8 +662,8 @@ final class ComposerBarNSView: FlippedNSView {
         let current = targetChat.permissionMode
         return PermissionMode.allCases.map { mode in
             let title: String = switch mode {
-            case .ask: "Ask：只读，只提建议不动手"
-            case .auto: "Auto：在沙箱里自主改文件、写代码"
+            case .ask: "Ask：默认只读，写入前询问"
+            case .auto: "Execut：自主执行，操作本机应用前询问"
             case .bypass: "Bypass：全权限，可以操控整台电脑"
             }
             return .choice(title, checked: current == mode) { [weak vm] in vm?.setPermission(mode) }
@@ -916,24 +915,24 @@ private final class ComposerAttachmentStripNSView: FlippedNSView {
     }
 }
 
-// MARK: - 排队消息条
+// MARK: - 未送达草稿条
 
 @MainActor
-private final class QueuedInputStripNSView: FlippedNSView {
+private final class UnsentInputStripNSView: FlippedNSView {
     private static let rowHeight: CGFloat = 24
     private static let rowSpacing: CGFloat = 4
-    private var rows: [QueuedInputRowNSView] = []
+    private var rows: [UnsentInputRowNSView] = []
     private var lastIDs: [UUID] = []
-    var onEdit: ((QueuedInput, ChatSession) -> Void)?
-    var onRemove: ((QueuedInput, ChatSession) -> Void)?
+    var onEdit: ((UnsentInput, ChatSession) -> Void)?
+    var onRemove: ((UnsentInput, ChatSession) -> Void)?
 
-    func configure(items: [QueuedInput], chat: ChatSession) {
+    func configure(items: [UnsentInput], chat: ChatSession) {
         let ids = items.map(\.id)
         if ids == lastIDs { return }
         lastIDs = ids
         rows.forEach { $0.removeFromSuperview() }
         rows = items.map { item in
-            let rv = QueuedInputRowNSView(item: item, onEdit: { [weak self, weak chat] in
+            let rv = UnsentInputRowNSView(item: item, onEdit: { [weak self, weak chat] in
                 if let chat { self?.onEdit?(item, chat) }
             }, onRemove: { [weak self, weak chat] in
                 if let chat { self?.onRemove?(item, chat) }
@@ -960,16 +959,15 @@ private final class QueuedInputStripNSView: FlippedNSView {
 }
 
 @MainActor
-private final class QueuedInputRowNSView: FlippedNSView {
+private final class UnsentInputRowNSView: HoverTrackingNSView {
     private let arrowIcon = NSImageView()
     private let textLabel = NSTextField(labelWithString: "")
     private let xIcon = NSImageView()
     private let onEdit: () -> Void
     private let onRemove: () -> Void
-    private var tracking: NSTrackingArea?
     private let tooltipToken = UUID()
 
-    init(item: QueuedInput, onEdit: @escaping () -> Void, onRemove: @escaping () -> Void) {
+    init(item: UnsentInput, onEdit: @escaping () -> Void, onRemove: @escaping () -> Void) {
         self.onEdit = onEdit
         self.onRemove = onRemove
         super.init(frame: .zero)
@@ -986,7 +984,7 @@ private final class QueuedInputRowNSView: FlippedNSView {
 
         textLabel.font = .systemFont(ofSize: 12.5)
         textLabel.textColor = NSColor.white.withAlphaComponent(0.7)
-        textLabel.stringValue = item.text.isEmpty ? "附件 ×\(item.attachments.count)" : item.text
+        textLabel.stringValue = item.text.isEmpty ? "未送达 · 附件 ×\(item.attachments.count)" : "未送达 · \(item.text)"
         textLabel.configureSingleLine(truncation: .byTruncatingTail)
 
         xIcon.image = waiSymbolImage("xmark", pointSize: 9, weight: .bold)
@@ -1023,18 +1021,8 @@ private final class QueuedInputRowNSView: FlippedNSView {
         textLabel.frame = NSRect(x: tx, y: floor((h - th) / 2), width: tw, height: th)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
-        WaiTooltip.shared.schedule(token: tooltipToken, text: "排在本轮之后发送，点击修改") { [weak self] in
+        WaiTooltip.shared.schedule(token: tooltipToken, text: "插话未送达，点击恢复到输入框") { [weak self] in
             guard let self else { return nil }
             return WaiTooltipAnchorView.screenAnchor(for: self)
         }
@@ -1059,11 +1047,10 @@ private final class QueuedInputRowNSView: FlippedNSView {
 // MARK: - 工具栏原生控件
 
 @MainActor
-private final class CircleIconNSButton: FlippedNSView {
+private final class CircleIconNSButton: HoverTrackingNSView {
     private let iconView = NSImageView()
     private var hovering = false
     private var pressed = false
-    private var tracking: NSTrackingArea?
     var action: (() -> Void)?
 
     init(symbol: String, size: CGFloat, weight: NSFont.Weight) {
@@ -1099,16 +1086,6 @@ private final class CircleIconNSButton: FlippedNSView {
         iconView.frame = bounds
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !WaiHoverGate.isSuppressed else { return }
         hovering = true; applyAppearance()
@@ -1123,14 +1100,13 @@ private final class CircleIconNSButton: FlippedNSView {
 }
 
 @MainActor
-private final class ComposerCapsuleButton: FlippedNSView {
+private final class ComposerCapsuleButton: HoverTrackingNSView {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private var tintColor: NSColor = .white
     private var hasIcon = false
     private var isEnabled = true
     private var hovering = false
-    private var tracking: NSTrackingArea?
     var onPresent: ((NSView) -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -1204,16 +1180,6 @@ private final class ComposerCapsuleButton: FlippedNSView {
                              width: max(1, bounds.width - x - 10), height: lh)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !WaiHoverGate.isSuppressed else { return }
         hovering = true; applyAppearance()
@@ -1226,12 +1192,10 @@ private final class ComposerCapsuleButton: FlippedNSView {
 }
 
 @MainActor
-private final class PlanModePillNSView: FlippedNSView {
+private final class PlanModePillNSView: HoverTrackingNSView {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "计划模式")
     private let xIcon = NSImageView()
-    private var hovering = false
-    private var tracking: NSTrackingArea?
     var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.45 } }
     var action: (() -> Void)?
 
@@ -1279,22 +1243,10 @@ private final class PlanModePillNSView: FlippedNSView {
         xIcon.frame = NSRect(x: label.frame.maxX + 4, y: floor((bounds.height - 10) / 2), width: 10, height: 10)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
-        hovering = true
         xIcon.contentTintColor = NSColor.systemPurple.withAlphaComponent(0.9)
     }
     override func mouseExited(with event: NSEvent) {
-        hovering = false
         xIcon.contentTintColor = NSColor.systemPurple.withAlphaComponent(0.5)
     }
     override func mouseUp(with event: NSEvent) {
@@ -1304,13 +1256,12 @@ private final class PlanModePillNSView: FlippedNSView {
 }
 
 @MainActor
-private final class IncognitoModePillNSView: FlippedNSView {
+private final class IncognitoModePillNSView: HoverTrackingNSView {
     private let badge = IncognitoHatBadgeNSView(size: 11)
     private let label = NSTextField(labelWithString: "无痕模式")
     private let xIcon = NSImageView()
     private let dashedBorder = DashedBorderHelper.makeLayer(dash: [3, 2.5], lineWidth: 1)
     private var hovering = false
-    private var tracking: NSTrackingArea?
     private(set) var isDismissible = false
     private var isEnabled = true
     var action: (() -> Void)?
@@ -1394,16 +1345,6 @@ private final class IncognitoModePillNSView: FlippedNSView {
         }
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard isDismissible, !WaiHoverGate.isSuppressed else { return }
         hovering = true
@@ -1423,13 +1364,12 @@ private final class IncognitoModePillNSView: FlippedNSView {
 }
 
 @MainActor
-private final class MicCircleNSButton: FlippedNSView {
+private final class MicCircleNSButton: HoverTrackingNSView {
     private let iconView = NSImageView()
     private var listening = false
     private var isEnabled = true
     private var hovering = false
     private var pressed = false
-    private var tracking: NSTrackingArea?
     var action: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -1481,16 +1421,6 @@ private final class MicCircleNSButton: FlippedNSView {
         iconView.frame = bounds
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         guard !WaiHoverGate.isSuppressed else { return }
         hovering = true; applyAppearance()
@@ -1505,14 +1435,13 @@ private final class MicCircleNSButton: FlippedNSView {
 }
 
 @MainActor
-private final class SendCircleNSButton: FlippedNSView {
+private final class SendCircleNSButton: HoverTrackingNSView {
     private let iconView = NSImageView()
     private var hasText = false
     private var isBusy = false
     private var isEnabled = false
     private var hovering = false
     private var pressed = false
-    private var tracking: NSTrackingArea?
     var action: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -1550,7 +1479,7 @@ private final class SendCircleNSButton: FlippedNSView {
         let store = ThemeStore.shared
         // 仅在有文本待发送时走主题色；忙碌停止态与空态保持原中性样式
         let themed = hasText
-            && store.active.slot(.composerSendFeedback).map { store.isOrnamentActive(for: $0.requiredLevel) } == true
+            && store.active.slot(.composerSendFeedback) != nil
         if themed {
             let tokens = store.active.tokens
             iconView.contentTintColor = tokens.sendForeground.nsColor
@@ -1577,16 +1506,6 @@ private final class SendCircleNSButton: FlippedNSView {
     override func layout() {
         super.layout()
         iconView.frame = bounds
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {

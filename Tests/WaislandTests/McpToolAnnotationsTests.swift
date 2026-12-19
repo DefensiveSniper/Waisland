@@ -156,13 +156,29 @@ final class McpToolAnnotationsTests: XCTestCase {
         XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: "side"),
                        shared + ["island_session_memory", "island_terminal", "island_notify"] + common)
         XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: "bot"),
-                       ["island_memory", "island_skills", "island_sidechats", "island_session_memory", "island_bot"]
+                       ["island_memory", "island_skills", "island_session_memory", "island_bot"]
                        + common)
-        XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: "job"), shared + ["island_notify"] + common,
+        XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: "job"), Array(shared.dropLast()) + ["island_notify"] + common,
                        "定时任务的运行不开工单,也没有会话记忆和终端")
         XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: "research"),
                        ["island_memory", "island_skills", "island_sidechats", "island_session_memory",
                         "island_terminal", "island_notify"] + common)
-        XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: nil), shared + common)
+        XCTAssertEqual(AppServerBridge.islandToolFeatures(lane: nil), [])
+    }
+
+    func testIslandToolPolicy() throws {
+        let policy = try XCTUnwrap(IslandToolPolicy.shared)
+        let names = policy.tools.values.flatMap { $0 }
+        XCTAssertEqual(names.count, Set(names).count)
+        XCTAssertTrue(policy.permits("read_session_reference", role: .main, child: false, signal: false))
+        XCTAssertFalse(policy.permits("read_session_reference", role: .side, child: false, signal: false))
+        XCTAssertFalse(policy.permits("ticket_open", role: .main, child: true, signal: false))
+        XCTAssertFalse(policy.permits("ticket_report", role: .bot, child: true, signal: false))
+        XCTAssertFalse(policy.permits("jobs_run", role: .job, child: false, signal: false))
+        XCTAssertTrue(policy.permits("jobs_update", role: .job, child: false, signal: false))
+        XCTAssertFalse(policy.permits("read_sidechat", role: .job, child: false, signal: false))
+        XCTAssertFalse(policy.permits("jobs_add", role: .main, child: false, signal: true))
+        XCTAssertTrue(policy.permits("tell_user", role: .main, child: false, signal: true))
+        XCTAssertEqual(PermissionMode(rawValue: "auto")?.label, "Execut")
     }
 }

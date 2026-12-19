@@ -140,11 +140,6 @@ final class LiveStepsNSView: FlippedNSView {
         return AgentStepNowRowNSView.height
     }
 
-    func resetCollapsed() {
-        collapsed = false
-        reveal.setImmediate(true)
-    }
-
     func configure(steps: [AgentStep], desktop: Bool, session: ChatSession?,
                    desktopStepPresenter: ((AgentStep) -> Void)?) {
         self.steps = steps

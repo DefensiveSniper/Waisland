@@ -10,8 +10,6 @@ extension SnapshotRenderer {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("wai-sidebar-snapshot-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let suite = "wai-sidebar-snapshot-\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         // 面板宽度钉在默认值,不读本机存档;拍完还原
         let defaults = UserDefaults.standard
         let savedWidth = defaults.object(forKey: DesktopRightDock.widthKey)
@@ -21,7 +19,7 @@ extension SnapshotRenderer {
         let now = Date()
         writeWikiFixture(root: scratch.appendingPathComponent("wiki"), now: now)
         writeSpacesFixture(root: scratch.appendingPathComponent("spaces"))
-        let fixture = homeFixture(ticketsDir: scratch.appendingPathComponent("tickets"), suite: suite, now: now)
+        let fixture = homeFixture(ticketsDir: scratch.appendingPathComponent("tickets"), now: now)
         fixture.center.mainChat.pendingApproval = nil
         fixture.center.mainChat.messages = dockTranscript(page: scratch)
         let surface = SurfaceState(center: fixture.center)

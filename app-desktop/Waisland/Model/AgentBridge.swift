@@ -6,10 +6,12 @@ enum AgentEvent: Sendable {
     case replaceText(String)      // authoritative completed text for the whole assistant bubble
     case status(String)           // live activity label (reading, running a command, searching…)
     case step(AgentStep)          // 一步处理过程的生命周期快照(同 id 重复推送 = 更新该步)
+    case stepParent(child: String, parent: String)  // 工具终态先于归属通知到达时补齐父行。
     case segmentSealed(String)    // 一段正文封板(agentMessage item 完成时的权威全文):
                                   // 多段轮次据此把已完成段固化成独立块、缓存渲染;
                                   // 正在流式的段不受影响,继续走 token/replaceText。
     case image(String)            // a generated/produced image was saved at this absolute path
+    case interrupted
     case done                     // the reply finished normally
     case error(String)            // something went wrong
     case approval(ApprovalRequest) // the agent needs permission to run something (Ask tier)
@@ -24,7 +26,12 @@ enum AgentEvent: Sendable {
 
 /// 内核交给模型的后台命令结束报告(`<exec_report call=… exit_code=… duration=…>`)。
 /// 实时链从 rawResponseItem 解析,重建链从 rollout 的用户消息解析,同一个构造函数。
-struct ExecReport: Equatable, Sendable {
+struct ExecReport: Equatable, Sendable, Decodable {
+    enum CodingKeys: String, CodingKey {
+        case callID = "callId"
+        case exitCode, duration, command, failure, outputTail, status, description, logPath
+    }
+
     let callID: String
     let exitCode: Int
     /// 内核写的时长原文:「3m12s」或「4.2s」
@@ -58,6 +65,15 @@ struct ExecReport: Equatable, Sendable {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard body.hasPrefix(Self.tag), let headEnd = body.firstIndex(of: ">") else { return nil }
         let head = String(body[..<headEnd])
+        if head.contains(#"format="json""#) {
+            let end = "</exec_report>"
+            guard body.hasSuffix(end) else { return nil }
+            let json = body[body.index(after: headEnd)...].dropLast(end.count)
+            guard let report = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
+                  !report.callID.isEmpty else { return nil }
+            self = report
+            return
+        }
         func attribute(_ name: String) -> String? {
             guard let start = head.range(of: "\(name)=\"") else { return nil }
             let rest = head[start.upperBound...]
@@ -285,7 +301,7 @@ struct UserInputQuestion: Identifiable, Sendable {
 /// 卡片在等谁的活:决定停止一轮、重启进程时这张卡由谁来收。
 enum CardOwner: Equatable, Sendable {
     case turn             // 挂着它的会话自己这一轮(内核请求、本地确认)
-    case subagent         // 同一进程里的子智能体线程,轮停了它还在跑
+    case subagent(String) // 同一进程里的子智能体线程,轮停了它还在跑
     case session(UUID)    // 另一条会话(工单)的轮;寄放在别处时不随宿主的轮作废
 }
 
@@ -387,13 +403,13 @@ final class ApprovalRequest: @unchecked Sendable, Identifiable {
 /// How much the agent is allowed to do on the machine.
 enum PermissionMode: String, CaseIterable, Sendable {
     case ask      // read-only: look, search, answer — propose changes, don't make them
-    case auto     // sandboxed autonomy: files/coding in the workspace, no app/screen control
+    case auto     // Execut 沿用已保存的档位值。
     case bypass   // full access: real whole-Mac control (apps, screen, settings) — no limits
 
     var label: String {
         switch self {
         case .ask: return "Ask"
-        case .auto: return "Auto"
+        case .auto: return "Execut"
         case .bypass: return "Bypass"
         }
     }
@@ -413,7 +429,7 @@ enum AgentInputItem: Sendable {
     case localImage(path: String)   // 绝对路径
 }
 
-/// 内核拒绝插话的原因:轮已结束(或换了)→ 当新消息起轮;这轮不接受插话(review/compact)→ 排队。
+/// 内核拒绝插话时，发送方保留未送达内容。
 enum SteerRefusal: Error { case noActiveTurn, notSteerable }
 
 protocol AgentBridge: Sendable {

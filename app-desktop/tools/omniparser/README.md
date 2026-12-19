@@ -6,9 +6,7 @@ wai computer-use 在**有 AX 树**的 app 上靠 Set-of-Marks「点几号」很�
 
 **这是纯增强 + 有回退**:sidecar 没起 / 连不上 / 超时 / 出错时,wai 行为与从前完全一致(主模型看截图)。所以你可以随时开关它,不影响其它路径。
 
-> 视觉 grounding 的原理(设计 A 直接吐坐标 vs 设计 B 检测器供框、模型只选号)见
-> `docs/codex-computer-use-reverse-engineering.md` 与内核注释
-> `wai/core/src/tools/handlers/computer/omniparser.rs`。
+视觉定位的约束见[电脑操作观察契约](../../../.agents/notes/implemented/architecture/2026-09-22-computer-observation-contract.md)。
 
 ## 安装
 

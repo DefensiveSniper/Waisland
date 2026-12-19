@@ -1,0 +1,104 @@
+{
+  "roles": {
+    "main": [
+      "island_memory",
+      "island_skills",
+      "island_jobs",
+      "island_sidechats",
+      "island_tickets",
+      "island_terminal",
+      "island_notify",
+      "island_credentials",
+      "island_browser",
+      "island_spaces"
+    ],
+    "side": [
+      "island_memory",
+      "island_skills",
+      "island_jobs",
+      "island_sidechats",
+      "island_session_memory",
+      "island_terminal",
+      "island_notify",
+      "island_credentials",
+      "island_browser",
+      "island_spaces"
+    ],
+    "bot": [
+      "island_memory",
+      "island_skills",
+      "island_session_memory",
+      "island_bot",
+      "island_credentials",
+      "island_browser",
+      "island_spaces"
+    ],
+    "job": [
+      "island_memory",
+      "island_skills",
+      "island_jobs",
+      "island_notify",
+      "island_credentials",
+      "island_browser",
+      "island_spaces"
+    ],
+    "research": [
+      "island_memory",
+      "island_skills",
+      "island_sidechats",
+      "island_session_memory",
+      "island_terminal",
+      "island_notify",
+      "island_credentials",
+      "island_browser",
+      "island_spaces"
+    ]
+  },
+  "childGroups": [
+    "island_memory",
+    "island_skills",
+    "island_browser",
+    "island_credentials",
+    "island_terminal",
+    "island_spaces"
+  ],
+  "mainOnly": [
+    "read_session_reference"
+  ],
+  "jobTools": [
+    "jobs_list",
+    "jobs_update"
+  ],
+  "signalTools": [
+    "tell_user",
+    "recall",
+    "memory_history",
+    "wiki_status",
+    "list_sidechats",
+    "read_sidechat",
+    "jobs_list",
+    "ticket_list",
+    "space_list",
+    "teach_mode"
+  ],
+  "interactiveOnly": [
+    "space_delete",
+    "wiki_withdraw"
+  ],
+  "ownConfirmation": [
+    "credential_request",
+    "credential_save",
+    "browser_click",
+    "browser_fill",
+    "browser_press"
+  ],
+  "serialReads": [
+    "tell_user",
+    "ticket_read",
+    "browser_screenshot",
+    "space_inspect"
+  ],
+  "internalTools": {
+    "credential_use_confirm": "credential_request"
+  }
+}

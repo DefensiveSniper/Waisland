@@ -15,6 +15,7 @@ Base URL + Key 起步，一个会话换上游会连带改掉其它会话下次�
 - **数据**：`ModelProvider`（名称、Base URL、协议、兼容头、全部模型、勾选的模型、上次测试结论）存 UserDefaults
   `wai.modelProviders.v1`；Key 存钥匙串 `modelProvider.<id>`。用途包含四个：`对话模型`（`wai.providerID` / `wai.model`）、`生图模型`（`image.providerID` / `image.model`，留空 = 未配置，见 [独立可配置生图模型后端](../feature/2026-12-08-configurable-image-generation-backend.md)）、`后台摘要模型`（`skysight.providerID` / `skysight.model`）、`蒸馏模型`（`distill.providerID` / `distill.model`）。后台两个用途的提供商留空 = 跟随对话模型。
 - **协议与拉取**：`auto` 按模型名选（`WireRouting.autoWire`，Gemini 走 OpenAI 兼容 `chat`）。Google 官方域名 `generativelanguage.googleapis.com` 的 URL 统一归一到 `/v1beta/openai`（兼容用户粘贴 `/v1beta` 或 `/v1beta/interactions`）；拉取模型列表时 Google 官方域名优先走原生 `v1beta/models`（`x-goog-api-key`）并在 401/403/404 时回退 `/v1beta/openai/models`（`Bearer`）。测试器对远程地址跟随系统代理、回环地址直连；纯生图模型（`nano-banana` / `gpt-image` 等）用只读模型元数据探测，避免走聊天端点误判。
+- **桌面端请求**。模型列表、连接测试和会话标题生成共用 `NetworkPolicy` 的回环判断与临时会话配置，各自持有独立连接。回环网关直连，远程默认使用系统代理。标题生成单独处理显式代理。三个入口的请求超时分别为 15、60、15 秒，标题请求的资源超时为 20 秒。
 - **回写**：`ModelRoles.sync` 把四个用途解析成 `wai.baseURL / wireApi / anthropicBeta`、`image.baseURL / wireApi`、`skysight.*`、`distill.*`，并在环境变量指纹变化时安排 `SharedAppServerDaemon` 在空闲期平稳重启。
   跟随对话模型时清空后台用途的旧键，`ToolModelEnvironment` 两个后台用途都回落到对话模型那一整套；生图模型经 `ImageGenSettings.apply` 注入 `WAI_IMAGE_GEN_*` 环境变量。
   对话模型的协议只在换对话模型时跟着新模型变；改提供商或其它用途时，「自动」提供商保留已存的协议（可能是岛上手动选的）。

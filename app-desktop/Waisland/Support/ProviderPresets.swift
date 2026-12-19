@@ -17,9 +17,6 @@ struct ProviderPreset: Codable, Equatable, Identifiable {
         if let port = url.port { return "\(host):\(port)" }
         return host
     }
-
-    /// 协议徽记（菜单里跟在展示名后面）。
-    var wireBadge: String { WireRouting.label(wireApi) }
 }
 
 /// 旧版 Provider 预设（UserDefaults 内 JSON 数组）。Embedding 远程地址菜单从这里选，

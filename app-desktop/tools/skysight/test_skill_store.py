@@ -11,7 +11,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-os.environ["WAI_SKILLS_ROOT"] = tempfile.mkdtemp(prefix="skills-")   # 必须在 import 前
+_tmp = tempfile.TemporaryDirectory(prefix="skills-")
+unittest.addModuleCleanup(_tmp.cleanup)
+os.environ["WAI_SKILLS_ROOT"] = _tmp.name   # 必须在 import 前
 
 import skill_store as sks  # noqa: E402
 

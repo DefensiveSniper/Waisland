@@ -8,6 +8,7 @@ extension SnapshotRenderer {
     static func snapshotRightPanel(dir: URL) {
         snapshotPathSlugs(dir: dir)
         snapshotPageReply(dir: dir)
+        snapshotBrowserSuggestions(dir: dir)
         snapshotFileMenus(dir: dir)
         let names = ["panel-file-code", "panel-file-markdown", "panel-browser-local"]
         // 知识库投稿总览与单份详情:读本机真实事件流,要等子进程回来
@@ -244,6 +245,41 @@ extension SnapshotRenderer {
             session.beginCreate(folder: false, in: folder)
             session.namingTextDidChange("go.mod")
             session.commitNaming(leaving: false)
+        }
+    }
+
+    /// 合成历史和联想响应，离屏渲染不读取用户浏览记录。
+    @MainActor
+    private static func snapshotBrowserSuggestions(dir: URL) {
+        let name = "panel-browser-suggestions"
+        guard wanted(name) else { return }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let surface = SurfaceState(center: SessionCenter(botCluster: BotCluster(directory: scratch)))
+        let session = BrowserSession(url: nil)
+        let pane = BrowserPaneNSView(session: session, surface: surface)
+        pane.frame = NSRect(x: 0, y: 0, width: 520, height: 450)
+        pane.wantsLayer = true
+        pane.layer?.backgroundColor = RightPanelNSInk.panel.cgColor
+        let window = NSWindow(contentRect: pane.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = pane
+        hideFromScreen(window)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        session.load(RightPanelTab.blankPage)
+        session.isEditingAddress = true
+        session.address = "swift"
+        guard let panel = pane.subviews.compactMap({ $0 as? BrowserSuggestionPanel }).first else { return }
+        let history = [BrowserHistory.Entry(url: URL(string: "https://www.swift.org/")!,
+                                            title: "Swift Programming Language", visitedAt: Date())]
+        panel.update("swift", history: history) { _ in
+            Data(#"["swift",["swift 教程","swift language","swiftui","swift playgrounds"]]"#.utf8)
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        _ = panel.handle(#selector(NSResponder.moveDown(_:)))
+        if let png = renderWindow(window)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: dir.appendingPathComponent(name + ".png"))
         }
     }
 

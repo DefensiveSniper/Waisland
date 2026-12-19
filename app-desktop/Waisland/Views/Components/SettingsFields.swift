@@ -16,7 +16,6 @@ import SwiftUI
 // - 时间 `ClockField`(时:分两段,方向键增减)、数字 `NumberField`(每隔几分钟)。
 // - 搜索 `SearchField`。
 // - 多行 `MultilineField`:跟着内容长高。
-// - 原地改名:改名输入框挂 `.inlineEditChrome(focused:)`。
 
 enum FieldInk {
     static let radius: CGFloat = 7
@@ -93,18 +92,6 @@ struct FieldChrome: ViewModifier {
         case .box: return hovered ? FieldInk.hoverStroke : FieldInk.stroke
         case .inline: return .clear
         }
-    }
-}
-
-extension View {
-    /// 原地改名的输入框:文字位置不动,四周浮出聚焦框
-    func inlineEditChrome(focused: Bool) -> some View {
-        self.textFieldStyle(.plain)
-            .focusEffectDisabled()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .modifier(FieldChrome(kind: .inline, focused: focused))
-            .padding(.horizontal, -6)
     }
 }
 

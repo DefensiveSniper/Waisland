@@ -1,5 +1,7 @@
 # 首页「等你处理」里的投稿与主会话同步
 
+Status: implemented
+
 ## Problem
 
 - Claude 网页版投了一篇「新建 colab-api-mcp-endpoint」，被注入闸暂扣，首页「等你处理」里列着。
@@ -31,10 +33,9 @@
 ## Consequences
 
 - 内核改了工具清单，打包要带 release 内核：先跑 `cargo build --release -p wai-app-server`，再跑 `tools/self-rebuild.sh`。
-- 架构文档同步了以下几篇，信息流页面按原链接重新发布为第 18 版：
+- 相关架构分册：
   - `knowledge-wiki.html`：通知轮、首页按钮、五个工具、事件监听；
-  - `information-flow.html`；
   - `overall.html`；
-  - `memory-and-evolve.html`：由 `_src/memory-doc/build.py` 生成，`tools.main.json` 手补了 `wiki_withdraw` 与新的 `wiki_status` 描述。
+  - `memory-and-evolve.html` 从内核工具规格和知识库 MCP 快照生成。
 - UImarket 的「等你处理」复刻加了「不收录」和那句提示，`home-exit*`、`home-cards` 等真机图已重出。
 - 现在暂扣的那条（`colab-api-mcp-endpoint-20261118-01`）仍在等用户决定，没有替用户处理。

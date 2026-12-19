@@ -16,6 +16,8 @@ Status: implemented
   - SwiftUI 提供 `.waiTooltip(_ text: String?)`，通过穿透点击（`hitTest` 返回 `nil`）的 `WaiTooltipAnchorView` 挂 `.activeAlways` 跟踪区，兼容主窗口、非激活灵动岛面板与设置窗，并全量替换原有 79 处 `.help(...)`。
   - AppKit 按钮（`MarkdownCodeCopyOverlay`、`ReplyQuote`）接入 `WaiTooltip.shared.schedule/cancel`。
   - `NSTextView` 内联富文本提示（`MarkdownTextView`、`PlainSelectableText`、`GrowingTextView`）改用自定义属性 `.waiTooltip`，由 `RichTextTooltipOverlay` 按区间挂跟踪区驱动（不依赖 `mouseMoved`，非激活面板亦可靠），并关闭 `displaysLinkToolTips`。
+  - 单个可见区域的悬停控件继承 `HoverTrackingNSView`，只注册一次进入和离开事件，由 AppKit 按可见区域更新范围。外观和滚动期间的悬停抑制由各控件负责。
+  - 富文本提示、引用角标和代码复制按钮各自持有 `TextTrackingAreas`，按独立的事件键识别所属区间。空矩形跳过注册，后续区域沿用原始下标。各组件按自己的布局时机刷新跟踪区。
 
 ## Alternatives considered
 

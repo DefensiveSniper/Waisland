@@ -9,16 +9,14 @@
    app/窗口名、预期可见文字、验证检查,而不是坐标;优先用已有的专用工具/连接器,
    只有不得已才用通用 computer 操作。»
 
-产物:
-  - <recording_dir>/skill.md            人类可读的技能草稿
-  - ~/.wai/evolve/skills/<slug>.md             汇集到技能库(草稿,待用户确认后才进信任装载)
-  - ~/.wai/evolve/skills/learned-skills.jsonl  索引(slug/goal/source/ts/status=draft)
+录制目录保留 skill.md 副本。技能库按 slug 保存 SKILL.md 和 meta.json，
+草稿与已采纳技能共用目录，状态变更追加到 learned-skills.jsonl。
 
 调用:
   ./record_distill.py <recording_dir>           # 蒸馏一次
   ./record_distill.py <recording_dir> --no-model # 不调模型,只做确定性骨架(调试)
 
-注意:技能草稿是 draft,不自动进 agent 的信任装载——遵循 wai「验证后才记」哲学。
+满足置信度、演示步数与安全条件的在线草稿可自动采纳。
 """
 from __future__ import annotations
 
@@ -210,7 +208,7 @@ If the recording is too sparse to form a useful skill, output exactly: SKILL: no
 CACHE_KEY = "bg-record-distill"
 
 
-def skeleton_verify(events: list[dict], goal: str) -> str:
+def skeleton_verify(events: list[dict]) -> str:
     """离线骨架的 Verify 行:从轨迹末尾推断最后操作的 app,给一个可检查的落点,
     而不是写死的占位句。"""
     app = next((e["app"] for e in reversed(events) if e.get("app")), None)
@@ -239,7 +237,7 @@ def distill(meta: dict, events: list[dict], use_model: bool) -> dict | None:
                 f"Transcribed from a user demonstration (model offline — steps as recorded, "
                 f"not refined). Prefer the semantic targets (role + label) below; "
                 f"coordinates are a last resort.\n\n"
-                f"### Steps\n```\n{trace}\n```\n\n### Verify\n- {skeleton_verify(events, goal)}\n")
+                f"### Steps\n```\n{trace}\n```\n\n### Verify\n- {skeleton_verify(events)}\n")
         sk = parse_skill(body, goal, slug)
         if sk:
             sk["status"] = "skeleton"
@@ -276,9 +274,7 @@ def parse_skill(text: str, goal: str, fallback_slug: str = "demo-skill") -> dict
 
 # ── persist(标准 SKILL.md 子目录 + 信任阶梯,见 skill_store) ─────────────────────
 def save(rec_dir: str, meta: dict, skill: dict, events: list[dict]) -> tuple[str, str]:
-    """落成标准格式草稿,然后跑第一层「置信晋升」:在线精炼的高置信 draft + 演示证据足 +
-    非破坏性 → 自动采纳(移入 ~/.wai/evolve/skills/<slug>/ 被 wai 原生加载);否则留草稿
-    (.drafts/<slug>/)等人工采纳或成效校验。返回 (skill 目录, 结果说明)。"""
+    """写入技能后按置信条件更新采纳状态，返回技能目录和采纳结果。"""
     ts = meta.get("stopped_at") or skill_store.now_iso()
     event_count = meta.get("event_count") or len(events)
     app = next((e.get("app") for e in events if e.get("app")), None)
@@ -299,7 +295,7 @@ def save(rec_dir: str, meta: dict, skill: dict, events: list[dict]) -> tuple[str
     reason = skill_store.auto_adopt_ok(sm, body)
     if reason is None:
         skill_store.promote(skill["slug"], by="auto")
-        return skill_store.skill_dir(skill["slug"], adopted=True), "auto-adopted ✓"
+        return d, "auto-adopted ✓"
     return d, f"draft(未自动晋升: {reason})"
 
 

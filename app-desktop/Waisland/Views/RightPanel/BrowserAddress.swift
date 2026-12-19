@@ -1,6 +1,6 @@
 import Foundation
 
-/// 内置浏览器地址栏的输入:网址、裸域名或本地路径。认不出的返回 nil,不替用户猜成搜索。
+/// 地址栏和智能体导航共用的网址与文件解析。
 enum BrowserAddress: Equatable {
     case web(URL)
     case file(URL)
@@ -9,6 +9,32 @@ enum BrowserAddress: Equatable {
         switch self {
         case .web(let url), .file(let url): return url
         }
+    }
+
+    /// 搜索只从用户地址栏进入，智能体导航继续使用严格解析。
+    static func addressBarURL(_ input: String) -> URL? {
+        if let address = parse(input) { return address.url }
+        return searchURL(input)
+    }
+
+    static func searchURL(_ input: String) -> URL? {
+        guard let query = encodedQuery(input) else { return nil }
+        return URL(string: "https://www.google.com/search?q=\(query)")
+    }
+
+    private static func encodedQuery(_ input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !["/", "~", "./", "../"].contains(where: text.hasPrefix),
+              URLComponents(string: text)?.scheme == nil, !text.contains("://") else { return nil }
+        return text.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+    }
+
+    /// 回车前只发送普通关键词。过滤地址片段、邮箱、路径与带参数的输入。
+    static func suggestionURL(_ text: String) -> URL? {
+        guard text.count <= 128, text.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:@?=&~")) == nil,
+              !text.contains("."), !text.hasPrefix("["), parse(text) == nil,
+              let query = encodedQuery(text) else { return nil }
+        return URL(string: "https://suggestqueries.google.com/complete/search?client=firefox&hl=zh-CN&oe=utf-8&q=\(query)")
     }
 
     static func parse(_ input: String) -> BrowserAddress? {

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
-import re
 import unittest
-from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:

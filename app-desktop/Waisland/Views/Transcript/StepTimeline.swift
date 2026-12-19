@@ -51,19 +51,6 @@ struct StepLaneHeader: View {
         .frame(height: MarkdownStepLaneSpec.summaryRow)
     }
 
-    /// 「14 步，用时 1 分 2 秒」;`failures` 时接「，1 步失败」,只有失败数用琥珀色
-    static func summaryText(_ steps: [AgentStep], failures: Bool) -> AttributedString {
-        var text = AttributedString("\(steps.count) 步" + (elapsed(steps).map { "，用时 \(TranscriptTime.stepDuration($0))" } ?? ""))
-        text.foregroundColor = .white.opacity(0.55)
-        let failed = steps.filter { $0.state == .failed }.count
-        guard failures, failed > 0 else { return text }
-        var comma = AttributedString("，")
-        comma.foregroundColor = .white.opacity(0.55)
-        var note = AttributedString("\(failed) 步失败")
-        note.foregroundColor = WaiInk.waiting
-        return text + comma + note
-    }
-
     static func summaryNSAttributedString(_ steps: [AgentStep], failures: Bool, alpha: CGFloat = 1) -> NSAttributedString {
         let font = NSFont.systemFont(ofSize: 11.5)
         let baseColor = NSColor.white.withAlphaComponent(0.55 * alpha)

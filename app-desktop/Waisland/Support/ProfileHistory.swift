@@ -99,10 +99,6 @@ enum ProfileHistory {
         all(url: url).filter { $0.seq > seq }
     }
 
-    static func lastSeq(url: URL = defaultURL) -> Int {
-        all(url: url).last?.seq ?? 0
-    }
-
     /// 摘要首行 `<!-- profile_seq: N -->`(render.py 写进 COOKBOOK,memory_summary 沿用):画像快照对应的序号。
     static func snapshotSeq(inCookbook text: String) -> Int? {
         guard let range = text.range(of: #"<!-- profile_seq: (\d+) -->"#, options: .regularExpression) else { return nil }

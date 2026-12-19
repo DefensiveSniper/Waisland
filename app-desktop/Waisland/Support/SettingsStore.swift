@@ -49,7 +49,7 @@ enum SettingsKeys {
     static let hideInFullscreen = "island.hideInFullscreen"     // hide the island over fullscreen apps
     static let autoCollapseSeconds = "island.autoCollapseSeconds" // dwell before auto-collapsing (2/3/5/10)
 
-    // 多会话并行的两个呈现开关(设置 ▸ 显示,默认开;方案 A/D,docs/done/multi-session-plan.md §4)
+    // 会话条与胶囊点列可独立控制。
     static let sessionStripEnabled = "island.sessionStrip"      // 展开态标题栏下的会话条(多会话时)
     static let pillSessionDotsEnabled = "island.pillSessionDots" // 收束态右翼眼旁的后台会话状态点
     // 并行会话上限(设置 ▸ 通用 ▸ 运行,1–5,默认 3;每会话一个独立 wai 内核进程)
@@ -112,7 +112,7 @@ enum SettingsKeys {
     static let soundPitch = "sound.pitch"        // semitone offset, -12…+12 (0 = original)
     static let soundBackgroundSessions = "sound.backgroundSessions" // 后台会话的提示音总闸(多会话,默认开)
 
-    // 自进化 — 学到的关于我 (docs/done/self-evolution.md)
+    // 自进化设置
     static let evolveEnabled = "evolve.enabled"          // master kill switch: injection + pipeline kickoff
     static let evolveAutomationEnabled = "evolve.automationEnabled" // App 运行期间每 6 小时固结
     static let evolveAutomationMigrated = "evolve.automationMigrated" // 旧 LaunchAgent 一次性迁移标记
@@ -143,7 +143,7 @@ enum SettingsKeys {
     static let skysightAudioTapGranted = "skysight.audioTapGranted" // 系统音频录制 TCC 无查询 API:记录最近一次建 tap 的成败供权限面展示
     static let skysightSignals = "skysight.signals"   // 把屏幕上值得注意的事经研判后告诉主会话(默认开,主动性「关」时不跑)
     static let recordingEnabled = "record.enabled"       // L2 演示录制:允许"教我做"录制用户操作 (默认关,隐私)
-    static let memoriesSensorEnabled = "memories.sensor" // 记忆传感器:Codex memories 写管线(Phase1 逐会话抽 raw_memory)喂 evolve 大脑;读路径永远关。默认关(Phase C 接消费后再常开)
+    static let memoriesSensorEnabled = "memories.sensor" // 后台按会话抽取，前台摘要注入独立控制。
 
     // 屏幕操作(computer 工具)— 可见性 & 顺手入口
     static let agentCursorEnabled = "computer.agentCursor"   // 可见虚拟光标叠层:wai 操作处显示发光指针(含镜环+光标先行节拍)
@@ -232,7 +232,7 @@ enum SettingsKeys {
             skysightIntervalMinutes: 10,   // 被动活动记忆默认每 10 分钟归纳一次(开关默认关)
             skysightFramesUpload: true,    // 帧上行默认开(仅 framesEnabled 时生效;传感器本身默认关)
             skysightSignals: true,         // 观察信号默认开;只在 SkySight 观察开着、主动性不是「关」时才有东西可投
-            memoriesSensorEnabled: true,   // 长期记忆传感器:默认开(用户拍板「硬启」);读路径恒关,只喂大脑
+            memoriesSensorEnabled: true,
             computerUseAutoStart: true,    // 视觉兜底总开关一旦开启,默认随 Waisland 自启 sidecar
             computerUseOCR: true,          // 默认开 OCR(文字按钮/联系人名靠它)
             computerUsePort: 8791,

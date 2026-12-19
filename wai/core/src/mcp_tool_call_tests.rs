@@ -1308,6 +1308,38 @@ async fn approve_mode_skips_when_annotations_do_not_require_approval() {
 }
 
 #[tokio::test]
+async fn island_ask_uses_single_write_approval() {
+    let (_, mut turn) = make_session_and_context().await;
+    Arc::make_mut(&mut turn.config).island_lane = Some("main".into());
+    let mut invocation = McpInvocation {
+        server: ISLAND_TOOL_SERVER.into(),
+        tool: "jobs_add".into(),
+        arguments: None,
+    };
+    let write = annotations(None, Some(false), Some(false));
+    let read = annotations(Some(true), None, Some(false));
+    for (mode, expected) in [
+        (AskForApproval::UnlessTrusted, true),
+        (AskForApproval::OnRequest, false),
+        (AskForApproval::Never, false),
+    ] {
+        turn.approval_policy.set(mode).unwrap();
+        assert_eq!(
+            asks_for_single_write(&turn, &invocation, Some(&write)),
+            expected
+        );
+        assert!(!asks_for_single_write(&turn, &invocation, Some(&read)));
+    }
+    turn.approval_policy
+        .set(AskForApproval::UnlessTrusted)
+        .unwrap();
+    invocation.tool = "browser_fill".into();
+    assert!(!asks_for_single_write(&turn, &invocation, Some(&write)));
+    invocation.server = "another".into();
+    assert!(asks_for_single_write(&turn, &invocation, Some(&write)));
+}
+
+#[tokio::test]
 async fn read_only_turn_declines_tools_without_read_only_hint() {
     let (session, mut turn_context) = make_session_and_context().await;
     turn_context.read_only_tools = true;
@@ -1771,7 +1803,7 @@ async fn prompt_mode_waits_for_approval_when_annotations_do_not_require_approval
 }
 
 #[tokio::test]
-async fn full_access_mode_skips_mcp_tool_approval_for_all_approval_modes() {
+async fn full_access_respects_explicit_tool_prompts() {
     let (session, mut turn_context) = make_session_and_context().await;
     turn_context
         .approval_policy
@@ -1798,11 +1830,14 @@ async fn full_access_mode_skips_mcp_tool_approval_for_all_approval_modes() {
         openai_file_input_params: None,
     };
 
-    for approval_mode in [
-        AppToolApproval::Auto,
-        AppToolApproval::Prompt,
-        AppToolApproval::Approve,
-    ] {
+    assert!(!mcp_permission_prompt_is_auto_approved(
+        turn_context.approval_policy.value(),
+        &turn_context.permission_profile(),
+        McpPermissionPromptAutoApproveContext {
+            tool_approval_mode: Some(AppToolApproval::Prompt),
+        },
+    ));
+    for approval_mode in [AppToolApproval::Auto, AppToolApproval::Approve] {
         let decision = maybe_request_mcp_tool_approval(
             &session,
             &turn_context,

@@ -11,8 +11,6 @@ fn app_server_accepts_cli_config_overrides() {
         "model=\"gpt-5-codex\"",
         "--config",
         "sandbox_mode=\"read-only\"",
-        "--listen",
-        "off",
     ])
     .expect("parse app-server args");
 

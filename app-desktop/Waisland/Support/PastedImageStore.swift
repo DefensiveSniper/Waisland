@@ -31,6 +31,12 @@ enum PastedImageStore {
         return dir.appendingPathComponent("\(stamp)-\(token).png")
     }
 
+    static func savePNG(_ data: Data) -> URL? {
+        guard let file = try? PastedImageStore.newPasteURL(),
+              (try? data.write(to: file, options: .atomic)) != nil else { return nil }
+        return file
+    }
+
     /// 原图已不在时,把 rollout 里内嵌的那份写回本目录,返回新路径;解析不了返回 nil。
     /// 已经写过就直接复用,反复 resume 不会重复落盘。
     static func restore(dataURL: String, originalPath: String, date: Date,

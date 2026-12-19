@@ -147,7 +147,7 @@ final class RightPanelModelTests: XCTestCase {
         let userTabID = model.tabs[0].id
         let agentTabID = model.openAgentTab(URL(string: "https://example.com/agent")!)
         model.isCollapsed = true
-        model.agentActingTabID = agentTabID
+        model.browserSession(for: model.tabs.first { $0.id == agentTabID }!).agentInput = true
 
         let popupID = model.insertPopupTab(from: agentTabID,
                                            targetURL: URL(string: "https://example.com/agent-popup")!,
@@ -155,6 +155,38 @@ final class RightPanelModelTests: XCTestCase {
         XCTAssertTrue(model.isCollapsed)
         XCTAssertEqual(model.selectedID, userTabID)
         XCTAssertEqual(model.tabs.first { $0.id == popupID }?.openedByWAI, true)
+    }
+
+    func testConcurrentAgentPopupsPreserveSelectedOpener() {
+        let model = RightPanelModel()
+        model.open(.web(page))
+        let first = model.tabs[0].id
+        let second = model.openAgentTab(URL(string: "https://example.com/second")!)
+        model.browserSession(for: model.tabs.first { $0.id == first }!).agentInput = true
+        model.browserSession(for: model.tabs.first { $0.id == second }!).agentInput = true
+        for opener in [second, first] {
+            let popup = model.insertPopupTab(from: opener, targetURL: nil, inBackground: false)
+            XCTAssertTrue(model.tabs.first(where: { $0.id == popup })?.openedByWAI == true)
+            XCTAssertEqual(model.selectedID, first)
+        }
+    }
+
+    func testOnlyInputInOpenerResetsPopupOwnership() {
+        let model = RightPanelModel()
+        model.open(.web(page))
+        let opener = model.tabs[0]
+        let session = model.browserSession(for: opener)
+        session.agentInput = true
+        let other = model.openAgentTab(page)
+        let otherTab = model.tabs.first { $0.id == other }!
+        model.browserSession(for: otherTab).agentInput = false
+        let first = model.insertPopupTab(from: opener.id, targetURL: nil, inBackground: false)
+        XCTAssertEqual(session.cdp.page.popups, [first])
+        XCTAssertEqual(model.selectedID, opener.id)
+        session.agentInput = false
+        let second = model.insertPopupTab(from: opener.id, targetURL: nil, inBackground: false)
+        XCTAssertEqual(model.selectedID, second)
+        XCTAssertEqual(model.tabs.first { $0.id == second }?.openedByWAI, false)
     }
 
     func testPopupSelfCloseReturnsSelectionToOpener() {

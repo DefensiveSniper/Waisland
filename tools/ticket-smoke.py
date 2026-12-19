@@ -82,7 +82,7 @@ def main():
 
     time.sleep(3)
     s = m.call("ticket_send", ticket=t, message="另外,汇报摘要的最后加上「收到插话」四个字。", mode="steer")
-    check(s["ok"] and s["disposition"] in ("steered", "queued"), "运行中插话被接受")
+    check(s["ok"] and s["disposition"] == "steered", "运行中插话被接受")
 
     item = settle(m, t)
     if item["stage"] != "ended":   # 插话来不及,排到下一轮

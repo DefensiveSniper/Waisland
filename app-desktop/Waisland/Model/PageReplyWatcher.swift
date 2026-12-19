@@ -1,14 +1,7 @@
-import CoreGraphics
-import Foundation
+import AppKit
 
-/// 网页「回复」在页面这一侧要的东西:选中的文字在哪、用户点选了哪个元素。
-///
-/// 选区:每个页面(主页面与同源框)载入时给它建一个隔离世界,装上回报口再跑一段脚本
-/// (网页自己的脚本看不到它、也调不到回报口);松开鼠标或用键盘改了选区时把文字与位置报上来,滚动、改大小也报一声。
-/// 不开 Runtime 域:它是自动化程序最常被网站认出来的痕迹,这个资料目录里有用户真实的登录。
-/// 也因为不开它,回报口不会自动跟进新建的世界,只能按世界逐个装(实测)。
-/// 点选元素:用 Chromium 自带的 DevTools 选取(悬停高亮,点击不落到网页上)。
-/// 坐标都是主页面视口里的 CSS 像素(= 浏览器视图里的点,不缩放时);只管主页面与同源的框,跨域框里的选区不报。
+/// 隔离世界逐帧上报主页面和同源框的文字选区，回报口只对对应的隔离上下文开放。
+/// AppKit 接收选取手势，浏览器按坐标提供节点与区域截图。
 @MainActor
 final class PageReplyWatcher {
     struct Selection: Equatable {
@@ -28,7 +21,6 @@ final class PageReplyWatcher {
     }
 
     var onSelection: ((Selection?) -> Void)?
-    var onPicked: ((Element) -> Void)?
     /// 页面滚动或改了大小:点选的元素要重新量位置
     var onMoved: (() -> Void)?
     /// 网页上按下了鼠标:点选元素后的「回复」据此收起(文字选区由选区变化自己收)
@@ -97,12 +89,6 @@ final class PageReplyWatcher {
                 return
             }
             onSelection?(Selection(text: text, first: first, last: last, url: message["url"] as? String ?? ""))
-        case "Overlay.inspectNodeRequested":
-            guard let node = params["backendNodeId"] as? Int else { return }
-            Task { @MainActor in
-                await stopPicking()
-                if let element = await describe(node) { onPicked?(element) }
-            }
         default:
             break
         }
@@ -116,27 +102,56 @@ final class PageReplyWatcher {
 
     // MARK: 点选元素
 
-    private static let highlight: [String: Any] = [
-        "showInfo": true,
-        "contentColor": ["r": 65, "g": 143, "b": 222, "a": 0.12],
-        "borderColor": ["r": 65, "g": 143, "b": 222, "a": 0.95],
-    ]
+    /// 命中用页面坐标，节点四边形相对布局视口，AppKit 相对可视视口。
+    private struct Viewport {
+        let origin: CGPoint
+        let offset: CGPoint
+        let scale: CGFloat
 
-    func startPicking() async throws {
-        _ = try await cdp.call("DOM.enable")
-        _ = try await cdp.call("Overlay.enable")
-        _ = try await cdp.call("Overlay.setInspectMode", ["mode": "searchForNode", "highlightConfig": Self.highlight])
+        func pagePoint(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: origin.x + point.x / scale, y: origin.y + point.y / scale)
+        }
     }
 
-    /// 连 Overlay 一起关:只退出选取模式的话,之后在网页上拖选与点击会失灵(实测)。
-    /// 所以选中后的框由界面自己画,不用 Overlay.highlightNode。
-    func stopPicking() async {
-        _ = try? await cdp.call("Overlay.setInspectMode", ["mode": "none"])
-        _ = try? await cdp.call("Overlay.disable")
+    private func viewport() async -> Viewport? {
+        guard let metrics = try? await cdp.call("Page.getLayoutMetrics"),
+              let view = metrics["cssVisualViewport"] as? [String: Any],
+              let x = view["pageX"] as? Double, let y = view["pageY"] as? Double,
+              !Task.isCancelled else { return nil }
+        return Viewport(origin: CGPoint(x: x, y: y),
+                        offset: CGPoint(x: view["offsetX"] as? Double ?? 0, y: view["offsetY"] as? Double ?? 0),
+                        scale: (view["zoom"] as? Double ?? 1) * (view["scale"] as? Double ?? 1))
     }
 
-    /// 元素在视口里的外框;滚出页面或已被删掉时 nil
+    func hit(at point: CGPoint) async -> (node: Int, rect: CGRect)? {
+        guard let view = await viewport() else { return nil }
+        let page = view.pagePoint(point)
+        guard let result = try? await cdp.call("DOM.getNodeForLocation", ["x": Int(page.x), "y": Int(page.y)]),
+              let node = result["backendNodeId"] as? Int, !Task.isCancelled,
+              let box = await rect(of: node, in: view) else { return nil }
+        return (node, box)
+    }
+
+    /// Chromium 按 clip 截图会临时缩放渲染视图，引起闪烁。只读当前视口，在后台按实际像素裁剪。
+    func capture(_ rect: CGRect, in size: CGSize) async -> Data? {
+        guard size.width > 0, size.height > 0, !rect.isEmpty,
+              let png = try? await BrowserDriver(cdp: cdp).screenshot(), !Task.isCancelled else { return nil }
+        return await Self.crop(png, rect: rect, size: size)
+    }
+
+    private nonisolated static func crop(_ png: Data, rect: CGRect, size: CGSize) async -> Data? {
+        guard let image = NSBitmapImageRep(data: png)?.cgImage else { return nil }
+        let scale = CGAffineTransform(scaleX: CGFloat(image.width) / size.width, y: CGFloat(image.height) / size.height)
+        guard let cropped = image.cropping(to: rect.applying(scale).integral) else { return nil }
+        return NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:])
+    }
+
     func rect(of node: Int) async -> CGRect? {
+        guard let view = await viewport() else { return nil }
+        return await rect(of: node, in: view)
+    }
+
+    private func rect(of node: Int, in view: Viewport) async -> CGRect? {
         guard let r = try? await cdp.call("DOM.getContentQuads", ["backendNodeId": node]),
               let quads = r["quads"] as? [[Double]], !quads.isEmpty else { return nil }
         var box = CGRect.null
@@ -144,10 +159,12 @@ final class PageReplyWatcher {
             let xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]]
             box = box.union(CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!))
         }
-        return box.isNull ? nil : box
+        guard !box.isEmpty else { return nil }
+        return box.offsetBy(dx: -view.offset.x, dy: -view.offset.y)
+            .applying(CGAffineTransform(scaleX: view.scale, y: view.scale))
     }
 
-    private func describe(_ node: Int) async -> Element? {
+    func describe(_ node: Int) async -> Element? {
         var role = "", name = ""
         if let tree = try? await cdp.call("Accessibility.getPartialAXTree", ["backendNodeId": node, "fetchRelatives": false]),
            let ax = (tree["nodes"] as? [[String: Any]])?.first {

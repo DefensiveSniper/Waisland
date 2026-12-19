@@ -6,7 +6,7 @@ use crate::error::ApiError;
 use crate::provider::Provider;
 use crate::rate_limits::parse_rate_limit_event;
 use crate::sse::ResponsesStreamEvent;
-use crate::sse::process_responses_event;
+use crate::sse::ResponsesOutput;
 use crate::telemetry::WebsocketTelemetry;
 use wai_client::TransportError;
 use wai_client::maybe_build_rustls_client_config_with_custom_ca;
@@ -37,7 +37,6 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tracing::Instrument;
 use tracing::Span;
-use tracing::debug;
 use tracing::error;
 use tracing::info;
 use tracing::instrument;
@@ -633,6 +632,7 @@ async fn run_websocket_response_stream(
     connection_reused: bool,
 ) -> Result<(), ApiError> {
     let mut last_server_model: Option<String> = None;
+    let mut output = ResponsesOutput::new(request_body["generate"] == false);
     send_websocket_request(
         ws_stream,
         request_body,
@@ -675,13 +675,9 @@ async fn run_websocket_response_stream(
                     return Err(error);
                 }
 
-                let event = match serde_json::from_str::<ResponsesStreamEvent>(&text) {
-                    Ok(event) => event,
-                    Err(err) => {
-                        debug!("failed to parse websocket event: {err}, data: {text}");
-                        continue;
-                    }
-                };
+                let event = serde_json::from_str::<ResponsesStreamEvent>(&text).map_err(|err| {
+                    ApiError::Stream(format!("invalid Responses websocket event: {err}"))
+                })?;
                 let model_verifications = event.model_verifications();
                 let turn_moderation_metadata = event.turn_moderation_metadata();
                 if event.kind() == "codex.rate_limits" {
@@ -718,18 +714,8 @@ async fn run_websocket_response_stream(
                         "response event consumer dropped".to_string(),
                     ));
                 }
-                match process_responses_event(event) {
-                    Ok(Some(event)) => {
-                        let is_completed = matches!(event, ResponseEvent::Completed { .. });
-                        let _ = tx_event.send(Ok(event)).await;
-                        if is_completed {
-                            break;
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        return Err(error.into_api_error());
-                    }
+                if output.dispatch(event, &tx_event).await? {
+                    break;
                 }
             }
             Message::Binary(_) => {

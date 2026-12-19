@@ -1,25 +1,35 @@
 import Foundation
 
+@MainActor
+final class JobRun {
+    let job: ScheduledJob
+    let id: UUID
+    var timeout: Task<Void, Never>?
+    var outcome: ScheduledJob.Run.Status = .running
+    init(job: ScheduledJob, id: UUID) {
+        self.job = job
+        self.id = id
+    }
+    deinit { timeout?.cancel() }
+}
+
 enum JobTrigger {
     case manual
     case scheduled
 }
 
-/// 定时任务的执行面:每次运行开一个全新的短命会话(角色 `.job`,自己的 wai-app-server 子进程与线程),
-/// 跑完即收进程。两次运行之间只靠任务的 scratch 传状态。
-/// 调了 tell_user、且这条任务开着上报,才给主会话投 `<job_report>` 由它转告用户;
-/// 没跑成只在首页报错卡上提示;静默与被停下的运行不打扰主会话。
+/// 每次运行使用独立线程，跨次状态由 scratch 传递。
+/// 成功且开启上报的任务通过 tell_user 向主会话投递结果。
 @MainActor
 extension SessionCenter {
 
     static let jobRole = """
         你在执行一条定时任务。这一轮由岛按计划触发,不是用户在跟你说话,用户也看不到这一轮的过程。
         - 按任务说明把事做完,能自己解决的常规问题自己解决。
-        - 这一轮的正文没人看。有值得告诉用户的结果,用 tell_user 写清结果和用户可能要做的下一步,\
-        它会交给主会话转告(这条任务关了上报时只记在首页);没有就不调用,直接结束。\
-        任务说明里要你回复、告诉用户或「一句话说清」的内容,一律写进 tell_user。
         - 需要用户拍板的事(花钱、删东西、对外发消息、二选一)用 request_user_input 问,一次问一个具体问题。
-        - 要给下次运行留笔记,用 jobs_update 改这条任务的 scratch。
+        - 完成检查和操作后，若有状态要留给下次运行，先用 jobs_update 传本任务的 id 和 scratch，等工具确认保存成功。
+        - 最后，有值得告诉用户的结果才单独调用一次 tell_user，写清结果和下一步。不要与 jobs_update 同批调用。提交成功立即结束任务。
+        - 这一轮正文用户看不到。任务要求回复的内容一律写进 tell_user，由主会话转告（关闭上报时只记在首页）。没有值得上报的事就静默结束。
         """
 
     /// 跑一条任务。同一条任务正在跑时不另起一份,返回 false。
@@ -27,13 +37,26 @@ extension SessionCenter {
     /// 计划触发额外记 `lastScheduledRunAt`,若为单次任务则记 `completedAt` 并自动停用。
     @discardableResult
     func runJob(_ job: ScheduledJob, trigger: JobTrigger = .manual) -> Bool {
-        guard jobRuns[job.id] == nil else { return false }
+        guard !schedulingPaused, !isShuttingDown, jobRuns[job.id] == nil else { return false }
         let now = Date()
         // 结果随开跑一起清掉:运行期间「上次运行」与「结果」不会是两次不同运行的拼接。
-        let recorded = JobStore.update(id: job.id) { $0.markStarted(trigger, now: now) }
-        // 计划触发记不下来就不跑:没记上的话下一分钟还会再触发一次
-        guard recorded || trigger == .manual else { return false }
-        let chat = makeJobChat(job)
+        var started: ScheduledJob?
+        let recorded = JobStore.update(id: job.id) {
+            guard $0.lastRun?.status != .running else { return }
+            $0.markStarted(trigger, now: now)
+            started = $0
+        }
+        guard recorded, let job = started, let run = job.lastRun else { return false }
+        guard let chat = makeJobChat(job) else {
+            JobStore.update(id: job.id) {
+                guard $0.lastRun?.id == run.id else { return }
+                $0.lastRun?.status = .failed
+                $0.lastResult = ScheduledJob.failureMark + " 执行模型的网关已变更，请重新选择模型"
+            }
+            RunTracker.shared.refreshJobs()
+            return false
+        }
+        chat.jobRun = JobRun(job: job, id: run.id)
         jobRuns[job.id] = chat
         RunTracker.shared.refreshJobs()
         let scratch = job.scratch.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,34 +82,38 @@ extension SessionCenter {
     /// 后台命令最多等多久:到点停掉剩下的,把这次运行收掉。
     static let jobBackgroundLimit: TimeInterval = 30 * 60
 
-    /// 任务的一轮结束。还有后台命令就先不收:报告叫醒的那一轮结束后再看(见 `adoptKernelTurn`)。
     func jobTurnEnded(_ job: ScheduledJob, chat: ChatSession, told: [String], error: String?) {
-        let earlier = deferredJobRuns[job.id]
-        let allTold = (earlier?.told ?? []) + told
-        if error == nil, !chat.backgroundCommands.isEmpty {
-            let deadline = earlier?.deadline ?? Date().addingTimeInterval(Self.jobBackgroundLimit)
-            deferredJobRuns[job.id] = (job, allTold, deadline)
-            if earlier == nil {
-                Task { @MainActor [weak self, weak chat] in
-                    try? await Task.sleep(nanoseconds: UInt64(Self.jobBackgroundLimit * 1_000_000_000))
-                    guard let self, let chat, let pending = self.deferredJobRuns[job.id] else { return }
-                    self.deferredJobRuns[job.id] = nil
-                    for id in chat.backgroundCommands { self.stopBackgroundCommand(chat, stepID: id) }
-                    self.finishJobRun(pending.job, chat: chat, told: pending.told.joined(separator: "\n\n"),
-                                      error: "后台命令 30 分钟还没跑完，已停掉")
+        guard jobRuns[job.id] === chat, let run = chat.jobRun, run.outcome == .running else { return }
+        if let error {
+            finishJobRun(job, chat: chat, told: "", error: error, status: chat.lastEndReason == .interrupted ? .interrupted : .failed)
+            return
+        }
+        let result = told.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.isEmpty && (chat.hasRunningBackgroundWork || !chat.pendingKernelTurns.isEmpty) {
+            if run.timeout == nil {
+                run.timeout = Task { [weak self, weak chat] in
+                    do { try await Task.sleep(for: .seconds(Self.jobBackgroundLimit)) } catch { return }
+                    guard let self, let chat, self.jobRuns[job.id] === chat else { return }
+                    self.stopJob(chat, status: .timeout)
                 }
             }
             return
         }
-        deferredJobRuns[job.id] = nil
-        finishJobRun(job, chat: chat, told: allTold.joined(separator: "\n\n"), error: error)
+        finishJobRun(job, chat: chat, told: result, error: nil, status: result.isEmpty ? .silent : .done)
     }
 
-    /// 推迟中的任务运行:内核报告叫醒的那一轮结束了。
     func deferredJobTurnEnded(_ chat: ChatSession, told: [String], error: String?) {
-        guard let jobID = jobRuns.first(where: { $0.value === chat })?.key,
-              let pending = deferredJobRuns[jobID] else { return }
-        jobTurnEnded(pending.job, chat: chat, told: told, error: error)
+        guard !chat.isBusy, let run = chat.jobRun, run.timeout != nil else { return }
+        jobTurnEnded(run.job, chat: chat, told: told, error: error)
+    }
+
+    /// 先锁定终态，阻止取消回调把运行结算成静默成功。卸载独立线程同时终止所属进程。
+    func stopJob(_ chat: ChatSession, status: ScheduledJob.Run.Status = .stopped) {
+        guard let run = chat.jobRun, jobRuns[run.job.id] === chat, run.outcome == .running else { return }
+        run.outcome = status
+        if chat.isBusy { cancel(chat) }
+        let error = status == .timeout ? "后台工作等待超时" : "任务中断"
+        finishJobRun(run.job, chat: chat, told: "", error: status == .stopped ? nil : error, status: status)
     }
 
     /// 绑定空间的任务:运行前先交代空间目录与 data/ 的约定
@@ -103,12 +130,19 @@ extension SessionCenter {
     /// 正在跑的任务 id
     var runningJobIDs: Set<String> { Set(jobRuns.keys) }
 
-    private func makeJobChat(_ job: ScheduledJob) -> ChatSession {
-        let posture = mainChat.posture
+    func makeJobChat(_ job: ScheduledJob) -> ChatSession? {
+        let posture = job.executionModel?.posture ?? mainChat.posture
         var cfg = AppServerBridge.Config.devDefault()
         cfg.workingDirectory = FileManager.default.homeDirectoryForCurrentUser
         cfg.apply(posture)
+        // 网关变化时停止，避免将任务或当前凭证发送到另一端。
+        if let snapshot = job.executionModel {
+            guard cfg.baseURL == snapshot.baseURL,
+                  snapshot.providerID == nil || ModelProviderStore.provider(id: snapshot.providerID) != nil
+            else { return nil }
+        }
         let bridge = AppServerBridge(config: cfg)
+        bridge.bindJob(job.id)
         bridge.setDeveloperInstructions(Self.jobRole)
         let chat = ChatSession(role: .job, agent: bridge, permissionMode: mainChat.permissionMode, posture: posture)
         chat.customTitle = job.title
@@ -122,16 +156,41 @@ extension SessionCenter {
         Task { try? await (chat.agent as? AppServerBridge)?.renameThread(title) }
     }
 
-    /// 一次运行结束(正常、出错或被停下):记结果、按上报开关投主会话,然后收掉这次运行的进程。
+    /// 写入运行结果并按上报设置通知主会话。
     /// 结果是这次 tell_user 交出的话;没调就是「静默」。没跑成只在首页报错卡上提示,不投主会话。
-    private func finishJobRun(_ job: ScheduledJob, chat: ChatSession, told: String, error: String?) {
+    private func finishJobRun(_ job: ScheduledJob, chat: ChatSession, told: String, error: String?,
+                              status: ScheduledJob.Run.Status) {
+        guard let run = chat.jobRun, jobRuns[job.id] === chat else { return }
+        run.outcome = status
+        run.timeout?.cancel()
+        run.timeout = nil
+        interruptBackgroundCommands(chat)
+        releaseComputerLease(endedBy: chat)
+        // 卸载完成前保留运行互斥，避免旧线程仍在执行时重新触发同一任务。
+        if let token = chat.beginShutdown() {
+            Task { [weak self] in
+                let unloaded = await Task.detached { AppServerBridge.awaitShutdown(token, grace: 12) }.value
+                guard let self, !self.isShuttingDown else { return }
+                self.recordJobResult(job, chat: chat, told: told,
+                                     error: unloaded ? error : "任务线程卸载未确认",
+                                     status: unloaded ? status : .interrupted)
+            }
+        } else {
+            recordJobResult(job, chat: chat, told: told, error: error, status: status)
+        }
+    }
+
+    private func recordJobResult(_ job: ScheduledJob, chat: ChatSession, told: String, error: String?,
+                                 status: ScheduledJob.Run.Status) {
+        guard jobRuns[job.id] === chat, let run = chat.jobRun else { return }
+        run.outcome = status
         let result = told.trimmingCharacters(in: .whitespacesAndNewlines)
         let summary: String
         if let error {
             let line = error.split(whereSeparator: \.isNewline).first.map(String.init) ?? error
             summary = ScheduledJob.failureMark + " " + String(line.prefix(300))
         } else if result.isEmpty {
-            summary = "静默"
+            summary = status == .stopped ? "已停止" : "静默"
         } else {
             // 「⚠️ 开头」留给没跑成:模型自己的话以它开头时摘掉,不被首页当成报错
             var line = result.split(whereSeparator: \.isNewline).first.map(String.init) ?? result
@@ -141,17 +200,17 @@ extension SessionCenter {
             summary = String(line.prefix(120))
         }
         // 先记结果再撤登记:首页的运行卡片按「不在跑了」去任务表读这次的结局
-        JobStore.update(id: job.id) { $0.lastResult = summary }
-        if jobRuns[job.id] === chat { jobRuns[job.id] = nil }
-        RunTracker.shared.refreshJobs()
-        let report = JobStore.load().first { $0.id == job.id }?.report ?? job.report
-        if error == nil, report, let notice = Self.jobReportNotice(job, told: result) { postToMain(notice) }
-        // 收进程放到这一轮的收尾代码走完之后
-        Task { @MainActor [weak self, weak chat] in
-            guard let self, let chat else { return }
-            self.releaseComputerLease(endedBy: chat)
-            chat.shutdown()
+        var report = false
+        let saved = JobStore.update(id: job.id) {
+            guard $0.lastRun?.id == run.id else { return }
+            $0.lastRun?.status = status
+            $0.lastResult = summary
+            report = $0.report
         }
+        if !saved { noteSystem("任务「\(job.title)」运行结果未能保存") }
+        jobRuns[job.id] = nil
+        RunTracker.shared.refreshJobs()
+        if status == .done, report, let notice = Self.jobReportNotice(job, told: result) { postToMain(notice) }
     }
 
     /// 给主会话的通知:任务调 tell_user 交出了话才有,否则返回 nil。

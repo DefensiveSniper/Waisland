@@ -1,7 +1,7 @@
 import XCTest
 @testable import Waisland
 
-/// 多会话并行骨架的行为测试（docs/multi-session-plan.md P1）：
+/// 多会话并行的行为测试。
 /// 切换不打断在飞 turn、后台流写进自己的 transcript、未读标记、并发上限与空闲回收。
 @MainActor
 final class MultiSessionTests: XCTestCase {

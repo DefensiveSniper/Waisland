@@ -48,7 +48,7 @@
 </style></head><body><div class="wrap">
 
 <h1>缺口 1 · 审批卡为什么是空壳</h1>
-<p class="sub" style="border-left:3px solid #4ad07a;padding-left:12px;color:#cfd0d8">本页是<b>修复前</b>的取证存档。缺口 1 已于 2026-08-06 修复：文件改动列文件名与增删行数、权限升级列具体权限项，均带模型给出的理由；详见 <code>docs/island-approval-card-gaps.md</code> 第八节。</p>
+<p class="sub" style="border-left:3px solid #4ad07a;padding-left:12px;color:#cfd0d8">本页是<b>修复前</b>的取证存档。缺口 1 已于 2026-08-06 修复：文件改动列文件名与增删行数、权限升级列具体权限项，均带模型给出的理由。</p>
 <p class="sub">下面前三张是<b>真实离屏渲染</b>（SnapshotRenderer 跑真 SwiftUI 视图树，非示意图）；
 最后一节标注为「设想」的卡是 HTML 仿制，现有实现里没有。取证日期 2026-08-06。</p>
 
@@ -137,7 +137,7 @@
   取证方式：在 <code>SnapshotRenderer</code> 里临时加三个场景跑离屏渲染（已撤回，未入库）。
   卡上的 <code>(an action)</code> 不是手写的示意文案，是
   <code>AppServerBridge.swift:846</code> 的兜底串在 params 缺 <code>command</code> 时的必然结果。
-  背景与修法见 <code>docs/island-approval-card-gaps.md</code>。
+  审批卡按请求类型展示操作范围和理由。
 </div>
 
 </div></body></html>

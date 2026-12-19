@@ -9,7 +9,7 @@ Pi 没有自己的模型,和 wai 一样是接第三方模型网关的 harness。
 而同样的「交出去、过后追问」wai 自己的工单已经提供([工单制的私人 bot 集群](../../implemented/architecture/2026-11-12-ticket-bot-cluster.md))。
 
 这组工具的维护面不小:岛里一个常驻进程宿主与登记表、一套完成通知与转投规则、任务卡上的一类行、内核里一个功能开关和
-三个会话角色的开关表,外加提示词里一整段。[桌面外壳](../../proposed/architecture/2026-11-04-desktop-shell.md) 的外部智能体只接
+三个会话角色的开关表,外加提示词里一整段。[桌面外壳](./2026-11-12-desktop-hosts-wai-sessions-only.md) 的外部智能体只接
 Claude Code、Codex、DeepSeek Harness,不含 Pi。
 
 ## Decision
@@ -18,7 +18,7 @@ Pi 会话工具组整组删除,不留开关、不留兼容层。
 
 **内核**
 
-- `core/src/tools/handlers/island_specs/` 没有 Pi 的定义;`island_forwarded.rs` 只转发侧聊查阅与 `ticket_*`。
+- `app-desktop/tools/runtime/island_specs/` 没有 Pi 的定义;`island_forwarded.rs` 转发侧聊查阅、工单、浏览器和终端工具。
 - `features` 没有 `island_pi`;`spec_plan.rs` 按开关挂七组岛内工具:记忆、技能、定时任务、侧聊查阅、会话记忆、工单、bot 汇报。
 - 基础提示词 `models-manager/prompt.md` 不讲 `pi_*`。
 

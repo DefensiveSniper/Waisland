@@ -1219,9 +1219,11 @@ async fn responses_websocket_v2_creates_without_previous_response_id_when_non_in
 async fn responses_websocket_v2_after_error_uses_full_create_without_previous_response_id() {
     skip_if_no_network!();
 
+    let mut first_response = ev_completed("resp-1");
+    first_response["response"]["output"] = json!([ev_assistant_message("msg-1", "first")["item"]]);
     let server = start_websocket_server(vec![
         vec![
-            vec![ev_response_created("resp-1"), ev_completed("resp-1")],
+            vec![ev_response_created("resp-1"), first_response],
             vec![json!({
                 "type": "response.failed",
                 "response": {
@@ -1239,9 +1241,14 @@ async fn responses_websocket_v2_after_error_uses_full_create_without_previous_re
     let harness = websocket_harness(&server).await;
     let mut session = harness.client.new_session();
     let prompt_one = prompt_with_input(vec![message_item("hello")]);
-    let prompt_two = prompt_with_input(vec![message_item("hello"), message_item("second")]);
+    let prompt_two = prompt_with_input(vec![
+        message_item("hello"),
+        assistant_message_item("msg-1", "first"),
+        message_item("second"),
+    ]);
     let prompt_three = prompt_with_input(vec![
         message_item("hello"),
+        assistant_message_item("msg-1", "first"),
         message_item("second"),
         message_item("third"),
     ]);

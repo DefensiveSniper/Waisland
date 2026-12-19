@@ -390,9 +390,8 @@ final class RichTextTooltipOverlay {
 
     private weak var textView: NSTextView?
     private var entries: [Entry] = []
-    private var trackingAreas: [NSTrackingArea] = []
+    private let trackingAreas = TextTrackingAreas(indexKey: "RichTextTooltipOverlay.index")
     private let token = UUID()
-    private static let trackingIndexKey = "RichTextTooltipOverlay.index"
 
     init(textView: NSTextView) {
         self.textView = textView
@@ -400,7 +399,7 @@ final class RichTextTooltipOverlay {
 
     func reload(from attributedString: NSAttributedString, enabled: Bool = true) {
         dismiss()
-        removeTrackingAreas()
+        trackingAreas.remove(from: textView)
         entries.removeAll(keepingCapacity: true)
         guard enabled, attributedString.length > 0 else { return }
         let full = NSRange(location: 0, length: attributedString.length)
@@ -420,13 +419,13 @@ final class RichTextTooltipOverlay {
         guard let textView,
               let layoutManager = textView.layoutManager,
               let container = textView.textContainer, !entries.isEmpty else {
-            if entries.isEmpty { removeTrackingAreas() }
+            if entries.isEmpty { trackingAreas.remove(from: textView) }
             return
         }
         let length = textView.textStorage?.length ?? 0
         guard length > 0 else {
             entries.removeAll(keepingCapacity: true)
-            removeTrackingAreas()
+            trackingAreas.remove(from: textView)
             return
         }
         layoutManager.ensureLayout(for: container)
@@ -449,11 +448,11 @@ final class RichTextTooltipOverlay {
             changed = changed || entries[index].frame != rect
             entries[index].frame = rect
         }
-        if changed { rebuildTrackingAreas() }
+        if changed { trackingAreas.rebuild(in: textView, frames: entries.lazy.map(\.frame)) }
     }
 
     func handleMouseEntered(_ event: NSEvent) {
-        guard let index = trackingIndex(from: event), entries.indices.contains(index) else { return }
+        guard let index = trackingAreas.index(from: event), entries.indices.contains(index) else { return }
         let entry = entries[index]
         WaiTooltip.shared.schedule(token: token, text: entry.text) { [weak self] in
             guard let self, let textView = self.textView, let window = textView.window,
@@ -465,39 +464,11 @@ final class RichTextTooltipOverlay {
     }
 
     func handleMouseExited(_ event: NSEvent) {
-        guard trackingIndex(from: event) != nil else { return }
+        guard trackingAreas.index(from: event) != nil else { return }
         dismiss()
     }
 
     func dismiss() {
         WaiTooltip.shared.cancel(token: token)
-    }
-
-    private func rebuildTrackingAreas() {
-        guard let textView else { return }
-        removeTrackingAreas()
-        for (index, entry) in entries.enumerated() where !entry.frame.isEmpty {
-            let area = NSTrackingArea(
-                rect: entry.frame,
-                options: [.mouseEnteredAndExited, .activeAlways],
-                owner: textView,
-                userInfo: [Self.trackingIndexKey: index]
-            )
-            textView.addTrackingArea(area)
-            trackingAreas.append(area)
-        }
-    }
-
-    private func removeTrackingAreas() {
-        guard let textView else {
-            trackingAreas.removeAll()
-            return
-        }
-        for area in trackingAreas { textView.removeTrackingArea(area) }
-        trackingAreas.removeAll(keepingCapacity: true)
-    }
-
-    private func trackingIndex(from event: NSEvent) -> Int? {
-        event.trackingArea?.userInfo?[Self.trackingIndexKey] as? Int
     }
 }

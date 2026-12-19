@@ -185,6 +185,9 @@ fn build_tool_specs_and_registry(
         default_agent_type_description: &default_agent_type_description,
         wait_agent_timeouts: wait_agent_timeout_options(turn_context),
     };
+    if turn_context.config.island_lane.as_deref() == Some("text_only") {
+        return (Vec::new(), ToolRegistry::from_tools([]));
+    }
     let mut planned_tools = PlannedTools::default();
     add_tool_sources(&context, &mut planned_tools);
     if universal_deferred_tools_enabled(turn_context) {
@@ -299,7 +302,10 @@ fn hosted_model_tool_specs(context: &CoreToolPlanContext<'_>) -> Vec<ToolSpec> {
     let turn_context = context.turn_context;
     // Responses Lite accepts schemas for client-executed tools, not hosted Responses tools.
     // A read-only turn gets neither search nor image generation.
-    if turn_context.model_info.use_responses_lite || turn_context.read_only_tools {
+    if turn_context.model_info.use_responses_lite
+        || turn_context.read_only_tools
+        || turn_context.config.island_wrapup.is_some()
+    {
         return Vec::new();
     }
 
@@ -383,6 +389,7 @@ fn is_deferred_in_two_tier(tool_name: &ToolName) -> bool {
             | "tell_user"
             | "ticket_open"
             | "ticket_list"
+            | "read_session_reference"
             | "session_memory_read"
             | "session_memory_note"
             | "session_memory_organize"
@@ -481,7 +488,10 @@ fn capability_metadata_for_deferred(tool_name: &ToolName) -> (ToolSearchSourceIn
             "memory history wiki status withdraw 记忆历史 知识库状态 撤回",
         );
     }
-    if matches!(name, "list_sidechats" | "read_sidechat") {
+    if matches!(
+        name,
+        "list_sidechats" | "read_sidechat" | "read_session_reference"
+    ) {
         return (
             ToolSearchSourceInfo {
                 name: "sidechats".to_string(),
@@ -1143,89 +1153,22 @@ fn add_core_utility_tools(context: &CoreToolPlanContext<'_>, planned_tools: &mut
 
 /// 岛内工具迁入内核的几组,每组一个开关;哪个会话开哪几组由岛在启动参数里决定。
 fn add_island_tools(context: &CoreToolPlanContext<'_>, planned_tools: &mut PlannedTools) {
-    use crate::tools::handlers::island_common::IslandGroup;
-    use crate::tools::handlers::island_common::IslandToolDef;
+    use crate::tools::handlers::island_common::ISLAND_GROUPS;
     use crate::tools::handlers::island_common::IslandToolHandler;
-    use crate::tools::handlers::island_common::parse_defs;
-    use crate::tools::handlers::island_credentials;
-    use crate::tools::handlers::island_forwarded;
-    use crate::tools::handlers::island_jobs;
-    use crate::tools::handlers::island_memory;
-    use crate::tools::handlers::island_notify;
-    use crate::tools::handlers::island_session_memory;
-    use crate::tools::handlers::island_skills;
-    use crate::tools::handlers::island_spaces;
-    use std::sync::LazyLock;
-
-    static MEMORY: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_memory::SPECS));
-    static SKILLS: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_skills::SPECS));
-    static JOBS: LazyLock<Vec<IslandToolDef>> = LazyLock::new(|| parse_defs(island_jobs::SPECS));
-    static SIDECHATS: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_forwarded::SIDECHAT_SPECS));
-    static SESSION_MEMORY: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_session_memory::SPECS));
-    static TICKETS: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_forwarded::TICKET_SPECS));
-    static BOT: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_forwarded::BOT_SPECS));
-    static CREDENTIALS: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_credentials::SPECS));
-    static BROWSER: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_forwarded::BROWSER_SPECS));
-    static SPACES: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_spaces::SPECS));
-    static TERMINAL: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_forwarded::TERMINAL_SPECS));
-    static NOTIFY: LazyLock<Vec<IslandToolDef>> =
-        LazyLock::new(|| parse_defs(island_notify::SPECS));
 
     let features = context.turn_context.features.get();
-    type IslandGroupEntry<'a> = (Feature, &'a [IslandToolDef], fn() -> Arc<dyn IslandGroup>);
-    let groups: [IslandGroupEntry<'_>; 12] = [
-        (Feature::IslandMemory, &MEMORY, || {
-            Arc::new(island_memory::IslandMemory)
-        }),
-        (Feature::IslandSkills, &SKILLS, || {
-            Arc::new(island_skills::IslandSkills)
-        }),
-        (Feature::IslandJobs, &JOBS, || {
-            Arc::new(island_jobs::IslandJobs::new())
-        }),
-        (Feature::IslandSidechats, &SIDECHATS, || {
-            Arc::new(island_forwarded::IslandForwarded)
-        }),
-        (Feature::IslandSessionMemory, &SESSION_MEMORY, || {
-            Arc::new(island_session_memory::IslandSessionMemory::new())
-        }),
-        (Feature::IslandTickets, &TICKETS, || {
-            Arc::new(island_forwarded::IslandForwarded)
-        }),
-        (Feature::IslandBot, &BOT, || {
-            Arc::new(island_forwarded::IslandForwarded)
-        }),
-        (Feature::IslandCredentials, &CREDENTIALS, || {
-            Arc::new(island_credentials::IslandCredentials)
-        }),
-        (Feature::IslandBrowser, &BROWSER, || {
-            Arc::new(island_forwarded::IslandForwarded)
-        }),
-        (Feature::IslandSpaces, &SPACES, || {
-            Arc::new(island_spaces::IslandSpaces::new())
-        }),
-        (Feature::IslandTerminal, &TERMINAL, || {
-            Arc::new(island_forwarded::IslandForwarded)
-        }),
-        (Feature::IslandNotify, &NOTIFY, || {
-            Arc::new(island_notify::IslandNotify)
-        }),
-    ];
-    for (feature, defs, group) in groups {
-        if !features.enabled(feature) {
+    for (feature, defs, group) in ISLAND_GROUPS.iter() {
+        if !features.enabled(*feature) {
             continue;
         }
-        for handler in IslandToolHandler::all(defs.to_vec(), group()) {
+        let defs = defs
+            .iter()
+            .filter(|def| {
+                crate::tools::handlers::island_policy::allowed(context.turn_context, &def.name)
+            })
+            .cloned()
+            .collect();
+        for handler in IslandToolHandler::all(defs, group()) {
             planned_tools.add(handler);
         }
     }
@@ -1353,6 +1296,17 @@ fn add_mcp_runtime_tools(context: &CoreToolPlanContext<'_>, planned_tools: &mut 
 
 fn add_dynamic_tools(context: &CoreToolPlanContext<'_>, planned_tools: &mut PlannedTools) {
     for tool in context.dynamic_tools {
+        if context.turn_context.read_only_tools
+            || context.turn_context.config.island_wrapup.is_some()
+        {
+            continue;
+        }
+        if context.turn_context.config.island_lane.is_some()
+            && tool.namespace.is_none()
+            && crate::tools::handlers::island_policy::owns(&tool.name)
+        {
+            continue;
+        }
         let Some(handler) = DynamicToolHandler::new(tool) else {
             tracing::error!(
                 "Failed to convert dynamic tool {:?} to OpenAI tool",

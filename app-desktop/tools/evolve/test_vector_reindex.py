@@ -2,6 +2,7 @@
 """换 embedding 模型后的向量库重建:逐批写入、断点续、独立锁、recall 注明搜不到的旧条目。
 确定性、不出网(embed 全桩)。直接运行: python3 test_vector_reindex.py
 """
+import atexit
 import contextlib
 import fcntl
 import importlib
@@ -11,7 +12,9 @@ import os
 import sys
 import tempfile
 
-TMP = tempfile.mkdtemp(prefix="reindex-test-")
+_tmp = tempfile.TemporaryDirectory(prefix="reindex-test-")
+atexit.register(_tmp.cleanup)
+TMP = _tmp.name
 os.environ["WAI_EVOLVE_ROOT"] = os.path.join(TMP, "evolve")     # 必须在 import 前:模块级定根
 os.environ["WAI_SKYSIGHT_ROOT"] = os.path.join(TMP, "sky")
 HERE = os.path.dirname(os.path.abspath(__file__))

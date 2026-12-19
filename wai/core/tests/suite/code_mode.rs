@@ -42,6 +42,10 @@ use wai_protocol::protocol::Op;
 use wai_protocol::user_input::UserInput;
 use wiremock::MockServer;
 
+// 文件闸门依赖外部进程，等待上限需覆盖并发启动开销并短于回合测试超时。
+const GATE_WAIT_MS: u64 = 8_000;
+const TEST_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+
 fn custom_tool_output_items(req: &ResponsesRequest, call_id: &str) -> Vec<Value> {
     match req.custom_tool_call_output(call_id).get("output") {
         Some(Value::Array(items)) => items.clone(),
@@ -581,9 +585,25 @@ text(result.output);
     Ok(())
 }
 
+// 嵌套命令把完整结果交给脚本，进入会话历史时保留首尾并标明省略量。
+fn assert_history_excerpt(request: &ResponsesRequest, max_bytes: usize) {
+    let items = custom_tool_output_items(request, "call-1");
+    assert!(text_item(&items, 0).starts_with("Script completed"));
+    let shown = text_item(&items, 1);
+    assert!(shown.len() <= max_bytes);
+    let (head, rest) = shown.split_once('…').expect("missing truncation marker");
+    let (count, tail) = rest.split_once(" chars truncated…").expect("missing size");
+    assert!(!head.is_empty() && !tail.is_empty());
+    assert!(head.bytes().chain(tail.bytes()).all(|b| b == b'x'));
+    assert_eq!(
+        head.len() + count.parse::<usize>().unwrap() + tail.len(),
+        50_000
+    );
+}
+
 #[cfg_attr(windows, ignore = "no exec_command on Windows")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_mode_exec_explicit_max_above_default_preserves_output() -> Result<()> {
+async fn code_mode_exec_explicit_max_above_default_keeps_nested_output() -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = responses::start_mock_server().await;
@@ -595,18 +615,13 @@ const result = await tools.exec_command({
   cmd: "python3 -c \"import sys; sys.stdout.write('x' * 50000)\"",
   max_output_tokens: 20000
 });
+if (result.output !== "x".repeat(50000)) throw Error("nested output changed");
 text(result.output);
 "#,
     )
     .await?;
 
-    assert_eq!(
-        text_item(
-            &custom_tool_output_items(&second_mock.single_request(), "call-1"),
-            /*index*/ 1
-        ),
-        "x".repeat(50_000)
-    );
+    assert_history_excerpt(&second_mock.single_request(), 12_000);
 
     Ok(())
 }
@@ -625,29 +640,27 @@ const result = await tools.exec_command({
   cmd: "python3 -c \"import sys; sys.stdout.write('A' * 90000)\"",
   max_output_tokens: 20000
 });
+const half = "A".repeat(40000);
+const expected = "Total output lines: 1\n\n" + half + "…2500 tokens truncated…" + half;
+if (result.output !== expected) throw Error("nested truncation changed");
 text(result.output);
 "#,
     )
     .await?;
 
-    assert_eq!(
-        text_item(
-            &custom_tool_output_items(&second_mock.single_request(), "call-1"),
-            /*index*/ 1
-        ),
-        format!(
-            "Total output lines: 1\n\n{}…2500 tokens truncated…{}",
-            "A".repeat(40_000),
-            "A".repeat(40_000)
-        )
-    );
+    let items = custom_tool_output_items(&second_mock.single_request(), "call-1");
+    let shown = text_item(&items, 1);
+    assert!(shown.starts_with("Total output lines: 1\n\nAAA"));
+    assert!(shown.contains("chars truncated…"));
+    assert!(shown.ends_with("AAA"));
+    assert!(shown.len() <= 12_000);
 
     Ok(())
 }
 
 #[cfg_attr(windows, ignore = "no exec_command on Windows")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_mode_exec_explicit_max_above_truncation_policy_preserves_output() -> Result<()> {
+async fn code_mode_exec_explicit_max_keeps_nested_output_before_history_limit() -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = responses::start_mock_server().await;
@@ -659,6 +672,7 @@ const result = await tools.exec_command({
   cmd: "python3 -c \"import sys; sys.stdout.write('x' * 50000)\"",
   max_output_tokens: 20000
 });
+if (result.output !== "x".repeat(50000)) throw Error("nested output changed");
 text(result.output);
 "#,
         |config| {
@@ -667,20 +681,14 @@ text(result.output);
     )
     .await?;
 
-    assert_eq!(
-        text_item(
-            &custom_tool_output_items(&second_mock.single_request(), "call-1"),
-            /*index*/ 1
-        ),
-        "x".repeat(50_000)
-    );
+    assert_history_excerpt(&second_mock.single_request(), 240);
 
     Ok(())
 }
 
 #[cfg_attr(windows, ignore = "no exec_command on Windows")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_mode_exec_without_max_preserves_output_beyond_default() -> Result<()> {
+async fn code_mode_exec_without_max_keeps_nested_output_before_default_limit() -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = responses::start_mock_server().await;
@@ -691,25 +699,20 @@ async fn code_mode_exec_without_max_preserves_output_beyond_default() -> Result<
 const result = await tools.exec_command({
   cmd: "python3 -c \"import sys; sys.stdout.write('x' * 50000)\""
 });
+if (result.output !== "x".repeat(50000)) throw Error("nested output changed");
 text(result.output);
 "#,
     )
     .await?;
 
-    assert_eq!(
-        text_item(
-            &custom_tool_output_items(&second_mock.single_request(), "call-1"),
-            /*index*/ 1
-        ),
-        "x".repeat(50_000)
-    );
+    assert_history_excerpt(&second_mock.single_request(), 12_000);
 
     Ok(())
 }
 
 #[cfg_attr(windows, ignore = "no exec_command on Windows")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_mode_exec_without_max_preserves_output_beyond_truncation_policy() -> Result<()> {
+async fn code_mode_exec_without_max_keeps_nested_output_before_history_limit() -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = responses::start_mock_server().await;
@@ -720,6 +723,7 @@ async fn code_mode_exec_without_max_preserves_output_beyond_truncation_policy() 
 const result = await tools.exec_command({
   cmd: "python3 -c \"import sys; sys.stdout.write('x' * 50000)\""
 });
+if (result.output !== "x".repeat(50000)) throw Error("nested output changed");
 text(result.output);
 "#,
         |config| {
@@ -728,13 +732,7 @@ text(result.output);
     )
     .await?;
 
-    assert_eq!(
-        text_item(
-            &custom_tool_output_items(&second_mock.single_request(), "call-1"),
-            /*index*/ 1
-        ),
-        "x".repeat(50_000)
-    );
+    assert_history_excerpt(&second_mock.single_request(), 240);
 
     Ok(())
 }
@@ -870,6 +868,7 @@ text("phase 1");
 yield_control();
 {phase_2_wait}
 text("phase 2");
+yield_control();
 {phase_3_wait}
 text("phase 3");
 "#
@@ -917,7 +916,7 @@ text("phase 3");
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": cell_id.clone(),
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                 }))?,
             ),
             ev_completed("resp-3"),
@@ -961,7 +960,7 @@ text("phase 3");
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": cell_id.clone(),
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                 }))?,
             ),
             ev_completed("resp-5"),
@@ -1184,7 +1183,7 @@ text("session b done");
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": session_a_id.clone(),
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                 }))?,
             ),
             ev_completed("resp-5"),
@@ -1224,7 +1223,7 @@ text("session b done");
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": session_b_id.clone(),
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                 }))?,
             ),
             ev_completed("resp-7"),
@@ -1358,14 +1357,14 @@ yield_control();
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": first_cell_id,
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                 }))?,
             ),
             ev_completed("resp-7"),
         ]),
     )
     .await;
-    responses::mount_sse_once(
+    let completion = responses::mount_sse_once(
         &server,
         sse(vec![
             ev_assistant_message("msg-4", "first completed"),
@@ -1375,6 +1374,8 @@ yield_control();
     .await;
 
     test.submit_turn("complete the first store").await?;
+    let items = function_tool_output_items(&completion.single_request(), "call-wait");
+    assert!(text_item(&items, 0).starts_with("Script completed"));
 
     responses::mount_sse_once(
         &server,
@@ -1589,10 +1590,9 @@ async fn code_mode_wait_returns_error_for_unknown_session() -> Result<()> {
         ),
         text_item(&items, /*index*/ 0),
     );
-    assert_eq!(
-        text_item(&items, /*index*/ 1),
-        "Script error:\nexec cell 999999 not found"
-    );
+    let error = text_item(&items, /*index*/ 1);
+    assert!(error.starts_with("Script error:\nexec cell 999999 is not running."));
+    assert!(error.contains("start a new `exec`"));
 
     Ok(())
 }
@@ -1806,8 +1806,7 @@ async fn code_mode_background_keeps_running_on_later_turn_without_wait() -> Resu
     let resumed_file = test.workspace_path("code-mode-yield-resumed.txt");
     let resumed_file_quoted = shlex::try_join([resumed_file.to_string_lossy().as_ref()])?;
     let write_file_command = format!("printf resumed > {resumed_file_quoted}");
-    let wait_for_file_command =
-        format!("while [ ! -f {resumed_file_quoted} ]; do sleep 0.01; done; printf ready");
+    let check_file = wait_for_file_source(&resumed_file)?;
     let code = format!(
         r#"
 text("before yield");
@@ -1853,12 +1852,13 @@ text("after yield");
         &server,
         sse(vec![
             ev_response_created("resp-3"),
-            responses::ev_function_call(
+            ev_custom_tool_call(
                 "call-2",
-                "exec_command",
-                &serde_json::to_string(&serde_json::json!({
-                    "cmd": wait_for_file_command,
-                }))?,
+                "exec",
+                &format!(
+                    r#"{check_file}
+text("ready");"#
+                ),
             ),
             ev_completed("resp-3"),
         ]),
@@ -1876,10 +1876,9 @@ text("after yield");
     test.submit_turn("wait for resumed file").await?;
 
     let second_request = second_completion.single_request();
-    assert!(
-        second_request
-            .function_call_output_text("call-2")
-            .is_some_and(|output| output.ends_with("ready"))
+    assert_eq!(
+        custom_tool_output_last_non_empty_text(&second_request, "call-2").as_deref(),
+        Some("ready")
     );
     assert_eq!(fs::read_to_string(&resumed_file)?, "resumed");
 
@@ -1944,7 +1943,7 @@ text("token one token two token three token four token five token six token seve
                 "wait",
                 &serde_json::to_string(&serde_json::json!({
                     "cell_id": cell_id.clone(),
-                    "yield_time_ms": 1_000,
+                    "yield_time_ms": GATE_WAIT_MS,
                     "max_tokens": 6,
                 }))?,
             ),
@@ -2152,7 +2151,7 @@ text(circular);
         text_item(&items, /*index*/ 0),
     );
     assert!(text_item(&items, /*index*/ 1).contains("Script error:"));
-    assert!(text_item(&items, /*index*/ 1).contains("Converting circular structure to JSON"));
+    assert!(text_item(&items, /*index*/ 1).contains("TypeError: circular reference"));
 
     Ok(())
 }
@@ -2165,10 +2164,10 @@ async fn code_mode_can_output_images_via_global_helper() -> Result<()> {
     let (_test, second_mock) = run_code_mode_turn(
         &server,
         "use exec to return images",
-        r#"
-image("https://example.com/image.jpg");
-image("data:image/png;base64,AAA");
-"#,
+        &format!(
+            r#"image("data:image/png;base64,{TEST_PNG}", "high");
+image("data:image/png;base64,{TEST_PNG}", "low");"#
+        ),
     )
     .await?;
 
@@ -2192,7 +2191,7 @@ image("data:image/png;base64,AAA");
         items[1],
         serde_json::json!({
             "type": "input_image",
-            "image_url": "https://example.com/image.jpg",
+            "image_url": format!("data:image/png;base64,{TEST_PNG}"),
             "detail": "high"
         }),
     );
@@ -2200,8 +2199,8 @@ image("data:image/png;base64,AAA");
         items[2],
         serde_json::json!({
             "type": "input_image",
-            "image_url": "data:image/png;base64,AAA",
-            "detail": "high"
+            "image_url": format!("data:image/png;base64,{TEST_PNG}"),
+            "detail": "low"
         }),
     );
 
@@ -2220,9 +2219,7 @@ async fn code_mode_can_use_view_image_result_with_image_helper() -> Result<()> {
         });
     let test = builder.build(&server).await?;
 
-    let image_bytes = BASE64_STANDARD.decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
-    )?;
+    let image_bytes = BASE64_STANDARD.decode(TEST_PNG)?;
     let image_path = test.cwd_path().join("code_mode_view_image.png");
     fs::write(&image_path, image_bytes)?;
 
@@ -2651,7 +2648,8 @@ text(JSON.stringify(Object.getOwnPropertyNames(globalThis).sort()));
         "Int16Array",
         "Int32Array",
         "Int8Array",
-        "Intl",
+        "InternalError",
+        "DOMException",
         "Iterator",
         "JSON",
         "Map",
@@ -2670,7 +2668,6 @@ text(JSON.stringify(Object.getOwnPropertyNames(globalThis).sort()));
         "SuppressedError",
         "Symbol",
         "SyntaxError",
-        "Temporal",
         "TypeError",
         "URIError",
         "Uint16Array",
@@ -2680,8 +2677,12 @@ text(JSON.stringify(Object.getOwnPropertyNames(globalThis).sort()));
         "WeakMap",
         "WeakRef",
         "WeakSet",
-        "__codexContentItems",
-        "add_content",
+        "atob",
+        "btoa",
+        "console",
+        "performance",
+        "progress",
+        "queueMicrotask",
         "decodeURI",
         "decodeURIComponent",
         "encodeURI",
@@ -2706,6 +2707,17 @@ text(JSON.stringify(Object.getOwnPropertyNames(globalThis).sort()));
         "unescape",
         "yield_control",
     ];
+    for helper in [
+        "ALL_TOOLS",
+        "tools",
+        "text",
+        "store",
+        "load",
+        "progress",
+        "yield_control",
+    ] {
+        assert!(globals.contains(helper), "missing global {helper}");
+    }
     for g in &globals {
         assert!(
             expected.contains(&g.as_str()),
@@ -2831,8 +2843,8 @@ async fn code_mode_can_call_hidden_dynamic_tools() -> Result<()> {
     test.session_configured = new_thread.session_configured;
 
     let code = r#"
-const tool = ALL_TOOLS.find(({ name }) => name === "codex_app_hidden_dynamic_tool");
-const out = await tools.codex_app_hidden_dynamic_tool({ city: "Paris" });
+const tool = ALL_TOOLS.find(({ name }) => name === "codex_app__hidden_dynamic_tool");
+const out = await tools.codex_app__hidden_dynamic_tool({ city: "Paris" });
 text(
   JSON.stringify({
     name: tool?.name ?? null,
@@ -2937,7 +2949,7 @@ text(
     )?;
     assert_eq!(
         parsed.get("name"),
-        Some(&Value::String("codex_app_hidden_dynamic_tool".to_string()))
+        Some(&Value::String("codex_app__hidden_dynamic_tool".to_string()))
     );
     assert_eq!(
         parsed.get("out"),
@@ -2950,7 +2962,7 @@ text(
             .is_some_and(|description| {
                 description.contains("A hidden dynamic tool.")
                     && description.contains("declare const tools:")
-                    && description.contains("codex_app_hidden_dynamic_tool(args:")
+                    && description.contains("codex_app__hidden_dynamic_tool(args:")
             })
     );
 

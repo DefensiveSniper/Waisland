@@ -86,7 +86,7 @@ struct HomeTimelineView: View {
                                     .padding(.horizontal, Self.hoverBleed)
                                     .background(HomeScrollObserver())
                             }
-                            // 行的悬停底色向两侧各伸 8pt(DeskRowHover),滚动区跟着外扩,圆角才不被裁成直角
+                            // 行的悬停底色向两侧各伸 8pt,滚动区跟着外扩,圆角才不被裁成直角
                             .padding(.horizontal, -Self.hoverBleed)
                             .homeScrollAnchor()
                         }

@@ -281,7 +281,7 @@ struct HomeTimeline: Equatable {
                                       target: todayTarget(item, now: now, calendar: calendar))
             var runKey: String?
             if item.kind == .job, item.id.hasPrefix("job-run:"), let time = item.time {
-                let key = LiveRun.jobKey(jobID: jobID(item), startedAt: time)
+                let key = LiveRun.jobKey(jobID: jobID(item), startedAt: time, runID: item.runID)
                 runKey = key
                 entry.runKey = key
                 if item.running || runs[key] != nil { entry.target = .detail(.run(key: key, title: item.title)) }

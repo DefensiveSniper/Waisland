@@ -20,9 +20,8 @@ final class CitationHoverOverlay {
 
     private weak var textView: SelectableMarkdownTextView?
     private var entries: [Entry] = []
-    private var trackingAreas: [NSTrackingArea] = []
+    private let trackingAreas = TextTrackingAreas(indexKey: "CitationHoverOverlay.index")
     private var trackingAreasDirty = false
-    private static let trackingIndexKey = "CitationHoverOverlay.index"
 
     init(textView: SelectableMarkdownTextView) {
         self.textView = textView
@@ -33,7 +32,7 @@ final class CitationHoverOverlay {
     func reload(from attributedString: NSAttributedString, enabled: Bool) {
         dismiss()
         guard enabled else {
-            removeTrackingAreas()
+            trackingAreas.remove(from: textView)
             entries.removeAll(keepingCapacity: true)
             trackingAreasDirty = false
             return
@@ -44,7 +43,7 @@ final class CitationHoverOverlay {
             layout()
             return
         }
-        removeTrackingAreas()
+        trackingAreas.remove(from: textView)
         entries = next
         trackingAreasDirty = true
         layout()
@@ -55,7 +54,7 @@ final class CitationHoverOverlay {
         guard let textView,
               let layoutManager = textView.layoutManager,
               let container = textView.textContainer, !entries.isEmpty else {
-            if entries.isEmpty { removeTrackingAreas() }
+            if entries.isEmpty { trackingAreas.remove(from: textView) }
             trackingAreasDirty = false
             return
         }
@@ -82,12 +81,12 @@ final class CitationHoverOverlay {
         }
         if changed {
             trackingAreasDirty = false
-            rebuildTrackingAreas()
+            trackingAreas.rebuild(in: textView, frames: entries.lazy.map(\.frame))
         }
     }
 
     func handleMouseEntered(_ event: NSEvent) {
-        guard let index = trackingIndex(from: event), entries.indices.contains(index),
+        guard let index = trackingAreas.index(from: event), entries.indices.contains(index),
               let textView else { return }
         let entry = entries[index]
         let source = CitationSourceStore.shared.source(for: entry.url)
@@ -99,7 +98,7 @@ final class CitationHoverOverlay {
     }
 
     func handleMouseExited(_ event: NSEvent) {
-        guard trackingIndex(from: event) != nil else { return }
+        guard trackingAreas.index(from: event) != nil else { return }
         dismiss()
     }
 
@@ -125,34 +124,6 @@ final class CitationHoverOverlay {
             found.append(Entry(range: range, url: url))
         }
         return found
-    }
-
-    private func rebuildTrackingAreas() {
-        guard let textView else { return }
-        removeTrackingAreas()
-        for (index, entry) in entries.enumerated() where !entry.frame.isEmpty {
-            let area = NSTrackingArea(
-                rect: entry.frame,
-                options: [.mouseEnteredAndExited, .activeAlways],
-                owner: textView,
-                userInfo: [Self.trackingIndexKey: index]
-            )
-            textView.addTrackingArea(area)
-            trackingAreas.append(area)
-        }
-    }
-
-    private func removeTrackingAreas() {
-        guard let textView else {
-            trackingAreas.removeAll()
-            return
-        }
-        for area in trackingAreas { textView.removeTrackingArea(area) }
-        trackingAreas.removeAll(keepingCapacity: true)
-    }
-
-    private func trackingIndex(from event: NSEvent) -> Int? {
-        event.trackingArea?.userInfo?[Self.trackingIndexKey] as? Int
     }
 }
 

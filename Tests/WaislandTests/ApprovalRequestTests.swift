@@ -1,9 +1,7 @@
 import XCTest
 @testable import Waisland
 
-/// 审批卡数据层回归：三类 `*/requestApproval` 的种类归属与正文提炼。
-/// 卡上曾一律显示 `(an action)`——文件改动与权限升级的 params 里没有 `command`
-/// 字段，正文必须另行提炼（见 docs/island-approval-card-gaps.md）。
+/// 审批卡按请求类型提炼正文，文件改动和权限请求需分别解析。
 final class ApprovalRequestTests: XCTestCase {
 
     // MARK: - 方法名 → 审批种类
@@ -12,8 +10,8 @@ final class ApprovalRequestTests: XCTestCase {
         XCTAssertEqual(AppServerBridge.approvalKind(forMethod: "item/commandExecution/requestApproval"), .command)
         XCTAssertEqual(AppServerBridge.approvalKind(forMethod: "item/fileChange/requestApproval"), .fileChange)
         XCTAssertEqual(AppServerBridge.approvalKind(forMethod: "item/permissions/requestApproval"), .permissions)
-        XCTAssertEqual(AppServerBridge.approvalKind(forMethod: "mcpServer/elicitation/request"), .command,
-                       "未知方法按命令类兜底，正文仍取 params.command")
+        XCTAssertNil(AppServerBridge.approvalKind(forMethod: "mcpServer/elicitation/request"))
+        XCTAssertNil(AppServerBridge.approvalKind(forMethod: "item/unknown/requestApproval"))
     }
 
     // MARK: - 文件改动正文

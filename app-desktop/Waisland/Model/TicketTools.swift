@@ -45,7 +45,7 @@ enum TicketTools {
 
     typealias Outcome = EventKitService.Outcome
 
-    /// 不是工单工具返回 nil。`caller` 是发起调用的会话;无头测试入口没有调用方,按主会话对待。
+    /// 工单管理只接受已绑定的主会话，汇报只接受工单自身。
     @MainActor
     static func call(_ name: String, _ args: [String: Any], island: IslandViewModel?,
                      caller: ChatSession?) async -> Outcome? {
@@ -59,7 +59,7 @@ enum TicketTools {
                 }
                 return try botCall(name, args, bot: caller, center: island.center)
             }
-            if let caller, caller.role != .main {
+            guard caller?.role == .main else {
                 throw Failure.forbidden("\(name) 只有主会话能调用。")
             }
             switch name {
@@ -73,28 +73,21 @@ enum TicketTools {
                 }
                 let message = mode == "progress" ? "" : try requireString(args, "message")
                 let disposition = try await island.center.sendToTicket(id, message: message, mode: mode)
-                return ok(["ticket": id, "disposition": disposition, "stage": cluster.stage(id).rawValue,
-                           "queued": cluster.ticket(id)?.inputs.count ?? 0])
+                return ok(["ticket": id, "disposition": disposition, "stage": cluster.stage(id).rawValue])
             case "ticket_read":
                 return try await read(args, cluster: cluster, center: island.center)
             case "ticket_list":
                 return try list(args, cluster: cluster, center: island.center)
             case "ticket_end":
                 let id = try requireString(args, "ticket")
-                guard let t = cluster.ticket(id) else { throw Failure.notFound(id) }
+                guard cluster.ticket(id) != nil else { throw Failure.notFound(id) }
                 let raw = (args["outcome"] as? String) ?? TicketEnd.Outcome.stopped.rawValue
                 guard let outcome = TicketEnd.Outcome(rawValue: raw), outcome != .dropped else {
                     throw Failure.badArgs("outcome 只能是 stopped 或 completed")
                 }
-                // 排着队还没发出去的输入随结束作废,告诉主会话,别以为交代过了
-                let dropped = t.inputs.count
                 island.center.endTicket(id, outcome: outcome, by: .main)
                 var out: [String: Any] = ["ticket": id, "stage": cluster.stage(id).rawValue]
                 if let ended = cluster.ticket(id)?.ended { out["outcome"] = ended.outcome.rawValue }
-                if dropped > 0 {
-                    out["dropped_queued"] = dropped
-                    out["note"] = "还有 \(dropped) 条排队的消息没发出去,随结束作废;要做的话再 ticket_send 给它"
-                }
                 return ok(out)
             default:
                 return nil
@@ -216,6 +209,7 @@ enum TicketTools {
                 "watching": chat.map { c in center.surfaces.contains { $0.selectedChat === c } } ?? false,
                 "last_activity": isoString(t.lastTurnEndedAt ?? t.lastWokenAt),
             ]
+            if let thread = t.thread { item["thread"] = thread }
             if stage.isTurnActive, let started = cluster.turnStartedAt[t.id] {
                 item["elapsed_sec"] = Int(Date().timeIntervalSince(started))
             }
@@ -229,7 +223,6 @@ enum TicketTools {
                 let total = SessionCenter.ticketEntries(chat.messages).count
                 item["unread"] = max(0, total - (t.cursor ?? -1) - 1)
             }
-            if !t.inputs.isEmpty { item["queued"] = t.inputs.count }
             return item
         }
         return ok(["tickets": tickets])

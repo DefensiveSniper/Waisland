@@ -126,11 +126,11 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="eyebrow">WAI 架构 模型能调什么</div>
     <h1>工具面</h1>
     <p>模型每次请求能看到哪些工具、调用时由谁执行,都由工具面决定。它不是一张静态清单:每次采样请求开头,内核按这一轮的 <code>TurnContext</code> 现算一份 <code>ToolRouter</code>,里面一份是发给模型的 <code>ToolSpec</code> 列表,一份是按名字分发的 <code>ToolRegistry</code>。两份出自同一组执行器,一个工具的规格和它的 handler 同源,只有显式标成 <code>Hidden</code> 的工具才会「能执行但模型看不见」。</p>
-    <div class="stamp">按代码核对,基准提交 <code>e8d9cb4</code>,2026 年 11 月 25 日。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,轮次与采样循环在<a href="kernel-session.html">内核会话</a>,工具规格怎么占上下文在<a href="context-engineering.html">上下文工程</a>,信号轮为什么只读在<a href="observation-signal-pipeline.html">观察信号漏斗</a>,科研通工具在<a href="ablesci-mcp-tools.html">科研通 MCP 工具</a>。</div>
+    <div class="stamp">2026 年 12 月 17 日更新。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,轮次与采样循环在<a href="kernel-session.html">内核会话</a>,工具规格怎么占上下文在<a href="context-engineering.html">上下文工程</a>,信号轮为什么只读在<a href="observation-signal-pipeline.html">观察信号漏斗</a>,科研通工具在<a href="ablesci-mcp-tools.html">科研通 MCP 工具</a>。</div>
     <div class="facts">
       <div class="fact"><b>6 种</b><span>ToolSpec 形态</span></div>
       <div class="fact"><b>3 条</b><span>wire 协议:responses、anthropic、chat</span></div>
-      <div class="fact"><b>12 组 52 个</b><span>迁进内核的岛内工具</span></div>
+      <div class="fact"><b>12 组 53 个</b><span>迁进内核的岛内工具</span></div>
       <div class="fact"><b>24 个</b><span>岛 loopback MCP 上的工具</span></div>
       <div class="fact"><b>100</b><span>MCP 工具整批转延迟的阈值</span></div>
       <div class="fact"><b>8</b><span>tool_search 默认返回条数</span></div>
@@ -173,7 +173,7 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td class="num">2</td><td>岛内工具</td><td>十二组,每组一个 <code>features.island_*</code> 开关,见下一节</td><td>岛按会话角色下发开关<div class="refs">spec_plan.rs:796</div></td></tr>
           <tr><td class="num">3</td><td>MCP 资源</td><td><code>list_mcp_resources</code>、<code>list_mcp_resource_templates</code>、<code>read_mcp_resource</code></td><td>本轮有 MCP server 就挂<div class="refs">spec_plan.rs:724</div></td></tr>
           <tr><td class="num">4</td><td>内核工具</td><td><code>computer</code>、<code>update_plan</code>、<code>request_user_input</code>、<code>request_permissions</code>、<code>apply_patch</code>、<code>view_image</code>、<code>send_image</code></td><td><code>computer</code> 要 <code>features.computer_tool</code>(默认开)且不是只读轮;<code>update_plan</code> 无条件;<code>apply_patch</code> 要有环境、模型声明了补丁工具类型、不是只读轮;看图发图只要有环境<div class="refs">spec_plan.rs:735 spec_plan.rs:740 spec_plan.rs:752 spec_plan.rs:773</div></td></tr>
-          <tr><td class="num">5</td><td>协作</td><td>子智能体 v2 六件(派生、发消息、追加任务、等待、关闭、列出),或 v1 五件;<code>spawn_agents_on_csv</code></td><td>岛对所有会话都开 <code>multi_agent_v2</code>;v1 在能用 tool_search 时整组转 <code>Deferred</code>;只读轮不派子智能体。<code>spawn_agents_on_csv</code> 另要 <code>enable_fanout</code> 开关,默认关,岛也不开<div class="refs">spec_plan.rs:860 spec_plan.rs:918 spec_plan.rs:944 AppServerBridge.swift:947</div></td></tr>
+          <tr><td class="num">5</td><td>协作</td><td>子智能体 v2 六件(派生、发消息、追加任务、等待、关闭、列出),或 v1 五件;<code>spawn_agents_on_csv</code></td><td>岛对所有会话都开 <code>multi_agent_v2</code>;v1 在能用 tool_search 时整组转 <code>Deferred</code>;只读轮不派子智能体。<code>spawn_agents_on_csv</code> 另要 <code>enable_fanout</code> 开关,默认关,岛也不开<div class="refs">spec_plan.rs:860 spec_plan.rs:918 spec_plan.rs:944 AppServerBridge+Configuration.swift:230</div></td></tr>
           <tr><td class="num">6</td><td>MCP 工具</td><td>每个工具一个 <code>McpHandler</code>,直接可见或 <code>Deferred</code></td><td>由 <code>build_mcp_tool_exposure</code> 先分好<div class="refs">spec_plan.rs:952 spec_plan.rs:968</div></td></tr>
           <tr><td class="num">7</td><td>扩展</td><td>客户端 <code>web_search</code>、独立 <code>image_gen</code></td><td>各有门槛;撞上已占用的名字(含 exec、wait、tool_search 这些保留名)就跳过<div class="refs">spec_plan.rs:1069 spec_plan.rs:1076</div></td></tr>
           <tr><td class="num">8</td><td>动态工具</td><td>协议下发的 <code>DynamicToolSpec</code></td><td>转不成规格就记错跳过;岛不下发动态工具<div class="refs">spec_plan.rs:978</div></td></tr>
@@ -185,39 +185,40 @@ footer { font-size: 12.5px; color: var(--muted); }
 
   <section id="s-island" aria-labelledby="h-island">
     <h2 id="h-island">内核里的岛内工具</h2>
-    <p>记忆、技能、定时任务、侧聊查阅、会话记忆、工单、凭证、内置浏览器和对用户开口的 <code>tell_user</code> 这几类工具定义在内核 <code>handlers/island_*</code> 里,描述与参数写在 <code>island_specs/&lt;组&gt;.json</code>,用 <code>include_str!</code> 编进内核。对模型它们是不带 namespace 的普通函数;但起止条目和审批卡按 MCP 工具发,server 名固定为 <code>waisland</code>,所以岛上的步骤行、审批卡和历史回放与 loopback MCP 工具走同一套。每个定义带一个审批档:只读、安全写、破坏性,翻译成 MCP 注解后进同一条审批链;只读档的工具允许并发调用。</p>
+    <p>记忆、技能、定时任务、侧聊查阅、会话记忆、工单、凭证、内置浏览器和对用户开口的 <code>tell_user</code> 这几类工具定义在内核 <code>handlers/island_*</code> 里,描述、参数和审批类别写在 <code>app-desktop/tools/runtime/island_specs/&lt;组&gt;.json</code>,内核通过 <code>ISLAND_GROUPS</code> 将功能开关、规格和执行器绑定。桌面从相同规格读取工具归属，角色策略决定可用范围。对模型它们是不带 namespace 的普通函数;但起止条目和审批卡按 MCP 工具发,server 名固定为 <code>waisland</code>,所以岛上的步骤行、审批卡和历史回放与 loopback MCP 工具走同一套。每个定义带一个审批档:只读、安全写、破坏性,翻译成 MCP 注解后进同一条审批链;只读档的工具允许并发调用。</p>
     <div class="refs">island_common.rs:45 island_common.rs:55 island_common.rs:376 mcp_tool_call.rs:276</div>
     <div class="table-scroll">
       <table>
         <thead><tr><th>开关</th><th>工具</th><th>在哪执行</th><th>开给哪些会话</th></tr></thead>
         <tbody>
-          <tr><td><code>island_memory</code></td><td><code>remember</code>、<code>recall</code>、<code>memory_history</code>、<code>wiki_status</code></td><td>内核直接跑 <code>tools/evolve</code> 的 profile.py、recall.py 与 <code>tools/wiki</code> 的 wk_run.py<div class="refs">island_memory.rs:48 island_memory.rs:67</div></td><td>全部</td></tr>
+          <tr><td><code>island_memory</code></td><td><code>remember</code>、<code>recall</code>、<code>memory_history</code>、<code>wiki_status</code>、<code>wiki_withdraw</code></td><td>画像工具独立于摘要注入，内核直接跑 <code>tools/evolve</code> 的 profile.py、recall.py 与 <code>tools/wiki</code> 的 wk_run.py<div class="refs">island_memory.rs:48 island_memory.rs:67</div></td><td>全部</td></tr>
           <tr><td><code>island_skills</code></td><td><code>teach_mode</code>、<code>save_skill</code>、<code>note_skill_run</code>、<code>skill_revise</code></td><td>内核直接跑 <code>tools/skysight</code> 的 teach.py<div class="refs">island_skills.rs:46</div></td><td>全部</td></tr>
-          <tr><td><code>island_jobs</code></td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个由内核读写 <code>~/.wai/jobs/jobs.json</code>:什么时候跑写在 <code>schedule</code>,什么时候不跑写在 <code>constraints</code>,不认识的参数、过去的单次时刻、一次都跑不了的组合一律报错;解不开的记录 <code>jobs_list</code> 照列;<code>jobs_run</code> 要为这次运行开一个新会话,交给岛执行。<code>jobs_add</code> 与 <code>jobs_update</code> 带布尔参数 <code>report</code>(缺省 true):打开时任务交出的结果以 <code>&lt;job_report&gt;</code> 交给主会话转告,关掉时只记在首页;<code>jobs_list</code> 每条都带上它<div class="refs">island_jobs.rs:1203 island_jobs.rs:1528 jobs.json:131</div></td><td>主会话、侧聊、定时任务的运行、后台轮</td></tr>
-          <tr><td><code>island_sidechats</code></td><td><code>list_sidechats</code>、<code>read_sidechat</code></td><td>交给岛执行,开着的侧聊只在岛的内存里<div class="refs">island_forwarded.rs:19</div></td><td>全部</td></tr>
-          <tr><td><code>island_session_memory</code></td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核读写 <code>~/.wai/evolve/sidechats/&lt;线程&gt;/memory.json</code><div class="refs">island_session_memory.rs:283</div></td><td>侧聊、bot</td></tr>
-          <tr><td><code>island_tickets</code></td><td><code>ticket_open</code>、<code>ticket_send</code>、<code>ticket_read</code>、<code>ticket_list</code>、<code>ticket_end</code></td><td>交给岛执行,工单与 bot 进程归岛管<div class="refs">island_forwarded.rs:12</div></td><td>只主会话</td></tr>
+          <tr><td><code>island_jobs</code></td><td><code>jobs_add</code>、<code>jobs_list</code>、<code>jobs_update</code>、<code>jobs_remove</code>、<code>jobs_run</code></td><td>前四个由内核读写 <code>~/.wai/jobs/jobs.json</code>:什么时候跑写在 <code>schedule</code>,什么时候不跑写在 <code>constraints</code>,不认识的参数、过去的单次时刻、一次都跑不了的组合一律报错;解不开的记录 <code>jobs_list</code> 照列;<code>jobs_run</code> 要为这次运行开一个新会话,交给岛执行。<code>jobs_add</code> 与 <code>jobs_update</code> 带布尔参数 <code>report</code>(缺省 true):打开时任务交出的结果以 <code>&lt;job_report&gt;</code> 交给主会话转告,关掉时只记在首页;<code>jobs_list</code> 每条都带上它<div class="refs">island_jobs.rs:1203 island_jobs.rs:1528 jobs.json:131</div></td><td>主会话、侧聊。任务轮只能查自身并更新自己的 scratch</td></tr>
+          <tr><td><code>island_sidechats</code></td><td><code>list_sidechats</code>、<code>read_sidechat</code>、<code>read_session_reference</code></td><td>桌面端核对线程与无痕状态。笔记正文仅填入当轮请求，历史只留来源。</td><td>主会话与侧聊按权限查阅，笔记引用仅主会话可用</td></tr>
+          <tr><td><code>island_session_memory</code></td><td><code>session_memory_read</code>、<code>session_memory_note</code>、<code>session_memory_organize</code></td><td>内核读写 <code>~/.wai/evolve/sidechats/&lt;线程&gt;/memory.json</code><div class="refs">island_session_memory.rs:308</div></td><td>侧聊、科研会话与工单 bot 按线程读写</td></tr>
+          <tr><td><code>island_tickets</code></td><td><code>ticket_open</code>、<code>ticket_send</code>、<code>ticket_read</code>、<code>ticket_list</code>、<code>ticket_end</code></td><td>交给岛执行,工单与 bot 会话归岛管<div class="refs">island_forwarded.rs:12</div></td><td>只主会话</td></tr>
           <tr><td><code>island_bot</code></td><td><code>ticket_report</code>、<code>ticket_handback</code></td><td>交给岛执行<div class="refs">island_forwarded.rs:13</div></td><td>只 bot</td></tr>
           <tr><td><code>island_credentials</code></td><td><code>credential_list</code>、<code>credential_request</code>、<code>credential_save</code></td><td>交给岛执行:密码与 Key 在岛的钥匙串里,取用和保存都在调用方会话里弹凭证卡,用户点了才交出或存下。取用的结果由内核接住,密码与 Key 换成占位符再交给模型(见下面分发流水线里的「凭证占位符」);列表不带密码与 Key<div class="refs">island_credentials.rs:18 credential_vault.rs:108 CredentialTools.swift:16</div></td><td>全部</td></tr>
-          <tr><td><code>island_browser</code></td><td><code>browser_open</code>、<code>browser_tabs</code>、<code>browser_navigate</code>、<code>browser_snapshot</code>、<code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code>、<code>browser_scroll</code>、<code>browser_text</code>、<code>browser_screenshot</code>、<code>browser_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置浏览器里(Chromium 内核,经进程内 DevTools 通道驱动,不开调试端口)。右侧面板的网页标签 WAI 都能看、能操作,用户自己开的也算,<code>browser_tabs</code> 会注明谁开的、用户正在看哪一个。快照是无障碍树一行一个元素,可操作的带编号,内嵌网页(同源的按框单独取,跨域的在各自那一路连接里取)的内容并在父页面那一行下面,链接、图片、视频带地址(懒加载的图读 data-src 一类属性);正文不用 innerText(它不进内嵌网页也不进 shadow DOM),而是沿显示出来的结构自己走,跨域内嵌页先留占位、读完放回原位,末尾列出媒体地址;点击、按键走 CDP 的 Input 域,网页认作真实输入,不动用户的光标。面板收起或标签没选中时浏览器停放在不显示的窗口里,照样能驱动;动作做完连同新快照一起返回<div class="refs">island_forwarded.rs:15 BrowserTools.swift:28 BrowserDriver.swift:141</div></td><td>全部</td></tr>
-          <tr><td><code>island_terminal</code></td><td><code>terminal_open</code>、<code>terminal_tabs</code>、<code>terminal_run</code>、<code>terminal_send_key</code>、<code>terminal_read</code>、<code>terminal_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置终端里(SwiftTerm <code>TerminalView</code> + 独立 <code>LocalProcess</code>),WAI 经 <code>LocalProcess.send</code> 底层写入不抢用户焦点;用户也在终端里直接敲命令、通过 <code>@</code> 引用或选中右键「问 WAI」把终端上下文带进对话。zsh 经只读 <code>ZDOTDIR</code> 集成注入 <code>OSC 133;E/C/D/W</code> 边界标记,按命令将渲染后输出与来源记入 <code>~/.wai/terminal/</code>(受限沙箱里的命令读不到该目录,生成 seatbelt 策略时追加);遇到 <code>sudo</code> 类提权命令、密码等待或用户正在输入时拒绝写入,<code>terminal_run</code> 与 <code>terminal_send_key</code> 每次由内核弹确认卡并全文展示<div class="refs">island_forwarded.rs TerminalTools.swift TerminalSession.swift TerminalRecorder.swift TerminalLogStore.swift</div></td><td>主会话、侧聊(只读轮隐藏)</td></tr>
-          <tr><td><code>island_notify</code></td><td><code>tell_user</code></td><td>内核只回执,不转发岛:主会话与侧聊回「已显示给用户」,定时任务的运行回「已记下这次的结果」。岛从这次调用的条目里取 <code>text</code>,任何轮里都显示成一段正文,不出步骤行。岛发起的通知轮(包裹带 <code>body="hidden"</code>)正文不上屏,模型要对用户说话只有这一条路;定时任务里交出的话由岛按上报开关交给主会话。审批档是只读,任何权限档都不弹卡,观察信号的只读轮里也能用。它是唯一以 <code>DirectModelOnly</code> 暴露的岛内工具:不进 code mode 的 <code>exec</code>,rollout 里总是顶层调用,重建按名字就找得到。侧聊收尾整理的分身看得到它,派发时拒掉<div class="refs">island_notify.rs:15 island_common.rs:428 island_common.rs:71 AppServerBridge.swift:1946</div></td><td>主会话、侧聊、定时任务的运行</td></tr>
+          <tr><td><code>island_browser</code></td><td><code>browser_open</code>、<code>browser_tabs</code>、<code>browser_navigate</code>、<code>browser_snapshot</code>、<code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code>、<code>browser_scroll</code>、<code>browser_text</code>、<code>browser_screenshot</code>、<code>browser_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置浏览器里(Chromium 内核,经进程内 DevTools 通道驱动,不开调试端口)。右侧面板的网页标签 WAI 都能看、能操作,用户自己开的也算,<code>browser_tabs</code> 会注明谁开的、用户正在看哪一个。快照是无障碍树一行一个元素,可操作的带编号,内嵌网页(同源的按框单独取,跨域的在各自那一路连接里取)的内容并在父页面那一行下面,链接、图片、视频带地址(懒加载的图读 data-src 一类属性);正文不用 innerText(它不进内嵌网页也不进 shadow DOM),而是沿显示出来的结构自己走,跨域内嵌页先留占位、读完放回原位,末尾列出媒体地址;点击、按键走 CDP 的 Input 域,网页认作真实输入,不动用户的光标。面板收起或标签没选中时浏览器停放在不显示的窗口里,照样能驱动;点击、填写和按键默认返回回执与标签号，传 <code>snapshot: true</code> 可附带当前快照。滚动默认附快照。打开和导航在主文档可读后返回快照，异步结果按需调用 <code>browser_snapshot</code> 核对结果和刷新编号<div class="refs">island_forwarded.rs:15 BrowserTools.swift:28 BrowserDriver.swift:141</div></td><td>全部</td></tr>
+          <tr><td><code>island_spaces</code></td><td><code>space_create</code>、<code>space_list</code>、<code>space_update</code>、<code>space_delete</code>、<code>space_inspect</code></td><td>内核管理空间，检查页面交给岛</td><td>全部角色</td></tr>
+          <tr><td><code>island_terminal</code></td><td><code>terminal_open</code>、<code>terminal_tabs</code>、<code>terminal_run</code>、<code>terminal_send_key</code>、<code>terminal_read</code>、<code>terminal_close</code></td><td>交给岛执行:标签开在主窗口右侧面板的内置终端里(SwiftTerm <code>TerminalView</code> + 独立 <code>LocalProcess</code>),WAI 经 <code>LocalProcess.send</code> 底层写入不抢用户焦点;用户也在终端里直接敲命令、通过 <code>@</code> 引用或选中右键「问 WAI」把终端上下文带进对话。zsh 经只读 <code>ZDOTDIR</code> 集成注入 <code>OSC 133;E/C/D/W</code> 边界标记,按命令将渲染后输出与来源记入 <code>~/.wai/terminal/</code>(受限沙箱里的命令读不到该目录,生成 seatbelt 策略时追加);遇到 <code>sudo</code> 类提权命令、密码等待或用户正在输入时拒绝写入,<code>terminal_run</code> 与 <code>terminal_send_key</code> 每次由内核弹确认卡并全文展示<div class="refs">island_forwarded.rs TerminalTools.swift TerminalSession.swift TerminalRecorder.swift TerminalLogStore.swift</div></td><td>主会话、侧聊、科研(只读轮隐藏)</td></tr>
+          <tr><td><code>island_notify</code></td><td><code>tell_user</code></td><td>内核只回执,不转发岛:主会话与侧聊回「已显示给用户」,定时任务的运行回「已记下这次的结果」。岛从这次调用的条目里取 <code>text</code>,任何轮里都显示成一段正文,不出步骤行。岛发起的通知轮(包裹带 <code>body="hidden"</code>)正文不上屏,模型要对用户说话只有这一条路;定时任务里交出的话由岛按上报开关交给主会话。审批档是只读,任何权限档都不弹卡,观察信号的只读轮里也能用。它是唯一以 <code>DirectModelOnly</code> 暴露的岛内工具:不进 code mode 的 <code>exec</code>,rollout 里总是顶层调用,重建按名字就找得到。侧聊收尾整理的分身看得到它,派发时拒掉<div class="refs">island_notify.rs:15 island_common.rs:428 island_common.rs:71 AppServerBridge+Steps.swift:212</div></td><td>主会话、侧聊、科研、定时任务的运行</td></tr>
         </tbody>
       </table>
     </div>
-    <p>52 个工具里 20 个只读,28 个安全写,4 个是破坏性的:<code>jobs_remove</code>、<code>space_delete</code>、<code>terminal_run</code>、<code>terminal_send_key</code>。凭证的取用与保存不走内核审批卡,由岛自己弹的凭证卡把关,所以完全控制档下照样会问;内置浏览器的 <code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code> 也不走内核审批卡,由岛按调用方会话的档位弹自己的确认卡:Ask 档每次都问,另外两档只在填写涉及隐私时问(密码框、凭证、银行卡、证件号、短信验证码,看输入框的类型与名字,也看要填的内容是不是卡号或身份证号);只读轮里只有 <code>credential_list</code> 能用。哪个会话开哪几组完全由岛决定:岛起内核时按会话角色(主会话、侧聊、bot、定时任务的运行,或者没有角色的后台轮)下发 <code>-c features.island_*=true</code>,同时用环境变量 <code>WAI_ISLAND_LANE</code> 告诉内核调用方的角色、用 <code>WAI_ISLAND_TOOLS_DIR</code> 指向脚本目录。权限档不开关任何一组,它只影响审批:见<a href="#s-approval">审批与沙箱</a>。</p>
-    <div class="refs">AppServerBridge.swift:388 AppServerBridge.swift:991 AppServerBridge.swift:852 AppServerBridge.swift:854 spec_plan.rs:796</div>
+    <p>53 个工具里 21 个只读,28 个安全写,4 个是破坏性的:<code>jobs_remove</code>、<code>space_delete</code>、<code>terminal_run</code>、<code>terminal_send_key</code>。凭证的取用与保存不走内核审批卡,由岛自己弹的凭证卡把关,所以完全控制档下照样会问;内置浏览器的 <code>browser_click</code>、<code>browser_fill</code>、<code>browser_press</code> 也不走内核审批卡,由岛按调用方会话的档位弹自己的确认卡:Ask 档每次都问,另外两档只在填写涉及隐私时问(密码框、凭证、银行卡、证件号、短信验证码,看输入框的类型与名字,也看要填的内容是不是卡号或身份证号);观察信号轮只允许明确列出的查询与通知。桌面桥在创建、恢复和派生线程时下发 <code>island_lane</code> 和各组开关。脚本目录由进程环境提供。权限档不开关任何一组,它只影响审批:见<a href="#s-approval">审批与沙箱</a>。</p>
+    <div class="refs">AppServerBridge+Configuration.swift:133 AppServerBridge+Configuration.swift:217 spec_plan.rs:1187 island_common.rs:227</div>
     <h3>要岛执行的那几个怎么回到岛</h3>
-    <p>侧聊查阅、工单、bot 汇报、凭证、内置浏览器和 <code>jobs_run</code> 的执行对象只在岛那边,内核只出定义、审批和条目。handler 把回复通道挂到当前轮上(和动态工具共用一张待回复表),发一个 <code>IslandToolCallRequest</code> 事件;app-server 把它转成服务端请求 <code>island/tool/call</code> 发给岛;岛按本进程绑定的会话 key 认出调用方,跑完回 <code>contentItems</code> 和 <code>success</code>。这一轮被中止时,待回复通道随之作废,模型拿到「岛没有接住这次调用」。</p>
+    <p>侧聊查阅、工单、bot 汇报、凭证、内置浏览器和 <code>jobs_run</code> 的执行对象只在岛那边,内核只出定义、审批和条目。handler 把回复通道挂到当前轮上(和动态工具共用一张待回复表),发一个 <code>IslandToolCallRequest</code> 事件;app-server 把它转成服务端请求 <code>island/tool/call</code> 发给岛;岛按线程所属桥绑定的会话 key 认出调用方,跑完回 <code>contentItems</code> 和 <code>success</code>。这一轮被中止时,待回复通道随之作废,模型拿到「岛没有接住这次调用」。</p>
     <figure data-graph="island"></figure>
   </section>
 
   <section id="s-mcp" aria-labelledby="h-mcp">
     <h2 id="h-mcp">MCP 与连接器</h2>
     <p>内核里的 MCP 工具来自两处:岛自己的 loopback MCP server,和用户在 <code>~/.wai/config.toml</code> 的 <code>[mcp_servers]</code> 里配的外部连接器。两者在内核眼里一样:每个工具包成只含一个函数的 <code>Namespace</code> 规格,装配末尾按 namespace 合并成一块、组内按工具名排序、空描述填默认文案。外部连接器对所有会话都挂,主会话也能直接调它们的工具。</p>
-    <div class="refs">handlers/mcp.rs:218 handlers/mcp.rs:237 spec_plan.rs:575 AppServerBridge.swift:902</div>
+    <div class="refs">handlers/mcp.rs:218 handlers/mcp.rs:237 spec_plan.rs:575 AppServerBridge+Configuration.swift:245</div>
     <div class="bounds">
-      <div class="bound"><h3>岛的 loopback MCP</h3><p>岛给每个会话一个带会话 key 的地址 <code>/mcp/s/&lt;key&gt;</code>,工具据此认出调用方。上面挂 24 个工具:10 个日历与提醒、7 个科研通、3 个知识库、4 个 AX 唤醒名单。注解在岛侧一张表里登记,漏登记的工具回落到「每次都问」。</p><div class="refs">AppServerBridge.swift:901 EventKitHTTPServer.swift:119 EventKitHTTPServer.swift:323 EventKitHTTPServer.swift:370</div></div>
+      <div class="bound"><h3>岛的 loopback MCP</h3><p>岛给每个会话一个带会话 key 的地址 <code>/mcp/s/&lt;key&gt;</code>,工具据此认出调用方。上面挂 24 个工具:10 个日历与提醒、7 个科研通、3 个知识库、4 个 AX 唤醒名单。日历与提醒、知识库和 AX 工具把审批注解写在定义旁。公开列表决定 HTTP 可以调用哪些工具。</p><div class="refs">AppServerBridge+Configuration.swift:245 EventKitHTTPServer.swift:119 EventKitHTTPServer.swift:338 EventKitHTTPServer.swift:370</div></div>
       <div class="bound"><h3>给本机其他智能体的口</h3><p><code>/mcp/wiki</code> 只暴露知识库三件套,给同机的 Claude Code、Codex CLI 用。两个地址都只监听回环,没有令牌校验。</p><div class="refs">EventKitHTTPServer.swift:127</div></div>
       <div class="bound"><h3>满 100 件整批转延迟</h3><p>能用 tool_search 时,MCP 工具数到 100 件(或开了强制延迟开关),所有 MCP 工具从直接可见转为 <code>Deferred</code>,模型只剩一个 <code>tool_search</code> 入口。</p><div class="refs">mcp_tool_exposure.rs:11 mcp_tool_exposure.rs:33 session/turn.rs:1061</div></div>
       <div class="bound"><h3>只读注解决定能否并发</h3><p>MCP handler 的并发许可取 server 声明的并发能力或工具的 <code>readOnlyHint</code>;声明只读的工具才拿读锁并发跑,其余独占。</p><div class="refs">handlers/mcp.rs:69</div></div>
@@ -335,14 +336,15 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>岛的权限档</th><th>approval policy 与沙箱</th><th>对 MCP 与岛内工具意味着什么</th></tr></thead>
         <tbody>
-          <tr><td>Ask</td><td><code>untrusted</code>,只读沙箱</td><td>破坏性的和没标注的弹卡,只读与安全写直接跑</td></tr>
-          <tr><td>Auto</td><td><code>on-request</code>,工作区可写</td><td>同上</td></tr>
+          <tr><td>Ask</td><td><code>untrusted</code>,只读沙箱</td><td>默认只读，写入按次确认。浏览器和凭证使用专属确认卡</td></tr>
+          <tr><td>Execut</td><td><code>on-request</code>，工作目录通常是用户主目录</td><td>自主执行，操作本机应用前按次确认</td></tr>
           <tr><td>Bypass</td><td><code>never</code>,全盘可写</td><td>自动批准;只有单个工具显式配了 <code>prompt</code> 时仍弹卡</td></tr>
         </tbody>
       </table>
     </div>
-    <div class="refs">AppServerBridge.swift:721 wai-mcp/src/mcp/mod.rs:69 mcp_tool_call.rs:2080</div>
+    <div class="refs">AppServerBridge+Configuration.swift:206 wai-mcp/src/mcp/mod.rs:69 mcp_tool_call.rs:2080</div>
     <p>岛内工具的注解就是从审批档翻译来的:安全写同时标 <code>destructiveHint=false</code> 和 <code>openWorldHint=false</code>,因为 <code>openWorldHint</code> 缺省按真算,且与破坏性取或,写类工具两个都要标才不问。科研通工具全部标成不走内核审批,发布与采纳的确认卡由岛按调用方的档位自己弹,细节见<a href="ablesci-mcp-tools.html">科研通 MCP 工具</a>。内置浏览器的点击、填写、按键也一样:内核不问,岛按档位弹确认卡,Ask 档每次都问,另外两档只在填写涉及隐私时问。</p>
+    <p>桌面和内核共用 <code>island_policy.json</code>。工具注册与派发都检查角色。子智能体沿用父会话的执行上限，管理工具只向对应根会话开放。后台纯文本线程的工具表为空。权限档在起轮时确定，Bypass 仍遵循角色、回合和资源归属限制。</p>
     <h3>命令类工具的编排</h3>
     <ol class="walk">
       <li>先问工具自己要不要审批,没有意见就按 approval policy 与文件系统沙箱推一个缺省:<code>never</code> 不问,<code>untrusted</code> 总问,<code>on-request</code> 在受限沙箱下问。批准过的命令按键记进会话缓存,同一会话再遇到全部命中的就不再问。</li>
@@ -355,11 +357,11 @@ footer { font-size: 12.5px; color: var(--muted); }
   <section id="s-readonly" aria-labelledby="h-readonly">
     <h2 id="h-readonly">只读轮</h2>
     <p>观察信号轮把屏幕上筛过的一件事交给主会话,这一轮只许看不许写。岛在 <code>turn/start</code> 里带 <code>readOnlyTools: true</code>,同时把审批策略与权限压到 Ask 档;内核把它记成 <code>TurnContext.read_only_tools</code>,在装配期拿掉一批工具,在调用期再拦一道。</p>
-    <div class="refs">AppServerBridge.swift:2334 turn_processor.rs:379 turn_context.rs:95</div>
+    <div class="refs">AppServerBridge+Configuration.swift:313 turn_processor.rs:379 turn_context.rs:95</div>
     <div class="bounds">
-      <div class="bound"><h3>装配期拿掉</h3><p>hosted 搜索与生图、shell 家族、<code>computer</code>、<code>apply_patch</code>、子智能体、客户端 <code>web_search</code> 与独立 <code>image_gen</code>。</p><div class="refs">spec_plan.rs:270 spec_plan.rs:680 spec_plan.rs:735 spec_plan.rs:754 spec_plan.rs:860 spec_plan.rs:1072 spec_plan.rs:1078</div></div>
+      <div class="bound"><h3>装配期</h3><p>移除托管搜索和生图。客户端工具表保留，以复用请求前缀。</p></div>
       <div class="bound"><h3>调用期拒绝</h3><p>MCP 工具与岛内工具没有 <code>readOnlyHint</code> 的一律拒绝,无视所有自动批准,连本会话记住过的批准也不算。拒绝文本让模型先问用户、按用户回话再做。</p><div class="refs">mcp_tool_call.rs:1166</div></div>
-      <div class="bound"><h3>没有拦的</h3><p><code>update_plan</code>、<code>request_user_input</code>、<code>view_image</code>、<code>send_image</code>、MCP 资源工具、<code>tool_search</code>,以及 code mode 开着时的 exec 与 wait,照常在工具面上。MCP 与岛内工具也都还在工具面上,exec 程序里也调得到,只是没有只读标注的会在调用时被拒。岛这一侧把这一轮弹来的命令审批与 MCP 征询一律回拒绝。</p><div class="refs">AppServerBridge.swift:1331 AppServerBridge.swift:1455</div></div>
+      <div class="bound"><h3>信号轮可用范围</h3><p>仅允许工具发现、查看图片、更新计划、明确列出的岛内查询与通知，以及标记为只读的 MCP 调用。桌面端拒绝信号轮的审批和提问。</p></div>
     </div>
   </section>
 
@@ -457,8 +459,8 @@ footer { font-size: 12.5px; color: var(--muted); }
       <table>
         <thead><tr><th>改动</th><th>连带</th></tr></thead>
         <tbody>
-          <tr><td>新增一个岛内工具</td><td>写进 <code>island_specs/&lt;组&gt;.json</code>(带审批档),在该组的 <code>call</code> 里接上;要岛执行的,在岛的 <code>callTool</code> 里加分支;新开一组还要加 feature 和岛的 <code>islandToolFeatures</code><div class="refs">island_common.rs:72 spec_plan.rs:821 EventKitHTTPServer.swift:479</div></td></tr>
-          <tr><td>新增一个 loopback MCP 工具</td><td>岛侧工具表加定义,注解表必须登记,否则每次都问<div class="refs">EventKitHTTPServer.swift:323</div></td></tr>
+          <tr><td>新增一个岛内工具</td><td>写进 <code>island_specs/&lt;组&gt;.json</code>(带审批档),在该组的 <code>call</code> 里接上;要岛执行的,在 <code>DesktopToolDispatcher</code> 对应的执行器中实现。新增分组同时登记 feature、内核注册表与角色策略<div class="refs">island_common.rs:109 spec_plan.rs:1155 DesktopToolDispatcher.swift:9</div></td></tr>
+          <tr><td>新增一个 loopback MCP 工具</td><td>在工具定义中声明参数与审批注解，核对公开列表与实际分发<div class="refs">EventKitHTTPServer.swift:338</div></td></tr>
           <tr><td>新增内建工具</td><td><code>handlers/</code> 实现,<code>spec_plan.rs</code> 对应的 <code>add_*</code> 注册,并过一遍 <code>wai/models-manager/prompt.md</code>,否则提示词层不知道它</td></tr>
           <tr><td>改工具描述或入参 schema</td><td>直接改变每次请求的固定开销;code mode 下还会经 TS 渲染放大</td></tr>
           <tr><td>改暴露度</td><td>用 <code>override_tool_exposure</code> 包一层,不改 handler 本身</td></tr>
@@ -929,9 +931,9 @@ var GRAPHS = {
       { id: "as", kind: "kernel", label: "app-server", sub: "事件转发",
         what: ["把 `IslandToolCallRequest` 转成服务端请求 `island/tool/call`。", "不另出条目;收到回复后按 call id 投回内核。"], refs: ["bespoke_event_handling.rs:671", "src/protocol/common.rs:1090"] },
       { id: "isl", kind: "island", label: "岛的桥", sub: "AppServerBridge",
-        what: ["按本进程绑定的会话 key 认出调用方。", "子智能体线程也算在开它的会话名下。"], refs: ["AppServerBridge.swift:1108", "AppServerBridge.swift:1427"] },
-      { id: "svc", kind: "island", label: "岛内执行", sub: "callTool 按会话认",
-        what: ["和 loopback MCP 共用同一个入口;工单、侧聊查阅、`jobs_run` 在这里执行。"], refs: ["EventKitHTTPServer.swift:479", "EventKitHTTPServer.swift:486"] }
+        what: ["按线程所属桥绑定的会话 key 认出调用方。", "子智能体线程也算在开它的会话名下。"], refs: ["AppServerBridge.swift:497", "AppServerBridge+Interaction.swift:115"] },
+      { id: "svc", kind: "island", label: "岛内执行", sub: "按会话校验身份",
+        what: ["和 loopback MCP 共用同一个入口;工单、侧聊查阅、`jobs_run` 在这里执行。"], refs: ["DesktopToolDispatcher.swift:9", "EventKitHTTPServer.swift:427"] }
     ],
     msgs: [
       { from: "model", to: "kh", label: "ticket_send 等调用", note: "模型调一个要岛执行的工具,比如 `ticket_send`。" },
@@ -939,7 +941,7 @@ var GRAPHS = {
       { from: "kh", to: "kh", label: "挂 pending 通道", note: "把回复通道挂到当前轮,和动态工具共用一张待回复表;没有进行中的轮次就直接回失败。" },
       { from: "kh", to: "as", label: "IslandToolCallRequest", gap: 10, note: "发事件,带 call id、轮次 id、工具名与参数。" },
       { from: "as", to: "isl", label: "island/tool/call", note: "app-server 转成服务端请求发给岛。" },
-      { from: "isl", to: "svc", label: "按会话 key 执行", note: "岛按会话 key 认出调用方,交给 `callTool` 执行。" },
+      { from: "isl", to: "svc", label: "按会话 key 执行", note: "岛按会话 key 认出调用方,交给 `DesktopToolDispatcher` 执行。" },
       { from: "svc", to: "isl", label: "Outcome", style: "dashed", note: "执行结果:成功与否加一段文本。" },
       { from: "isl", to: "as", label: "contentItems", style: "dashed", note: "回 `contentItems` 与 `success`。" },
       { from: "as", to: "kh", label: "按 call id 投回", style: "dashed", note: "app-server 按 call id 投回内核等着的通道;轮次被中止时通道作废。" },
@@ -962,7 +964,7 @@ var GRAPHS = {
       { id: "none", c: 0, r: 1, kind: "det", label: "不挂搜索", sub: "两种都不挂",
         what: ["模型面前没有任何搜索工具。"], refs: ["spec_plan.rs:1069"] },
       { id: "flag", c: 1, r: 1, kind: "decide", label: "扩展搜索准入?", sub: "Gemini 或开关开",
-        what: ["Gemini 模型与 Responses Lite 模型不用客户端开关也放行;其余模型看设置里的联网搜索开关。", "与 hosted 严格互斥:hosted 成立时这里恒为假。"], refs: ["spec_plan.rs:664", "spec_plan.rs:671", "AppServerBridge.swift:936"] },
+        what: ["Gemini 模型与 Responses Lite 模型不用客户端开关也放行;其余模型看设置里的联网搜索开关。", "与 hosted 严格互斥:hosted 成立时这里恒为假。"], refs: ["spec_plan.rs:664", "spec_plan.rs:671", "AppServerBridge+Configuration.swift:247"] },
       { id: "prov", c: 1, r: 2, kind: "decide", label: "官方 OpenAI?", sub: "provider.is_openai()",
         what: ["扩展按 provider 与当前轮模型选后端;三条 wire 都能用。"], refs: ["web-search/src/extension.rs:139"] },
       { id: "up", c: 0, r: 2, kind: "ext", label: "上游检索", sub: "加密结果原样回",
@@ -1132,17 +1134,17 @@ var GRAPHS = {
       { id: "deny", c: 2, r: 0, kind: "det", label: "拒绝,回给模型", sub: "Decline",
         what: ["发跳过条目,拒绝文本作为工具结果回给模型。"], refs: ["mcp_tool_call.rs:346"] },
       { id: "auto", c: 1, r: 1, kind: "decide", label: "全权档自动批?", sub: "never 且全盘可写",
-        what: ["单个工具配了 `approve` 直接批;配了 `prompt` 一定问。", "否则要 approval policy 为 never 且文件系统全盘可写,即岛的 Bypass 档。"], refs: ["mcp_tool_call.rs:1180", "wai-mcp/src/mcp/mod.rs:69"] },
+        what: ["Ask 写入按次确认，其余调用按工具设置判断。显式 prompt 保留确认。", "否则要 approval policy 为 never 且文件系统全盘可写,即岛的 Bypass 档。"], refs: ["mcp_tool_call.rs:1180", "wai-mcp/src/mcp/mod.rs:69"] },
       { id: "run", c: 2, r: 2, kind: "kernel", label: "执行工具", sub: "不弹卡",
         what: ["MCP 工具转发给 server;岛内工具跑本组的 `call`。"], refs: ["mcp_tool_call.rs:361"] },
-      { id: "need", c: 1, r: 2, kind: "decide", label: "注解要求审批?", sub: "破坏性或没标注",
-        what: ["标了破坏性就要;标了只读就不要;否则破坏性与开放世界任一缺省为真就要。"], refs: ["mcp_tool_call.rs:1190", "mcp_tool_call.rs:2080"] },
+      { id: "need", c: 1, r: 2, kind: "decide", label: "需要审批？", sub: "档位与工具注解",
+        what: ["Ask 写入按次询问，其余按破坏性、只读与开放世界注解决定。"], refs: ["mcp_tool_call.rs:1190", "mcp_tool_call.rs:2080"] },
       { id: "mem", c: 1, r: 3, kind: "decide", label: "本会话批过?", sub: "AcceptForSession",
-        what: ["按 server 与工具记的会话级批准。"], refs: ["mcp_tool_call.rs:1199"] },
+        what: ["单次确认独立于已记住的会话批准。"], refs: ["mcp_tool_call.rs:1199"] },
       { id: "hook", c: 1, r: 4, kind: "decide", label: "权限钩子?", sub: "PermissionRequest",
-        what: ["钩子可以直接放行或拒绝;没有意见才往下走。"], refs: ["mcp_tool_call.rs:1204"] },
+        what: ["单次授权时保留钩子的拒绝决定，放行仍需用户确认。"], refs: ["mcp_tool_call.rs:1204"] },
       { id: "card", c: 1, r: 5, kind: "island", label: "审批卡", sub: "征询卡或提问卡",
-        what: ["配了 guardian 审查就交给它;开了征询走 MCP 征询卡,否则走提问卡。", "岛在信号轮里对征询一律回拒绝。"], refs: ["mcp_tool_call.rs:1234", "mcp_tool_call.rs:1283", "AppServerBridge.swift:1455"] },
+        what: ["配了 guardian 审查就交给它;开了征询走 MCP 征询卡,否则走提问卡。", "岛在信号轮里对征询一律回拒绝。"], refs: ["mcp_tool_call.rs:1234", "mcp_tool_call.rs:1283", "AppServerBridge+Interaction.swift:163"] },
       { id: "res", c: 2, r: 5, kind: "det", label: "按选择执行或拒绝", sub: "可记到会话或配置",
         what: ["「本会话都允许」记进会话,「记住」写进配置。"], refs: ["mcp_tool_call.rs:1899"] }
     ],
@@ -1162,10 +1164,10 @@ var GRAPHS = {
     ],
     steps: [
       { text: "只读轮先拦:没有只读标注的工具直接拒绝。", nodes: ["call", "ro", "deny"], key: "ro" },
-      { text: "Bypass 档(never 加全盘可写)自动批准。", nodes: ["ro", "auto", "run"], key: "auto" },
-      { text: "注解不要求审批的直接执行:只读与安全写都在这里放行。", nodes: ["auto", "need", "run"], edges: ["auto>need", "need>run"], key: "need" },
-      { text: "本会话已经批过的直接执行。", nodes: ["need", "mem", "run"], edges: ["need>mem", "mem>run"], key: "mem" },
-      { text: "权限钩子可以直接放行或拒绝。", nodes: ["mem", "hook", "run"], edges: ["mem>hook", "hook>run"], key: "hook" },
+      { text: "Bypass 按工具的显式确认设置决定是否自动批准。", nodes: ["ro", "auto", "run"], key: "auto" },
+      { text: "档位与注解均允许时直接执行。", nodes: ["auto", "need", "run"], edges: ["auto>need", "need>run"], key: "need" },
+      { text: "允许复用批准时，查询本会话的授权记录。", nodes: ["need", "mem", "run"], edges: ["need>mem", "mem>run"], key: "mem" },
+      { text: "需要用户单次确认时，权限钩子只能拒绝或转交用户。", nodes: ["mem", "hook", "run"], edges: ["mem>hook", "hook>run"], key: "hook" },
       { text: "都没定下来才弹卡,按用户的选择执行或拒绝。", nodes: ["hook", "card", "res"], key: "card" }
     ]
   },

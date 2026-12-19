@@ -1,96 +1,155 @@
+<h1 align="center"><a name="waisland"></a><img src="media/waisland-banner.png" width="100%" alt="Waisland" /></h1>
+
 <div align="center">
 
-<img src="media/logo.png" width="112" alt="Waisland" />
+**A personal AI agent that lives in your Mac’s notch.**
 
-# Waisland
+It remembers your Wednesday swim and helps you find that trail you forgot to bookmark over lunch.
 
-**A Spotlight-style AI agent in your Mac's notch that uses your apps and your browser for you.**
+[**Quick Start**](#quick-start) · [Gallery](#gallery) · [Features](#features) · [Privacy](#permissions--privacy) · [中文](README.zh-CN.md)
 
-Press `⌥Space` and Waisland drops out of the notch. Say what you want in one line, and the agent does the work.
-
-**Computer use that leaves your Mac to you.** The agent drives native apps through the accessibility tree.
-It wakes the hidden AX tree of Electron, Chromium, CEF and Flutter apps, so chat clients and editors become
-readable too. Clicks and keys go to the target app in the background. Your cursor and your front app stay
-where they are. Apps without a usable tree fall back to vision grounding.
-
-**Browser use on a self-built Chromium.** The built-in browser is CEF, compiled with H.264/AAC decoding.
-The agent drives it through an in-process DevTools channel, with no extension and no debugging port. It reads
-page snapshots, clicks, fills forms, and fills saved logins after you approve.
-
-**It knows you.** Long-term memory with embedding search, a wiki of your projects, SkySight activity rollups
-and session logs give the agent context about you. A Finder-like file panel, terminals, scheduled tasks, an
-iPhone app and an Apple Watch app share the same sessions.
-
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000?logo=apple&logoColor=white)](#requirements)
-[![iOS 26 · watchOS 26](https://img.shields.io/badge/iOS%20%C2%B7%20watchOS-26-000?logo=apple&logoColor=white)](#iphone-and-apple-watch)
-[![Swift 6.1](https://img.shields.io/badge/Swift-6.1-F05138?logo=swift&logoColor=white)](Package.swift)
-[![Rust kernel](https://img.shields.io/badge/kernel-Rust-CE422B?logo=rust&logoColor=white)](wai/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-alpha-orange)](#status)
-
-[Quick Start](#quick-start) · [Gallery](#gallery) · [Architecture](#architecture) · [Privacy](#permissions--privacy) · [中文文档](README.zh-CN.md)
-
-<br />
-
-<img src="media/island-collapsed.gif" width="760" alt="The island collapsed in the notch, with background session dots" />
-
-<img src="media/island-expanded.gif" width="760" alt="The island expanded: session strip, streaming reply, composer" />
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-00558C?logo=apple&logoColor=white&labelColor=13294B)](#requirements)
+[![iOS 26 · watchOS 26](https://img.shields.io/badge/iOS%20%C2%B7%20watchOS-26-00558C?labelColor=13294B)](#mobile-apps-and-relay)
+[![Alpha](https://img.shields.io/badge/status-alpha-FFA300?labelColor=13294B)](#quick-start)
 
 </div>
 
----
+## Gallery
 
-## Why Waisland
+### “Find an evening for the exhibition. Keep my swim night free.”
 
-**It doesn't steal focus.** The island is a non-activating `NSPanel` that overrides
-`canBecomeKey`. You type into it while your current app stays frontmost and keeps its
-cursor — no window switch, no lost context.
+Press <kbd>⌥</kbd> <kbd>Space</kbd> to expand the notch, type your request and press <kbd>Return</kbd>. Waisland checks your calendar, keeps Wednesday free for your swim and adds the exhibition for Thursday at 6:30 pm. Press <kbd>Esc</kbd> to tuck Waisland away.
 
-**The kernel is bundled, not remote.** `wai-app-server` ships inside the app bundle and is co-signed with it, so it inherits Waisland's TCC grants. That is the only way an agent can genuinely
-use Accessibility and Screen Recording on macOS.
+![The notch expands for a typed request. Waisland confirms the exhibition for Thursday at 6:30 pm, then Esc collapses the notch.](media/island-expanded.gif)
 
-**It has hands.** Beyond `shell` and file patching, the `computer` tool moves the mouse,
-types keys, and reads the accessibility tree. Apps without a usable AX tree fall back to
-vision-based grounding (YOLO + macOS Vision OCR). The agent also drives its own Chromium
-browser and terminal tabs in the desktop window.
+### “Build me an AI news Space and update it every weekday at 10 am.”
 
-**Your data lives on the machine.** Memory, skills, activity rollups and the vector store
-are stored in `~/.wai`. Data leaves the Mac only for endpoints you configure — see
-[what goes out](#what-leaves-the-mac).
+Send this in a new chat. WAI creates a Space and sets up a **scheduled task**. Click the link in the reply to open the dashboard. You can return to it anytime from **Spaces** in the sidebar.
 
----
+WAI checks official updates from DeepSeek, Anthropic, OpenAI and Google, adds posts with Chinese summaries and only notifies you when there’s news. Click a company to filter the feed or a headline to read the original.
+
+![A new chat shows the request and WAI’s confirmation of the schedule. A click on the link in the reply opens the AI news dashboard, then the view zooms in.](media/space-ai-news.gif)
+
+### “What was that trail I looked at over lunch yesterday?”
+
+With **SkySight** enabled, WAI can look through your daily recap. You read about two hikes over lunch, Nine Creeks and Baoshi Hill. A note about packing dry socks points to Nine Creeks. You confirm the guess and ask WAI to remind you to pack them at 8 am on Saturday.
+
+![In a new chat, WAI checks yesterday’s activity, daily recap and notes one step at a time. After you confirm Nine Creeks, WAI checks existing reminders and adds one for Saturday at 8 am.](media/daily-recall.gif)
+
+### “What do you remember about me?”
+
+You plan your week on Sunday evenings, like the conclusion up front and keep ideas in Obsidian. Click a star in the **memory graph** to inspect a preference. Remove individual entries in Settings ▸ 学到的关于我, or start an incognito side chat for something personal.
+
+![The memory graph connects your preferences, communication style, tools and current interests](media/memory-graph.png)
+
+### “What needs a decision from me?”
+
+Kawaramachi or Gion for your Kyoto stay? Save the spring travel checklist to your wiki? Home puts open questions first. Below them, one timeline shows your morning brief, a trail search in progress, film pickup and tonight’s swim.
+
+![Deferring a Kyoto walking route and adding a travel checklist to the wiki from Home](media/desktop-home.gif)
+
+### “Ask the pottery studio if they have two spots on Saturday.”
+
+With an email tool connected, Waisland drafts the message on your Mac. Already out the door? Check the recipient and message on your iPhone, or send or decline it from your Apple Watch.
+
+<p align="center">
+  <img src="media/mobile-iphone.png" width="260" align="middle" alt="iPhone showing a pottery class email preview and two Kyoto accommodation options" />
+  <img src="media/mobile-watch.png" width="272" align="middle" alt="Apple Watch showing the same recipient, message preview and approval buttons" />
+</p>
+
+<sub>The news dashboard shows public posts from a working Space. The sample conversations and personal data are fictional. SkySight is opt-in. Mobile access requires pairing and a [self-hosted relay](#mobile-apps-and-relay). [See what leaves your Mac](#what-leaves-the-mac).</sub>
+
+## Quick Start
+
+Waisland is in **alpha**. Signed releases are not yet available. Build from source and bring your own model provider or compatible gateway. The app UI is currently in Chinese.
+
+### Requirements
+
+- macOS 14 or later, the [Swift 6.1](https://swift.org) toolchain (Xcode command line tools) and [stable Rust](https://rustup.rs).
+- An endpoint and API key for OpenAI Chat Completions, OpenAI Responses or Anthropic Messages.
+- For the optional browser, an Apple Silicon Mac, the [GitHub CLI](https://cli.github.com) signed in, CMake and Ninja.
+
+### Build and run
+
+**1. Clone the repository and set the app identity.**
+
+```bash
+git clone https://github.com/DefensiveSniper/Waisland.git
+cd Waisland
+cp waisland.env.example waisland.env
+```
+
+Edit `waisland.env` and set `WAISLAND_BUNDLE_ID` to your own [reverse-domain identifier](#deployment-identity).
+
+**2. Set up signing and the optional browser.**
+
+Create a local signing identity once per Mac so permissions survive rebuilds.
+
+```bash
+./tools/make-signing-cert.sh
+```
+
+To enable the built-in browser, run `./tools/fetch-cef.sh` before building the app. It fetches [Chromium with media codecs](https://github.com/DefensiveSniper/wai-cef).
+
+**3. Build the kernel and launch the app.**
+
+```bash
+(cd wai && cargo build --profile release-fast -p wai-app-server)
+WAI_HELPER_PROFILE=release-fast ./run.sh
+```
+
+### First run
+
+1. In *System Settings ▸ Privacy & Security*, grant **WAI** Accessibility and Screen Recording permissions, then restart the app.
+2. Press <kbd>⌥</kbd> <kbd>Space</kbd> and type `/` to open Settings. Under **模型** (Models), add your provider, endpoint and API key. Waisland stores the key in the macOS Keychain.
+3. Try “What’s left on my schedule today?” Grant access to Calendar and Reminders when prompted. Press <kbd>⌘</kbd> <kbd>0</kbd> to open the full conversation.
+
+<p align="center">
+  <img src="media/island-collapsed.gif" width="860" alt="WAI in the menu bar showing a schedule being organized and session status dots" />
+  <br />
+  <sub>Close the desktop window and WAI stays in the notch. Blue means running, amber needs your input, green means a new reply.</sub>
+</p>
 
 ## Features
 
-### The island
+Waisland keeps personal memory, a project wiki and conversation history on your Mac. It can send clicks and keystrokes to background apps while you keep working, and browse in its own Chromium window through an in-process DevTools connection.
 
-| | |
+<details>
+<summary><strong>The island · keyboard shortcuts</strong></summary>
+
+| Feature | How it works |
 |---|---|
 | **Notch-docked shell** | Collapses to a pill in the notch, expands to a composer, expands again while answering — one window that resizes across three states |
 | **Global summon** | `⌥Space` to summon, `Esc` to collapse, `⌘T` / `⌘W` to open and close sessions, `⌘1…⌘5` to jump between them — rebindable in Settings |
 
-### Desktop window
+</details>
+
+<details>
+<summary><strong>Desktop · sessions, browser, files and terminal</strong></summary>
 
 Press `⌘0` while the island is focused, or open Settings, to bring up the main window. While it is open,
 Waisland shows a Dock icon; when you close it, the app goes back to the island alone.
 
-| | |
+| Feature | How it works |
 |---|---|
 | **Home** | A single timeline: what needs you (approvals, questions, failed runs), what is running, and the last seven days. Scheduled runs and background work open step by step in the right panel |
 | **Main session & side chats** | One long-lived main session plus side chats you can pin, rename, archive and search. The main session hands over to a fresh thread after six idle hours |
 | **Incognito** | A side chat that is not remembered; `/memories` turns memory off from that point in any chat |
-| **Right panel** | Tabs for a built-in browser, files, and terminals. Drag to reorder, drag wider to take over the window, restored on relaunch |
-| **Built-in browser** | Chromium (CEF), built with H.264/AAC decoding in [DefensiveSniper/wai-cef](https://github.com/DefensiveSniper/wai-cef), with video playback, downloads, history and PDF reading. The agent drives it with `browser_*` tools and can fill saved credentials |
-| **Files** | Preview and edit text files in their original encoding; render Markdown, HTML, Word and Excel. Select any passage to reply about it |
+| **[Right panel](media/desktop-session.png)** | Tabs for a built-in browser, files, and terminals. Drag to reorder, drag wider to take over the window, restored on relaunch |
+| **[Built-in browser](media/panel-browser.png)** | Chromium (CEF), built with H.264/AAC/HEVC decoding in [DefensiveSniper/wai-cef](https://github.com/DefensiveSniper/wai-cef), with video playback, downloads, history and PDF reading. The agent drives it with `browser_*` tools and can fill saved credentials with your approval |
+| **[Files](media/panel-documents.png)** | Preview and edit text files in their original encoding; render Markdown, HTML, Word and Excel. [Select cells](media/panel-marquee.gif) to ask about them |
 | **Terminal** | Terminal tabs for you, which the agent can also open, read and type into |
-| **`@` mentions** | Point the composer at a browser tab, a file, an app window or a Space page |
+| **[`@` mentions](media/desktop-mention.png)** | Point the composer at a browser tab, terminal, file, app window or Space page |
 | **Knowledge base** | Read the wiki in the main window: search, filter by category, sort, and follow links between pages |
 | **Spaces** | Small persistent web pages the agent builds and keeps updated (`space_*` tools), optionally refreshed by a scheduled task |
 | **Themes** | Declarative theme packs (`theme.json` + assets) with hot reload; a Christmas theme ships built in |
 
-### Agent kernel & tools
+</details>
 
-| | |
+<details>
+<summary><strong>Kernel · models, tools and scheduled tasks</strong></summary>
+
+| Feature | How it works |
 |---|---|
 | **Providers** | OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages wire protocols — point `base_url` at the official API or any compatible gateway (Gemini, DeepSeek, Kimi, OpenRouter, Ollama, vLLM…). Each role (chat, background summaries, image generation, distillation) can use its own model |
 | **Built-in tools** | `shell` · `unified_exec` · `apply_patch` · `computer` · `web_search` · `image_generation` · `view_image` · `send_image` · `plan` · `tool_search` · sub-agents |
@@ -100,26 +159,36 @@ Waisland shows a Dock icon; when you close it, the app goes back to the island a
 | **Tickets** | Hand a job to a dedicated bot session; it reports back, or hands the job back when blocked |
 | **Code mode** | A QuickJS runtime lets the model orchestrate tool calls as JavaScript instead of one round trip per action; can be switched off in Settings |
 
-### Native macOS integration
+</details>
 
-| | |
+<details>
+<summary><strong>macOS · screen control, calendar and credentials</strong></summary>
+
+| Feature | How it works |
 |---|---|
 | **Reminders & Calendar** | EventKit tools served over a loopback MCP endpoint **from inside the GUI process**, so TCC attributes the access to Waisland |
 | **Screen control** | Accessibility-first element targeting, with process-level synthetic clicks and keys when AX can't do the job — never moves your cursor, never takes your foreground |
 | **Credential vault** | Passwords and API keys stay in the Keychain. The model sees placeholders; the kernel swaps in the real value only when a tool runs, after you approve |
+| **App compatibility** | Waisland can request accessibility trees from Electron, Chromium, CEF and Flutter apps. When a tree is unavailable, it can locate controls visually with YOLO and macOS Vision OCR |
 
-### Memory & self-evolution
+</details>
 
-| | |
+<details>
+<summary><strong>Memory · project wiki, skills and SkySight</strong></summary>
+
+| Feature | How it works |
 |---|---|
 | **Long-term memory** | Facts about you, retrieved by embedding, curated instead of accumulated; extracted in the background every hour |
 | **Wiki** | A Markdown wiki for projects, topics and sources — the things you work on, kept apart from the facts about you. WAI is its only writer: other agents such as Claude Code and Codex search it and submit pages over a local MCP endpoint, WAI checks and merges each submission on its own git branch, asks you on Home when a submission is held, and can withdraw a merged page later |
 | **Skill distillation** | Real sessions become skills, and the agent revises a skill in the same session after using it |
 | **Passive context** | Optional SkySight activity rollups and daily reviews, so the agent knows what you have been working on |
 
-### iPhone and Apple Watch
+</details>
 
-| | |
+<details>
+<summary><strong>Mobile · pairing, encryption and notifications</strong></summary>
+
+| Feature | How it works |
 |---|---|
 | **Pairing** | Scan a one-time QR code (valid 60 seconds) in Settings ▸ 移动设备. Each device has its own keys and can be revoked alone |
 | **End-to-end encryption** | X25519 + HKDF-SHA256 + ChaCha20-Poly1305. The relay forwards ciphertext and reads only routing fields |
@@ -129,89 +198,7 @@ Waisland shows a Dock icon; when you close it, the app goes back to the island a
 | **Offline push** | Optional Bark or webhook alerts with sensitive text removed, mirrored to the Watch; can be limited to times when no device is online |
 | **Relay** | A small Node.js WebSocket forwarder you host yourself — see [`relay/README.md`](relay/README.md) |
 
----
-
-## Gallery
-
-<img src="media/desktop-home.gif" alt="Home: answering held wiki submissions with Later and Merge" />
-<sub><b>Home</b> — what needs you, what is running and what comes next. <i>Later</i> sets a held wiki submission aside; <i>Merge</i> approves it into the wiki</sub>
-
-<img src="media/desktop-session.png" alt="Main session with a file open in the right panel" />
-<sub><b>Main session + right panel</b> — the agent fixes a bug, commits, and opens the changed file next to the chat</sub>
-
-<img src="media/panel-browser.png" alt="The built-in browser next to the main session" />
-<sub><b>Built-in browser</b> — a real Chromium tab in the right panel. The agent opens a local preview, reads the page and compares it with the design doc</sub>
-
-<img src="media/panel-documents.png" alt="A Word document and an Excel workbook previewed in the right panel" />
-<sub><b>Work documents</b> — Word and Excel files open as formatted pages and sheets, right next to the chat</sub>
-
-<img src="media/panel-marquee.gif" width="560" alt="Drag a box over spreadsheet cells and reply about them" />
-<sub><b>Marquee reply</b> — drag a box over any preview, then ask about just that part. The question goes to the main session with the cell range attached</sub>
-
-<img src="media/desktop-mention.png" width="600" alt="The @ menu with an open file and app windows" />
-<sub><b>@ mentions</b> — type <code>@</code> to hand the agent an open file or any app window on the Mac</sub>
-
-<img src="media/mobile-iphone.png" width="760" alt="iPhone: needs-you cards, sessions and tasks, and the main session" />
-<sub><b>iPhone</b> — answer approvals and questions, see what is running, and follow or message any session</sub>
-
-<img src="media/mobile-watch.png" width="436" alt="Apple Watch: an approval card and the main session" />
-<sub><b>Apple Watch</b> — approve from the wrist, and reply to the main session by voice or keyboard</sub>
-
-
----
-
-## Quick Start
-
-### Requirements
-
-- macOS 14 or later (developed on macOS 26)
-- [Swift 6.1](https://swift.org) toolchain (Xcode command line tools) — the Mac app builds with SwiftPM, there is no `.xcodeproj`
-- [Rust](https://rustup.rs) stable — for the `wai` kernel
-- An API key for a Chat Completions-, OpenAI Responses-, or Anthropic-compatible endpoint
-- Optional: the [GitHub CLI](https://cli.github.com) signed in, to download the browser engine
-
-### Build and run
-
-```bash
-git clone https://github.com/DefensiveSniper/Waisland.git
-cd Waisland
-
-# Pick your own bundle id (this file stays out of git).
-cp waisland.env.example waisland.env
-
-# Once per machine: a stable self-signed identity, so Accessibility and
-# Automation grants survive rebuilds instead of being revoked every time.
-./tools/make-signing-cert.sh
-
-# Optional: the Chromium engine for the built-in browser, built with H.264/AAC
-# decoding by https://github.com/DefensiveSniper/wai-cef. Without it the app
-# still builds; the browser tab just says the engine is missing.
-./tools/fetch-cef.sh
-
-# Build the kernel helper (first build takes a while).
-(cd wai && cargo build -p wai-app-server)
-
-# Build the app, package build/WAI.app, and launch it.
-./run.sh
-```
-
-`./build-app.sh` builds and packages without launching. With no argument it builds the
-release configuration (thin LTO) for distribution. For daily work,
-`WAI_HELPER_PROFILE=release-fast ./build-app.sh` reuses a fast, incremental kernel profile
-built with `(cd wai && cargo build --profile release-fast -p wai-app-server)`.
-
-### First run
-
-1. The app starts as **WAI**, an accessory app — no Dock icon until you open the main window. Look at the notch.
-2. Grant **Accessibility** and **Screen Recording** in *System Settings ▸ Privacy & Security*.
-   macOS freezes notification authorization per process, so **restart the app** after granting.
-3. Press `⌥Space`. The pill expands into the composer.
-4. Open Settings from the island's `/` palette. In Settings ▸ 模型, add a provider with its
-   endpoint and API key (stored in the **Keychain**, never in a plist and never on a command line).
-
-> The UI currently ships in Chinese.
-
----
+</details>
 
 ## Configuration
 
@@ -257,13 +244,13 @@ cd app-ios
 cp LocalSigning.xcconfig.example LocalSigning.xcconfig   # your team id and bundle ids
 xcodegen generate                                         # creates WaiMobile.xcodeproj
 open WaiMobile.xcodeproj
+./renew-signing.sh                                        # wireless re-sign & install to iPhone and Watch (free 7-day team)
+./renew-signing.sh --install-schedule                     # optional: check every 6h and renew wirelessly 2 days before expiry
 ```
 
 Deploy `relay/` on a server you control (see [`relay/README.md`](relay/README.md)), then
 enter its address in Settings ▸ 移动设备, for example
 `wss://relay.example.com/bridge?token=...`.
-
----
 
 ## Architecture
 
@@ -287,28 +274,22 @@ flowchart LR
 All sessions — the main session, side chats, ticket bots, scheduled runs — share one
 kernel daemon and talk to it through JSON-RPC `thread/*` calls.
 
-Three constraints shape everything:
-
-| Constraint | Consequence |
+| Design goal | Implementation |
 |---|---|
 | Input must not steal focus from the current app | A non-activating `NSPanel` overriding `canBecomeKey`, not a normal window |
 | The kernel needs Accessibility and Screen Recording | The helper must be **bundled and co-signed**, or it inherits no TCC grant |
 | Personal data stays local | Memory, evolution, activity and vectors all live in `~/.wai` |
 
-Native capabilities are exposed **backwards**: tools that need the GUI process (browser,
-terminal, credentials, EventKit) run there, because that is where the TCC grant and the
-windows live. The kernel reaches them through `island/tool/call` or a loopback MCP endpoint.
+The Mac app owns the windows and system permissions, so it runs the browser, terminal, credential and EventKit tools. The kernel calls them through `island/tool/call` or a loopback MCP endpoint.
 
 Full write-ups live in [`docs/Architecture/`](docs/Architecture/) —
 [overall](docs/Architecture/overall.html) ·
 [kernel session](docs/Architecture/kernel-session.html) ·
 [tool surface](docs/Architecture/tool-surface.html) ·
 [context engineering](docs/Architecture/context-engineering.html) ·
-[information flow](docs/Architecture/information-flow.html) ·
+[background execution](docs/Architecture/background-exec.html) ·
 [knowledge wiki](docs/Architecture/knowledge-wiki.html) ·
 [memory & evolve](docs/Architecture/memory-and-evolve.html).
-
----
 
 ## Permissions & Privacy
 
@@ -336,7 +317,7 @@ Everything below goes only to endpoints you configure or pages you open:
 - With offline push on, short alerts with sensitive text removed go to your Bark server or webhook.
 - The knowledge base can sync to a folder you choose.
 
-**Security posture**
+### Credentials and approvals
 
 - API keys live in the **Keychain** and reach the kernel through an environment variable —
   never as a command-line argument. A key sent to a non-loopback host requires `https`.
@@ -344,9 +325,15 @@ Everything below goes only to endpoints you configure or pages you open:
   with placeholders, and real values in tool output are replaced again before the model sees them.
 - Mobile devices can approve and answer cards, but cannot read or enter credential values.
 
----
-
 ## Development
+
+The Mac app uses [SwiftPM](Package.swift). For local builds, `WAI_HELPER_PROFILE=release-fast ./build-app.sh` packages the kernel from [Quick Start](#quick-start) into `build/WAI.app` without launching it.
+
+For distribution, build the [Rust kernel](wai/) with `(cd wai && cargo build --release -p wai-app-server)` and run `./build-app.sh` (thin LTO).
+
+[Architecture](#architecture) · [Development guidelines](AGENTS.md) · [Contributing](#contributing)
+
+### Repository layout
 
 ```
 app-desktop/            Mac app
@@ -377,7 +364,7 @@ WAI_SNAPSHOT_ONLY=settings-mobile WAI_SNAPSHOT_DIR=/tmp/snaps \
 
 `WAI_THEME=<id>` renders the snapshots with a given theme.
 
-Tests:
+### Tests
 
 ```bash
 swift test                                                  # Mac app tests
@@ -388,27 +375,13 @@ swift test --package-path app-ios/WaiMobileCore             # shared mobile prot
 > `swift build --target` does not relink the executable — always build with `--product`
 > or you will run a stale binary.
 
----
-
-## Status
-
-Working and used daily: the island and desktop window, token streaming, interactive
-approvals, side chats, the built-in browser, file and terminal tabs, scheduled tasks,
-tickets, Spaces, the knowledge base, native Reminders/Calendar tools, on-device voice,
-screen control, web search, the self-evolution loop, and the iPhone and Watch apps.
-
-There are no signed release builds yet — build from source.
-
----
-
 ## Contributing
 
-Issues and pull requests are welcome. Before a substantial change, read the relevant
-document in [`docs/Architecture/`](docs/Architecture/) — the design constraints there
-are load-bearing, and most of them were paid for in debugging. Development conventions
-for this repository are in [`AGENTS.md`](AGENTS.md).
+Issues and pull requests are welcome. Before a substantial change, read the relevant [architecture notes](docs/Architecture/) and [development guidelines](AGENTS.md).
 
 ## License
+
+[![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-00558C?labelColor=13294B)](LICENSE)
 
 Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
@@ -422,3 +395,5 @@ Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 ## Friendly Links
 
 - [LINUX DO](https://linux.do/)
+
+<p align="center"><a href="#waisland">↑ Back to top</a></p>

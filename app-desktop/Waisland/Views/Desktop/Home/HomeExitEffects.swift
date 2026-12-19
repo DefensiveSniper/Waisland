@@ -271,32 +271,3 @@ struct HomeExitEffectsLayer: View {
                    in: CGRect(x: x, y: y - height / 2, width: from.width * scale, height: height))
     }
 }
-
-/// 主会话那一行被吸收时闪一下:浅底亮起再退去,行内容轻轻放大回弹。
-struct AbsorbPulse: ViewModifier {
-    @ObservedObject var effects = HomeExitEffects.shared
-
-    func body(content: Content) -> some View {
-        content
-            .keyframeAnimator(initialValue: PulseState(), trigger: effects.absorbCount) { view, state in
-                view
-                    .scaleEffect(state.scale)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(WaiInk.waiting.opacity(state.glow)))
-            } keyframes: { _ in
-                KeyframeTrack(\.scale) {
-                    SpringKeyframe(1.06, duration: 0.16, spring: .snappy)
-                    SpringKeyframe(1.0, duration: 0.38, spring: .bouncy)
-                }
-                KeyframeTrack(\.glow) {
-                    LinearKeyframe(0.32, duration: 0.12)
-                    CubicKeyframe(0, duration: 0.6)
-                }
-            }
-    }
-
-    struct PulseState {
-        var scale: CGFloat = 1
-        var glow: Double = 0
-    }
-}

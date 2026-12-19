@@ -107,13 +107,13 @@ Status: implemented
 - `signals.py` 结束后岛读 `signals.jsonl` 里 `briefed` 的增量，水位存 `island.signalSeq`；首次启用只记当前最大 `seq`，不回放。
 - 进待投表，条件齐了才投：主会话空闲、不在切换上游、主动性不是「关」、不在静默时段、今天已投不满 3 条、距上一条满 30 分钟。
 - 过了过期时刻还没投出的，在结局文件里记 `expired`。
-- 投递走 `runAgentTurn(islandNotice: true, quiet: true)`。用户输入位只有一句固定文字，不含任何屏幕内容：
+- 投递走 `runAgentTurn(islandNotice: true)`。回合正常完成才记入投递额度和开口结局。用户输入位只有一句固定文字，不含任何屏幕内容：
 
   ```
-  <island_notice kind="observed_signal" id="…"/>
+  <island_notice kind="observed_signal" id="…" body="hidden"/>
   岛根据屏幕观察整理出一条信号，放在本轮的 observed_signal 上下文里。这一轮只能查看，不能写入。
-  结合你和用户的对话判断：值得现在说，就用一两句告诉用户发生了什么、你能帮什么；
-  用户已经知道或不值得打扰，只回复 NO_REPLY。
+  结合你和用户的对话判断：值得现在说，就用 tell_user 一两句告诉用户发生了什么、你能帮什么；
+  用户已经知道或不值得打扰，直接结束。
   ```
 
 - 简报放在这一轮的 `additionalContext.observed_signal`（`kind: application`，进模型时是 developer 消息），
@@ -127,7 +127,7 @@ Status: implemented
   ```
 
 - 主会话不在前台时置未读并发系统通知，共用现有通知开关。
-- 结局：回复是 NO_REPLY 记 `silent`，否则记 `spoken`；`spoken` 之后 30 分钟内主会话有用户发言记 `answered`，否则由分钟表记 `unanswered`。
+- 结局：`told` 为空 记 `silent`，否则记 `spoken`；`spoken` 之后 30 分钟内主会话有用户发言记 `answered`，否则由分钟表记 `unanswered`。
 
 ### 信号轮只读
 
@@ -144,7 +144,7 @@ Status: implemented
      `blocked_in_read_only_turn` 在派发层（早于钩子与处理器）直接拒绝（见 [缓存稳定化笔记](../kernel/2026-12-07-prompt-cache-stability-and-anthropic-caching.md)）。
 2. **岛。** 信号轮的 `turn/start` 带 `readOnlyTools: true`、`approvalPolicy: untrusted`、`permissions: ":read-only"`，
    并把 `appliedPermissionMode` 置空，下一轮照常带回用户的档位。信号轮里收到的 `*/requestApproval` 与
-   `mcpServer/elicitation/request` 一律自动拒绝，不弹卡；用户在信号轮进行中发的话不插进这一轮，排队到下一轮。
+   `mcpServer/elicitation/request` 一律自动拒绝，不弹卡；信号轮期间用户的输入留在输入框中，用户决定何时再次发送。
    信号由 `armSignalTurn` 预备，只认输入开头带同一 id 的那一轮，别的输入先到就作废。
 
 这给出的保证是：**信号轮本身写不了任何东西，也发不出任何东西。** 简报此后留在主会话上下文里，
@@ -208,11 +208,11 @@ Status: implemented
 
 ## 相关笔记
 
-- [主会话 + 侧聊](../../implemented/architecture/2026-10-22-main-session-and-sidechats.md)：主会话是主动消息的归宿，`NO_REPLY`、主动性档位、静默时段出自这里。
+- [主会话 + 侧聊](../../implemented/architecture/2026-10-22-main-session-and-sidechats.md)：主会话是主动消息的归宿，主动性档位、静默时段出自这里。
 - [知识库投稿通知](../../implemented/architecture/2026-10-24-wiki-inbox-notices-to-main.md)：事件流、水位、待投表、`postToMain` 的先例。
 - [共享画像同步](../../implemented/architecture/2026-10-26-shared-memory-sync-and-sidechat-memory.md)：`additionalContext` 走 developer 消息的机制。
 - [工单制的私人 bot 集群](../../implemented/architecture/2026-11-12-ticket-bot-cluster.md)：主会话的工具面。
-- [自进化记忆统一](../../proposed/architecture/2026-10-29-unified-self-evolution-memory.md)：skysight 根目录将搬到 `~/.wai/evolve/skysight`。
+- [自进化记忆统一](2026-10-29-unified-self-evolution-memory.md)：skysight 根目录位于 `~/.wai/evolve/skysight`。
   本笔记的文件一律经 `AppPaths.skysightRoot` 与 `WAI_SKYSIGHT_ROOT` 取路径，不写字面量。
 
 ## 验收标准

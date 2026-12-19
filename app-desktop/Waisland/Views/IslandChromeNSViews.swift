@@ -5,10 +5,9 @@ import QuartzCore
 
 /// 展开态顶栏 30×30 圆形图标按钮：悬停渐显白底与 WaiTooltip，支持非激活面板首次点击。
 @MainActor
-final class IslandTitleIconButtonNSView: FlippedNSView {
+final class IslandTitleIconButtonNSView: HoverTrackingNSView {
     private let iconView = NSImageView()
     private let tooltipToken = UUID()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -97,16 +96,6 @@ final class IslandTitleIconButtonNSView: FlippedNSView {
     override func layout() {
         super.layout()
         iconView.frame = bounds
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func viewDidMoveToWindow() {
@@ -429,7 +418,7 @@ final class IslandSessionStripNSView: FlippedNSView {
 }
 
 @MainActor
-private final class IslandSessionChipNSView: FlippedNSView {
+private final class IslandSessionChipNSView: HoverTrackingNSView {
     private let isMain: Bool
     private let dotView = IslandSessionDotNSView(state: .idle, size: 6)
     private let titleLabel = NSTextField(labelWithString: "")
@@ -440,7 +429,6 @@ private final class IslandSessionChipNSView: FlippedNSView {
     private var active = false
     private var dormant = false
     private var hovering = false
-    private var tracking: NSTrackingArea?
 
     init(isMain: Bool, onSelect: @escaping () -> Void, onClose: @escaping () -> Void) {
         self.isMain = isMain
@@ -498,7 +486,7 @@ private final class IslandSessionChipNSView: FlippedNSView {
         let bgAlpha: CGFloat = isMain ? (active ? 0.12 : 0.0) : (active ? 0.13 : 0.05)
         let borderAlpha: CGFloat = isMain ? 0.18 : (active ? 0.16 : 0.06)
         let store = ThemeStore.shared
-        let useThemeBorder = active && !store.active.isDefault && store.isOrnamentActive(for: .subtle)
+        let useThemeBorder = active && !store.active.isDefault
         let borderColor = useThemeBorder
             ? store.active.tokens.accent.withAlpha(0.55).cgColor
             : NSColor.white.withAlphaComponent(borderAlpha).cgColor
@@ -528,16 +516,6 @@ private final class IslandSessionChipNSView: FlippedNSView {
                                   width: max(1, rightLimit - titleX), height: lh)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         hovering = true
         closeIcon?.alphaValue = 1
@@ -560,10 +538,8 @@ private final class IslandSessionChipNSView: FlippedNSView {
 }
 
 @MainActor
-private final class IslandSessionAddButtonNSView: FlippedNSView {
+private final class IslandSessionAddButtonNSView: HoverTrackingNSView {
     private let iconView = NSImageView()
-    private var hovering = false
-    private var tracking: NSTrackingArea?
     var action: (() -> Void)?
 
     var preferredSize: NSSize { NSSize(width: 27, height: 19) }
@@ -594,24 +570,12 @@ private final class IslandSessionAddButtonNSView: FlippedNSView {
         iconView.frame = bounds
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
-        hovering = true
         layer?.backgroundColor = NSColor.white.withAlphaComponent(0.10).cgColor
         iconView.contentTintColor = NSColor.white.withAlphaComponent(0.85)
     }
 
     override func mouseExited(with event: NSEvent) {
-        hovering = false
         layer?.backgroundColor = NSColor.white.withAlphaComponent(0.05).cgColor
         iconView.contentTintColor = NSColor.white.withAlphaComponent(0.5)
     }

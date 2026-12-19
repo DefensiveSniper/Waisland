@@ -2,12 +2,7 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// 多会话并行的呈现层（方案 A + D，定稿见 docs/mockups/multi-session.html）：
-/// - `SessionStateDot`：会话状态点（跑动蓝呼吸 / 等确认橙慢闪 / 完成未读绿 / 空闲灰），
-///   会话条 chip、收束态胶囊点列、设置页动态预览三处共用同一规范。
-/// - `SessionStripView`：展开态标题栏下的会话条（chips + 新建），单会话时由调用方隐藏。
-/// - `SessionMiniDot`：胶囊右翼的后台会话小点（自观察，后台状态变化只重绘自己）。
-/// - 设置 ▸ 显示 的两张动态效果预览卡。
+/// 会话条、胶囊点列和设置预览共用状态色与动效。
 
 // MARK: - 状态点
 
@@ -273,8 +268,7 @@ struct SessionStripView: View {
 
 // MARK: - 设置 ▸ 显示 的动态效果预览
 
-/// 会话条效果预览：完整展开岛的缩微仿真（对齐 docs/mockups/multi-session.html 方案 A 定稿图）——
-/// 标题栏 + 会话条 chips（呼吸/慢闪/未读动效）+ 会话气泡 + composer，一眼看懂会话条在岛里的位置。
+/// 在设置页按展开布局预览会话条的位置与状态。
 struct SessionStripPreview: View {
     var body: some View {
         VStack(spacing: 0) {
@@ -338,7 +332,7 @@ struct SessionStripPreview: View {
                     .foregroundStyle(.white.opacity(0.4))
                 HStack(spacing: 5) {
                     toolbarPill("＋")
-                    toolbarPill("Auto")
+                    toolbarPill(PermissionMode.auto.label)
                     Spacer(minLength: 0)
                     toolbarPill("gpt-5.5")
                     toolbarPill("medium")

@@ -1,5 +1,7 @@
 # 技能快速路径:把跑通的回合写回成一次 exec 的脚本
 
+Status: implemented
+
 > 2026-10-28 起被 [技能用过之后在会话内修订](2026-10-28-skill-revision-in-session.md) 取代:后台快速路径(`fastpath.py`)已删除,
 > 写回改在用过技能的那个会话里当场做。下文是当时的决定与理由,留作参考。
 
@@ -35,6 +37,10 @@ teach 蒸馏出的散文,每次都由模型一步一往返重新摸索。2026-10
   回写时丢 `metadata.origin`、拿 title 冲掉 description 的问题(teach 的「更新技能」卡片同受益)。
 - 内核:code mode 里没截图的 `get_app_state` 正文从 `result` 改放 `tree`,与 output_schema 一致
   (`ActionResult::State.image_url` 改为 `Option`,直调面无截图时仍是纯文本,逐字不变;batch 同修)。
+
+## 学习效果的判定
+
+将同一任务的受阻分支与最终成功路径配对。工具调用成功只说明某一步执行成功，不能替代任务验收。轨迹缺少可核实的完成依据时保留为候选。比较注入效果时固定模型、任务、输入和评判口径，只切换待评估的上下文，分别观察成功率、调用数与消耗。
 
 ## Alternatives considered
 

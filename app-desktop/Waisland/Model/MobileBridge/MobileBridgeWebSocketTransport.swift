@@ -26,7 +26,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
     }
 
     private static let maxRetryDelay: TimeInterval = 30
-    private static let outboxLimit = 64
     private static let sessionResetCooldown: TimeInterval = 2
 
     let relayBaseURL: String
@@ -45,7 +44,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
     private var pingTask: Task<Void, Never>?
 
     private var deviceSessions: [String: DeviceSession] = [:]
-    private var deviceOutboxes: [String: [IslandEvent]] = [:]
     private var lastSessionResetAt: [String: Date] = [:]
 
     private(set) var isConnected = false
@@ -113,7 +111,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
 
     func disconnectDevice(_ deviceId: String) {
         deviceSessions.removeValue(forKey: deviceId)
-        deviceOutboxes.removeValue(forKey: deviceId)
         onlineDeviceIDs.remove(deviceId)
         onStatusChange?()
     }
@@ -270,7 +267,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
         ) else { return nil }
 
         deviceSessions[deviceId] = DeviceSession(liveKey: liveKey)
-        deviceOutboxes.removeValue(forKey: deviceId)
         lastSessionResetAt.removeValue(forKey: deviceId)
         onlineDeviceIDs.insert(deviceId)
 
@@ -297,11 +293,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
 
     func putHistoryCache(_ payload: String, for deviceId: String) {
         sendRawEnvelope(.historyCache(targetDeviceId: deviceId, payload: payload))
-    }
-
-    private func flushOutbox(for deviceId: String) {
-        guard deviceSessions[deviceId] != nil, let queued = deviceOutboxes.removeValue(forKey: deviceId) else { return }
-        for event in queued { deliver(event, to: deviceId) }
     }
 
     private func deliver(_ event: IslandEvent, to deviceId: String) {
@@ -343,7 +334,6 @@ final class MobileBridgeWebSocketTransport: MobileBridgeTransport {
 
     private func resetAllLiveSessions() {
         deviceSessions.removeAll()
-        deviceOutboxes.removeAll()
         lastSessionResetAt.removeAll()
     }
 

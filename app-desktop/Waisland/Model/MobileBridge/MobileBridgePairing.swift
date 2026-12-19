@@ -71,10 +71,6 @@ final class MobileBridgePairing {
         )
     }
 
-    func cancelWatchBootstrap() {
-        watchBootstrapSlot = nil
-    }
-
     /// 校验 pairHello 并登记设备；失败静默返回 nil，不向对端泄露配对码探测线索。
     func handlePairHello(
         deviceId: String,

@@ -260,6 +260,10 @@ pub(crate) fn apply_spawn_agent_runtime_overrides(
         .map_err(|err| {
             FunctionCallError::RespondToModel(format!("approval_policy is invalid: {err}"))
         })?;
+    // 子代理角色配置可以缩小工具面，宿主绑定的角色和任务归属始终随父线程。
+    config.island_lane.clone_from(&turn.config.island_lane);
+    config.island_job_id.clone_from(&turn.config.island_job_id);
+    config.island_wrapup.clone_from(&turn.config.island_wrapup);
     config.permissions.shell_environment_policy = turn.shell_environment_policy.clone();
     config.codex_linux_sandbox_exe = turn.codex_linux_sandbox_exe.clone();
     #[allow(deprecated)]

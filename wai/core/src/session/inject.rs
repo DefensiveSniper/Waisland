@@ -124,8 +124,10 @@ impl Session {
                 input.into_iter().map(TurnInput::ResponseItem).collect(),
             )
             .await;
-        self.start_task(turn_context, Vec::new(), RegularTask::new())
-            .await;
+        // 唤醒回合先发布开始事件，调用方才可通知宿主命令已结束。
+        let (task, started) = RegularTask::with_start_receipt();
+        self.start_task(turn_context, Vec::new(), task).await;
+        let _ = started.await;
         Ok(())
     }
 

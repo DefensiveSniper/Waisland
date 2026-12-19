@@ -282,13 +282,25 @@ pub fn build_exec_tool_description(
     if !enabled_tools.is_empty() {
         let mut current_namespace: Option<&str> = None;
         let mut nested_tool_sections = Vec::with_capacity(enabled_tools.len());
+        let mut shared_results = BTreeMap::new();
         let has_mcp_tools = enabled_tools
             .iter()
             .any(|tool| mcp_structured_content_schema(tool.output_schema.as_ref()).is_some());
 
         for tool in enabled_tools {
             let name = tool.name.as_str();
-            let nested_description = render_code_mode_sample_for_definition(tool);
+            // 内置工具共用命名返回类型。名称冲突时按实际结构展开，独立查询也保留完整声明。
+            let result_name = tool.output_schema.as_ref().and_then(|schema| {
+                let title = schema.get("title")?.as_str()?;
+                if tool.tool_name.namespace.is_some()
+                    || !title.starts_with(|c: char| c.is_ascii_uppercase())
+                    || normalize_code_mode_identifier(title) != title
+                {
+                    return None;
+                }
+                (*shared_results.entry(title).or_insert(schema) == schema).then_some(title)
+            });
+            let nested_description = render_code_mode_sample_for_definition(tool, result_name);
             let namespace_description = tool
                 .tool_name
                 .namespace
@@ -325,6 +337,10 @@ pub fn build_exec_tool_description(
             sections.push(format!(
                 "Shared MCP Types:\n```ts\n{MCP_TYPESCRIPT_PREAMBLE}\n```"
             ));
+        }
+        for (name, schema) in shared_results {
+            let body = render_json_schema_to_typescript(schema);
+            sections.push(format!("```ts\ntype {name} = {body};\n```"));
         }
         let nested_tool_reference = nested_tool_sections.join("\n\n");
         sections.push(nested_tool_reference);
@@ -363,7 +379,7 @@ pub fn normalize_code_mode_identifier(tool_key: &str) -> String {
 
 pub fn augment_tool_definition(mut definition: ToolDefinition) -> ToolDefinition {
     if definition.name != PUBLIC_TOOL_NAME {
-        definition.description = render_code_mode_sample_for_definition(&definition);
+        definition.description = render_code_mode_sample_for_definition(&definition, None);
     }
     definition
 }
@@ -399,7 +415,10 @@ pub fn render_code_mode_sample(
     format!("{description}\n\nexec tool declaration:\n```ts\n{declaration}\n```")
 }
 
-fn render_code_mode_sample_for_definition(definition: &ToolDefinition) -> String {
+fn render_code_mode_sample_for_definition(
+    definition: &ToolDefinition,
+    result_name: Option<&str>,
+) -> String {
     let input_name = match definition.kind {
         CodeModeToolKind::Function => "args",
         CodeModeToolKind::Freeform => "input",
@@ -412,7 +431,9 @@ fn render_code_mode_sample_for_definition(definition: &ToolDefinition) -> String
             .unwrap_or_else(|| "unknown".to_string()),
         CodeModeToolKind::Freeform => "string".to_string(),
     };
-    let output_type = if let Some(structured_content_schema) =
+    let output_type = if let Some(name) = result_name {
+        name.to_string()
+    } else if let Some(structured_content_schema) =
         mcp_structured_content_schema(definition.output_schema.as_ref())
     {
         let structured_content_type = render_json_schema_to_typescript(structured_content_schema);
@@ -999,6 +1020,39 @@ bar"
 
         assert!(!description.contains("## mcp__sample"));
         assert!(description.contains("### `mcp__sample__alpha`"));
+    }
+
+    #[test]
+    fn named_results_are_shared_only_for_matching_local_schemas() {
+        let tool = |name: &str, title: &str, kind: &str| ToolDefinition {
+            name: name.to_string(),
+            tool_name: ToolName::plain(name),
+            description: "Read a value".to_string(),
+            kind: CodeModeToolKind::Function,
+            input_schema: None,
+            output_schema: Some(json!({"title": title, "type": kind})),
+        };
+        let local = tool("read", "ReadResult", "string");
+        let mut other = tool("external", "OtherResult", "number");
+        other.tool_name = ToolName::namespaced("external", "read");
+        let description = build_exec_tool_description(
+            &[
+                local.clone(),
+                tool("inspect", "ReadResult", "string"),
+                tool("count", "ReadResult", "number"),
+                tool("enabled", "Invalid name", "boolean"),
+                other,
+            ],
+            &BTreeMap::new(),
+            true,
+            false,
+        );
+        assert_eq!(description.matches("type ReadResult = string;").count(), 1);
+        assert_eq!(description.matches("Promise<ReadResult>").count(), 2);
+        assert_eq!(description.matches("Promise<number>").count(), 2);
+        assert!(description.contains("Promise<boolean>"));
+        let standalone = augment_tool_definition(local);
+        assert!(standalone.description.contains("Promise<string>"));
     }
 
     #[test]

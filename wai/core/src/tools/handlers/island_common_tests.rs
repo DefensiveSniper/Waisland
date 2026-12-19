@@ -1,37 +1,39 @@
 use super::*;
 use crate::tools::handlers::island_common::WrapupFork;
-use crate::tools::handlers::island_credentials;
 use crate::tools::handlers::island_forwarded;
-use crate::tools::handlers::island_jobs;
 use crate::tools::handlers::island_jobs::IslandJobs;
 use crate::tools::handlers::island_jobs::JobStore;
-use crate::tools::handlers::island_memory;
 use crate::tools::handlers::island_memory::ProfileEvent;
 use crate::tools::handlers::island_memory::history_text;
-use crate::tools::handlers::island_session_memory;
 use crate::tools::handlers::island_session_memory::IslandSessionMemory;
 use crate::tools::handlers::island_session_memory::SidechatMemoryStore;
-use crate::tools::handlers::island_skills;
-use crate::tools::handlers::island_spaces;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
+#[test]
+fn island_schema_contract() {
+    for def in all_defs() {
+        let schema = &def.input_schema;
+        assert_eq!(schema["type"], "object", "{}", def.name);
+        let properties = schema["properties"].as_object().unwrap();
+        for key in schema["required"].as_array().into_iter().flatten() {
+            assert!(
+                properties.contains_key(key.as_str().unwrap()),
+                "{}",
+                def.name
+            );
+        }
+        assert!(!properties.contains_key("credential_hosts"));
+        assert_ne!(def.name, crate::tools::credential_vault::USE_CONFIRM_TOOL);
+        assert!(!def.description.trim().is_empty());
+    }
+}
+
 fn all_defs() -> Vec<IslandToolDef> {
-    [
-        island_memory::SPECS,
-        island_skills::SPECS,
-        island_jobs::SPECS,
-        island_forwarded::SIDECHAT_SPECS,
-        island_session_memory::SPECS,
-        island_forwarded::TICKET_SPECS,
-        island_forwarded::BOT_SPECS,
-        island_credentials::SPECS,
-        island_spaces::SPECS,
-        island_forwarded::TERMINAL_SPECS,
-    ]
-    .into_iter()
-    .flat_map(parse_defs)
-    .collect()
+    ISLAND_GROUPS
+        .iter()
+        .flat_map(|(_, defs, _)| defs.iter().cloned())
+        .collect()
 }
 
 fn side_caller() -> Caller {
@@ -40,57 +42,12 @@ fn side_caller() -> Caller {
 
 #[test]
 fn every_island_tool_has_a_valid_spec_and_approval_class() {
-    let defs = all_defs();
-    let names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
-    assert_eq!(
-        names,
-        vec![
-            "remember",
-            "recall",
-            "memory_history",
-            "wiki_status",
-            "wiki_withdraw",
-            "teach_mode",
-            "save_skill",
-            "note_skill_run",
-            "skill_revise",
-            "jobs_add",
-            "jobs_list",
-            "jobs_update",
-            "jobs_remove",
-            "jobs_run",
-            "list_sidechats",
-            "read_sidechat",
-            "session_memory_read",
-            "session_memory_note",
-            "session_memory_organize",
-            "ticket_open",
-            "ticket_send",
-            "ticket_read",
-            "ticket_list",
-            "ticket_end",
-            "ticket_report",
-            "ticket_handback",
-            "credential_list",
-            "credential_request",
-            "credential_save",
-            "space_create",
-            "space_list",
-            "space_update",
-            "space_delete",
-            "space_inspect",
-            "terminal_open",
-            "terminal_tabs",
-            "terminal_run",
-            "terminal_send_key",
-            "terminal_read",
-            "terminal_close",
-        ]
-    );
-    for def in defs {
-        // 构造时会把参数 schema 转成函数工具定义,不合法会 panic。
-        let handler = IslandToolHandler::new(def.clone(), Arc::new(island_memory::IslandMemory));
-        assert_eq!(handler.tool_name(), ToolName::plain(&def.name));
+    for (_, defs, factory) in ISLAND_GROUPS.iter() {
+        assert!(!defs.is_empty());
+        for def in defs {
+            let handler = IslandToolHandler::new(def.clone(), factory());
+            assert_eq!(handler.tool_name(), ToolName::plain(&def.name));
+        }
     }
 }
 
@@ -170,6 +127,27 @@ fn memory_history_text_lists_changes_oldest_first() {
 }
 
 #[tokio::test]
+async fn jobs_active_run_survives_edits_and_blocks_deletion() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("jobs.json");
+    let run = json!({"id":"9D22CF71-AEF9-4B86-905D-293DA45BC075","status":"running"});
+    let fixture = json!([{
+        "id":"digest","title":"digest","prompt":"p","space":"daily","lastRun":run,
+        "schedule":{"everyMinutes":30,"kind":"interval"}
+    }]);
+    std::fs::write(&path, fixture.to_string()).unwrap();
+    let jobs = IslandJobs::with_store(JobStore::at(path.clone()));
+    let caller = side_caller();
+    jobs.call("jobs_update", &json!({"id":"digest","scratch":"ok"}), &caller)
+        .await
+        .unwrap();
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(stored[0]["lastRun"], run);
+    assert!(jobs.call("jobs_remove", &json!({"id":"digest"}), &caller).await.is_err());
+    assert!(JobStore::at(path).remove_space("daily", || panic!("active space")).is_err());
+}
+
+#[tokio::test]
 async fn jobs_round_trip_with_the_island_file_format() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("jobs.json");
@@ -198,6 +176,37 @@ async fn jobs_round_trip_with_the_island_file_format() {
         .await
         .expect("list");
     let rows: serde_json::Value = serde_json::from_str(&listed).expect("json");
+    let (session, mut turn) = crate::session::tests::make_session_and_context().await;
+    let cfg = Arc::make_mut(&mut turn.config);
+    cfg.island_lane = Some("job".into());
+    cfg.island_job_id = Some("proactive-check".into());
+    let job = Caller::of(&Arc::new(session), &Arc::new(turn), "task");
+    for args in [
+        json!({"id":"other","scratch":"x"}),
+        json!({"id":"proactive-check","scratch":"x","prompt":"changed"}),
+        json!({"id":"proactive-check","enabled":true}),
+        json!({"id":"proactive-check","scratch":"x","model":"other"}),
+    ] {
+        assert!(jobs.call("jobs_update", &args, &job).await.is_err());
+    }
+    assert!(
+        jobs.call("jobs_run", &json!({"id":"other"}), &job)
+            .await
+            .is_err()
+    );
+    jobs.call(
+        "jobs_update",
+        &json!({"id":"proactive-check","scratch":"note"}),
+        &job,
+    )
+    .await
+    .unwrap();
+    assert!(
+        jobs.call("jobs_list", &json!({}), &job)
+            .await
+            .unwrap()
+            .contains("note")
+    );
     assert_eq!(rows[0]["schedule"], "每 30 分钟");
     assert_eq!(rows[0]["last_run_at"], "2026-10-23T17:02:48Z");
 
@@ -211,7 +220,7 @@ async fn jobs_round_trip_with_the_island_file_format() {
         .call(
             "jobs_add",
             &json!({
-                "title": "Daily Report", "prompt": "汇总",
+                "title": "Daily Report", "prompt": "汇总", "model": "chosen",
                 "schedule": {"kind": "daily", "times": ["09:30"]}
             }),
             &caller,
@@ -237,6 +246,9 @@ async fn jobs_round_trip_with_the_island_file_format() {
     );
     assert_eq!(new_job["enabled"], true);
     assert_eq!(new_job["scratch"], "");
+    assert_eq!(new_job["createdModel"]["model"], caller.thread);
+    assert_eq!(new_job["createdModel"]["baseURL"], "https://example.org");
+    assert_eq!(new_job["selectedModel"]["model"], "chosen");
     // 原有条目的字段不丢。
     assert_eq!(saved[0]["lastRunAt"], "2026-10-23T17:02:48Z");
 
@@ -251,6 +263,31 @@ async fn jobs_round_trip_with_the_island_file_format() {
     )
     .await
     .expect("update");
+    let listed = jobs.call("jobs_list", &json!({}), &caller).await.unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(rows[1]["model"], "chosen");
+    let main = Caller::fixed("main", "main", "主会话");
+    let mut edited: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    edited[1]["selectedModel"]["wireApi"] = json!("anthropic");
+    edited[1]["selectedModel"]["effort"] = json!("low");
+    std::fs::write(&path, edited.to_string()).unwrap();
+    jobs.call("jobs_update", &json!({"id": id, "model": "next"}), &main)
+        .await
+        .unwrap();
+    let listed = jobs.call("jobs_list", &json!({}), &main).await.unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(rows[1]["model"], "next");
+    assert_eq!(rows[1]["wire_api"], "anthropic");
+    assert_eq!(rows[1]["effort"], "low");
+    jobs.call("jobs_update", &json!({"id": id, "model": ""}), &main)
+        .await
+        .unwrap();
+    let listed = jobs.call("jobs_list", &json!({}), &main).await.unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(rows[1]["model"], caller.thread);
+    assert_eq!(rows[1]["effort"], "high");
+    assert_eq!(rows[1]["wire_api"], "chat");
     let job = JobStore::at(path)
         .load()
         .into_iter()
@@ -469,19 +506,72 @@ async fn jobs_diverse_schedules_validation_and_resilience() {
 }
 
 #[tokio::test]
-async fn session_memory_is_side_only_and_round_trips() {
+async fn research_memory_survives_resume_and_stays_in_its_thread() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let open =
+        || IslandSessionMemory::with_store(SidechatMemoryStore::at(dir.path().to_path_buf()));
+    let research = Caller::fixed("r-1", "research", "复现");
+    let note = json!({"notes": ["基线结果"], "thread": "r-2"});
+    open()
+        .call("session_memory_note", &note, &research)
+        .await
+        .expect("write");
+    let resumed = open();
+    let read = resumed
+        .call("session_memory_read", &json!({}), &research)
+        .await
+        .expect("resume");
+    assert!(read.contains("基线结果"));
+    resumed
+        .call(
+            "session_memory_organize",
+            &json!({"conclusions": ["复现成功"]}),
+            &research,
+        )
+        .await
+        .expect("organize");
+    assert!(
+        open()
+            .call("session_memory_read", &json!({}), &research)
+            .await
+            .expect("read")
+            .contains("复现成功")
+    );
+    for other in [Caller::fixed("r-2", "research", "复现"), side_caller()] {
+        assert_eq!(
+            resumed
+                .call("session_memory_read", &json!({}), &other)
+                .await,
+            Ok("当前会话还没有会话记忆。".to_string())
+        );
+    }
+    for caller in [
+        Caller::fixed("", "research", ""),
+        Caller::fixed("j", "job", ""),
+    ] {
+        assert!(
+            resumed
+                .call("session_memory_note", &note, &caller)
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn session_memory_rejects_main_and_round_trips_for_side() {
     let dir = tempfile::tempdir().expect("tempdir");
     let memory = IslandSessionMemory::with_store(SidechatMemoryStore::at(dir.path().to_path_buf()));
     let main = Caller::fixed("t-main", "main", "主会话");
     assert_eq!(
         memory.call("session_memory_read", &json!({}), &main).await,
-        Err("会话记忆只属于侧聊与 wai-worker;主会话的长期内容写进共享记忆(remember)。".to_string())
+        Err("会话记忆需要带线程 ID 的侧聊、科研会话或工单 bot。".to_string())
     );
 
     let side = side_caller();
     assert_eq!(
         memory.call("session_memory_read", &json!({}), &side).await,
-        Ok("这条侧聊还没有会话记忆。".to_string())
+        Ok("当前会话还没有会话记忆。".to_string())
     );
     assert_eq!(
         memory
@@ -504,7 +594,7 @@ async fn session_memory_is_side_only_and_round_trips() {
         .await
         .expect("read");
     assert!(
-        rendered.starts_with("# 侧聊「查代理」的会话记忆\n\n线程 t-1,更新于 "),
+        rendered.starts_with("# 「查代理」的会话记忆\n\n线程 t-1,更新于 "),
         "{rendered}"
     );
     assert!(

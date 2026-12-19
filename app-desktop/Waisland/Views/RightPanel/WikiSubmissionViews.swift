@@ -449,13 +449,12 @@ private final class WikiFilterPillNSView: FlippedNSView {
 }
 
 @MainActor
-private final class WikiSubmissionRowNSView: FlippedNSView {
+private final class WikiSubmissionRowNSView: HoverTrackingNSView {
     private let onTap: () -> Void
     private let dot = NSView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let subLabel = NSTextField(labelWithString: "")
     private let timeLabel = NSTextField(labelWithString: "")
-    private var tracking: NSTrackingArea?
     private var hovering = false {
         didSet {
             layer?.backgroundColor = hovering ? RightPanelNSInk.hoverFill.cgColor : NSColor.clear.cgColor
@@ -516,15 +515,6 @@ private final class WikiSubmissionRowNSView: FlippedNSView {
         let topY = floor((h - (nh + 3 + sh)) / 2)
         nameLabel.frame = NSRect(x: textX, y: topY, width: textW, height: nh)
         subLabel.frame = NSRect(x: textX, y: topY + nh + 3, width: textW, height: sh)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard tracking == nil else { return }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }

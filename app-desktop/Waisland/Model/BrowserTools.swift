@@ -15,6 +15,7 @@ enum BrowserTools {
 
     private static var tabs: [String: RightPanelTab.ID] = [:]
     private static var drivers: [RightPanelTab.ID: BrowserDriver] = [:]
+    private static var busy = Set<RightPanelTab.ID>()
     private static var counter = 0
 
     struct Failure: LocalizedError {
@@ -22,14 +23,36 @@ enum BrowserTools {
         var errorDescription: String? { message }
     }
 
-    /// `caller` 为 nil(后台自动化轮)时按主会话的档位算、卡也弹在主会话里。
+    /// 仅宿主生成执行状态。网页内容只进入正文和变化摘录，内核无需从页面文案推断动作结果。
+    struct Reply: Encodable {
+        let text: String
+        let feedback: Feedback
+    }
+
+    struct Feedback: Encodable {
+        enum Execution: String, Encodable { case observed, dispatched, dispatchedAndRead, closed }
+        var execution: Execution
+        var tab: String?
+        var snapshot: BrowserSnapshotHistory.State?
+        var highlights: [String]?
+        var documentReady: Bool?
+        var documentChanged: Bool?
+        var openedTabs: [String]?
+        var sourceClosed: Bool?
+        var scroll: BrowserScrollPosition?
+    }
+
+    /// 采用发起调用时的权限，切换档位从下一轮生效。
     static func call(_ name: String, _ args: [String: Any], island: IslandViewModel?,
-                     caller: ChatSession?) async -> EventKitService.Outcome? {
+                     caller: ChatSession?, permission: PermissionMode) async -> EventKitService.Outcome? {
         guard name.hasPrefix("browser_") else { return nil }
+        guard let caller else { return .fail("浏览器调用缺少会话。") }
         guard let panel else { return .fail("主窗口还没就绪,稍后再试。") }
         prune(panel)
         do {
-            return .done(try await run(name, args, panel: panel, asker: Asker(island: island, chat: caller ?? island?.mainChat)))
+            let asker = Asker(island: island, chat: caller, asksEveryTime: permission == .ask)
+            let reply = try await run(name, args, panel: panel, asker: asker)
+            return .done(String(decoding: try JSONEncoder().encode(reply), as: UTF8.self))
         } catch {
             return .fail(error.localizedDescription)
         }
@@ -39,16 +62,19 @@ enum BrowserTools {
     @MainActor
     private struct Asker {
         let island: IslandViewModel?
-        let chat: ChatSession?
+        let chat: ChatSession
 
-        var asksEveryTime: Bool { chat?.permissionMode == .ask }
+        let asksEveryTime: Bool
 
         /// 等用户裁决;没同意就抛错,让模型停下来问用户。
-        func confirm(_ question: String, action: String) async throws {
-            guard let island, let chat else { throw Failure(message: "没法弹确认卡问用户,没有执行。") }
-            let allowed = await island.askLocalConfirm(in: chat, header: "内置浏览器",
-                                                       question: question + "允许这一次吗？",
-                                                       confirm: action, cancel: "拒绝", timeout: 300)
+        func confirm(_ question: String, action: String, page: BrowserPageState) async throws {
+            guard let island else { throw Failure(message: "没法弹确认卡问用户,没有执行。") }
+            guard !page.closed else { throw Failure(message: "标签已关闭") }
+            defer { page.cancelConfirmation = nil }
+            let allowed = await island.center.askLocalConfirm(in: chat, header: "内置浏览器",
+                question: question + "允许这一次吗？", confirm: action, cancel: "拒绝", timeout: 300,
+                registerCancel: { page.cancelConfirmation = $0 })
+            guard !page.closed else { throw Failure(message: "标签已关闭") }
             if !allowed {
                 throw Failure(message: "用户在确认卡上拒绝了,或 5 分钟内没有确认,没有执行。别重试,先问用户要怎么做。")
             }
@@ -56,7 +82,8 @@ enum BrowserTools {
     }
 
     private static func run(_ name: String, _ args: [String: Any], panel: RightPanelModel,
-                            asker: Asker) async throws -> String {
+                            asker: Asker) async throws -> Reply {
+        let caller = asker.chat.id
         func string(_ key: String) -> String? {
             (args[key] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         }
@@ -68,8 +95,9 @@ enum BrowserTools {
             let id = panel.openAgentTab(address.url)
             let tab = label(for: id)
             let session = try start(id, panel: panel)
-            await settle(session, navigation: true)
-            return try await report(tab, session, driver(for: id, session: session), action: "已打开")
+            busy.insert(id)
+            defer { busy.remove(id) }
+            return try await opened(tab, session, driver(for: id, session: session), caller: caller)
         case "browser_tabs":
             // 按面板上从左到右的顺序,用户开的标签也编号列进来
             let rows = panel.tabs.compactMap { item -> String? in
@@ -77,11 +105,16 @@ enum BrowserTools {
                 let session = panel.browserSession(for: item)
                 var notes = [item.openedByWAI ? "WAI 开的" : "用户开的"]
                 if item.id == panel.selectedID, !panel.isCollapsed { notes.append("用户正在看") }
-                if session.isLoading { notes.append("加载中") }
+                if let opener = item.openerID, panel.tabs.contains(where: { $0.id == opener }) {
+                    notes.append("来源 " + label(for: opener))
+                }
+                if session.cdp.page.takeClosedPopup() { notes.append("临时弹窗已自行关闭") }
+                if session.isLoading { notes.append(session.cdp.page.readable ? "主文档已就绪，仍有资源在加载" : "主文档加载中") }
                 let address = session.currentURL?.absoluteString ?? url.absoluteString
                 return "\(label(for: item.id))  \(address)  「\(item.displayName)」(\(notes.joined(separator: ",")))"
             }
-            return rows.isEmpty ? "内置浏览器里还没有网页标签。用 browser_open 开一个。" : rows.joined(separator: "\n")
+            let text = rows.isEmpty ? "内置浏览器里还没有网页标签。用 browser_open 开一个。" : rows.joined(separator: "\n")
+            return Reply(text: text, feedback: Feedback(execution: .observed))
         default:
             break
         }
@@ -90,36 +123,132 @@ enum BrowserTools {
         guard let id = tabs[tab], let item = panel.tabs.first(where: { $0.id == id }) else {
             throw Failure(message: "没有标签 \(tab):可能已被关掉。用 browser_tabs 看还有哪些,或 browser_open 新开一个。")
         }
+        // 关闭可中断审批，截图独立读取当前视口，两者均不改写元素编号。
+        switch name {
+        case "browser_close":
+            tabs.removeValue(forKey: tab)
+            drivers.removeValue(forKey: id)
+            panel.close(item.id)
+            return Reply(text: "已关掉 \(tab)", feedback: Feedback(execution: .closed, tab: tab))
+        case "browser_screenshot":
+            let session = try start(id, panel: panel)
+            try await session.cdp.page.waitForBrowser()
+            let driver = driver(for: id, session: session)
+            let png = try await driver.screenshot()
+            let dir = AppPaths.browserProfileRoot.deletingLastPathComponent().appendingPathComponent("browser-shots")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
+            let file = dir.appendingPathComponent("\(tab)-\(stamp)-\(UUID().uuidString).png")
+            try png.write(to: file)
+            return Reply(text: header(tab, session) + "\n截图:\(file.path)(用 view_image 打开)",
+                         feedback: Feedback(execution: .observed, tab: tab, documentReady: session.cdp.page.readable))
+        default: break
+        }
+        // 审批或生成快照期间禁止同标签交错重编编号；不同标签可并行。
+        guard busy.insert(id).inserted else { throw Failure(message: "标签 \(tab) 有操作进行中，请按顺序调用") }
+        defer { busy.remove(id) }
         let session = try start(id, panel: panel)
         let driver = driver(for: id, session: session)
 
+        let page = session.cdp.page
+        if name == "browser_snapshot" || name == "browser_text" {
+            try await session.cdp.prepareRead(isPopup: session.isPopup)
+        } else {
+            try await page.wait(seconds: 10, for: .subscription)
+            if name != "browser_navigate" { try await page.wait(seconds: 3) }
+        }
+        let document = page.document
+        let navigation = page.navigation
+        func perform(_ action: () async throws -> String) async throws -> Reply {
+            // 确认卡可能跨越页面切换，不能把已批准的输入发给新文档。
+            guard page.readable, document == page.document, navigation == page.navigation else {
+                throw Failure(message: "页面已变化，先取快照重新确认")
+            }
+            let before = Set(page.popups)
+            let popupCount = page.popupCount
+            session.agentInput = true
+            let snapshot = wantsSnapshot(name, args)
+            let done = try await driver.perform(snapshot: snapshot, action: action)
+            var feedback = Feedback(execution: .dispatched, tab: tab, snapshot: snapshot ? .unavailable : .omitted)
+            if name == "browser_scroll", snapshot, page.readable, page.document == document,
+               let metrics = try? await session.cdp.call("Page.getLayoutMetrics", timeout: 0.1),
+               page.readable, page.document == document {
+                feedback.scroll = BrowserScrollPosition(metrics)
+            }
+            try Task.checkCancellation()
+            feedback.documentReady = page.readable
+            let children = page.popups.filter { !before.contains($0) }
+            var receipt = "\(done) · 标签 \(tab)"
+            if let scroll = feedback.scroll {
+                receipt += " · 主文档 y=\(scroll.y)px，距底部 \(scroll.remaining)px" + (scroll.atBottom ? "（当前到底）" : "")
+            }
+            if !children.isEmpty {
+                let labels = children.map { label(for: $0) }
+                feedback.openedTabs = labels
+                receipt += "，已新开标签 " + labels.joined(separator: "、")
+            }
+            if page.popupCount > popupCount, page.takeClosedPopup() { receipt += "（临时弹窗已自行关闭）" }
+            if page.closed {
+                feedback.sourceClosed = true
+                return Reply(text: receipt + "（来源标签已关闭）", feedback: feedback)
+            }
+            if page.document != document {
+                feedback.documentChanged = true
+                receipt += "（已换页，使用新快照的编号）"
+            }
+            guard snapshot else { return Reply(text: receipt, feedback: feedback) }
+            // 输入完成后读取失败只能影响附带快照，不能诱导模型重新提交。
+            do {
+                if let child = children.last {
+                    guard busy.insert(child).inserted else {
+                        return Reply(text: receipt + "（新标签正忙，请单独读取）", feedback: feedback)
+                    }
+                    defer { busy.remove(child) }
+                    let popup = try start(child, panel: panel)
+                    do {
+                        try await popup.cdp.prepareRead(isPopup: true)
+                        return try await report(label(for: child), popup, self.driver(for: child, session: popup),
+                                                caller: caller, action: receipt, feedback: feedback)
+                    } catch {
+                        guard popup.cdp.page.closed else { throw error }
+                        receipt += "（新标签已关闭，以下为来源页）"
+                    }
+                }
+                return try await report(tab, session, driver, caller: caller, action: receipt, feedback: feedback)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return Reply(text: receipt + "（快照未取得，请用 browser_snapshot 核对，勿重复操作）", feedback: feedback)
+            }
+        }
         switch name {
         case "browser_navigate":
             if let raw = string("url") {
                 guard let address = BrowserAddress.parse(raw) else { throw Failure(message: "认不出这个网址:\(raw)") }
                 session.load(address.url)
+                if let notice = session.notice { throw Failure(message: notice) }
             } else {
                 switch string("action") {
-                case "back": session.goBack()
-                case "forward": session.goForward()
-                case "reload": session.reloadOrStop()
+                case "back" where session.canGoBack:
+                    session.goBack()
+                case "forward" where session.canGoForward:
+                    session.goForward()
+                case "reload":
+                    session.reload()
+                case "back", "forward": throw Failure(message: "当前标签没有对应的历史记录")
                 default: throw Failure(message: "要给 url,或 action 为 back、forward、reload")
                 }
             }
-            await settle(session, navigation: true)
-            return try await report(tab, session, driver, action: "已打开")
+            return try await opened(tab, session, driver, caller: caller)
         case "browser_snapshot":
-            await settleForRead(session)
-            return try await report(tab, session, driver, action: nil, maxChars: args["max_chars"] as? Int)
+            return try await report(tab, session, driver, caller: caller, maxChars: args["max_chars"] as? Int)
         case "browser_click":
             guard let ref = string("ref") else { throw Failure(message: "缺少 ref(快照里的编号)") }
             if asker.asksEveryTime {
                 let target = try driver.describe(ref)
-                try await asker.confirm("WAI 要在 \(site(session)) 上点\(target)。", action: "点击")
+                try await asker.confirm("WAI 要在 \(site(session)) 上点\(target)。", action: "点击", page: page)
             }
-            let loadingAt = session.isLoading ? session.displayedURL : nil
-            return try await actAndReport(tab: tab, id: id, session: session, driver: driver, panel: panel,
-                                          loadingAt: loadingAt) {
+            return try await perform {
                 try await driver.click(ref)
             }
         case "browser_fill":
@@ -135,46 +264,34 @@ enum BrowserTools {
             if !approvedJustNow, asker.asksEveryTime || privacy != nil {
                 // 隐私内容不上卡,只说是哪一类
                 let what = privacy ?? "「\(text.count > 60 ? String(text.prefix(60)) + "…" : text)」"
-                try await asker.confirm("WAI 要在 \(field.site) 的「\(field.name)」框里填入\(what)。", action: "填入")
+                try await asker.confirm("WAI 要在 \(field.site) 的「\(field.name)」框里填入\(what)。", action: "填入", page: page)
             }
-            let done = try await driver.fill(ref, text: text, allowedHosts: hosts)
-            if credentialHosts != nil { driver.sensitiveValues.insert(text) }
-            await settle(session, navigation: false)
-            return try await report(tab, session, driver, action: done)
+            return try await perform {
+                if credentialHosts != nil { driver.sensitiveValues.insert(text) }
+                return try await driver.fill(ref, text: text, allowedHosts: hosts)
+            }
         case "browser_press":
             guard let key = string("key") else { throw Failure(message: "缺少 key") }
             if asker.asksEveryTime, BrowserDriver.keys[key] != nil {
-                try await asker.confirm("WAI 要在 \(site(session)) 的页面上按 \(key) 键。", action: "按下")
+                try await asker.confirm("WAI 要在 \(site(session)) 的页面上按 \(key) 键。", action: "按下", page: page)
             }
-            return try await actAndReport(tab: tab, id: id, session: session, driver: driver, panel: panel,
-                                          loadingAt: nil) {
+            return try await perform {
                 try await driver.press(key)
             }
         case "browser_scroll":
             let dy = (args["dy"] as? Double) ?? (args["dy"] as? Int).map(Double.init) ?? 800
-            let done = try await driver.scroll(dy: dy)
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            return try await report(tab, session, driver, action: done)
+            return try await perform { try await driver.scroll(dy: dy) }
         case "browser_text":
-            await settleForRead(session)
             let text = try await driver.text(maxChars: args["max_chars"] as? Int ?? 20000)
-            return header(tab, session) + "\n" + text
-        case "browser_screenshot":
-            let png = try await driver.screenshot()
-            let dir = AppPaths.browserProfileRoot.deletingLastPathComponent().appendingPathComponent("browser-shots")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
-            let file = dir.appendingPathComponent("\(tab)-\(stamp).png")
-            try png.write(to: file)
-            return header(tab, session) + "\n截图:\(file.path)(用 view_image 打开)"
-        case "browser_close":
-            tabs.removeValue(forKey: tab)
-            drivers.removeValue(forKey: id)
-            panel.close(item.id)
-            return "已关掉 \(tab)"
+            return Reply(text: header(tab, session) + "\n" + text,
+                         feedback: Feedback(execution: .observed, tab: tab, documentReady: page.readable))
         default:
             throw Failure(message: "未知工具:\(name)")
         }
+    }
+
+    static func wantsSnapshot(_ name: String, _ args: [String: Any]) -> Bool {
+        (args["snapshot"] as? Bool) ?? (name == "browser_scroll")
     }
 
     // MARK: 辅助
@@ -199,6 +316,7 @@ enum BrowserTools {
         guard let item = panel.tabs.first(where: { $0.id == id }) else { throw Failure(message: "标签已被关掉") }
         let session = panel.browserSession(for: item)
         session.startIfNeeded()
+        session.retryFeedbackIfNeeded()
         session.reply.cancelPicking()   // 选取中的点击不落到网页上,WAI 的点击也一样
         if session.browser == nil {
             throw Failure(message: session.notice ?? BrowserRuntime.startError ?? "浏览器没能启动")
@@ -213,43 +331,18 @@ enum BrowserTools {
         return driver
     }
 
-    /// 读页面时最多等加载这么久。有的页面一直挂着请求、永远加载不完,到点就读已渲染的部分。
-    private static let readLoadLimit = 3.0
-
-    /// 读页面前:没在加载就直接读,动作之后的等待由动作工具自己做完了。
-    private static func settleForRead(_ session: BrowserSession) async {
-        if session.browser?.isCreated != true {
-            let start = Date()
-            while session.browser?.isCreated != true, Date().timeIntervalSince(start) < 10 { await pause(0.05) }
-            await pause(0.35)   // 刚建好的标签还没开始加载,这时的 isLoading 不算数
+    private static func opened(_ tab: String, _ session: BrowserSession, _ driver: BrowserDriver, caller: UUID) async throws -> Reply {
+        let page = session.cdp.page
+        if let notice = session.notice { throw Failure(message: "标签 \(tab)：\(notice)") }
+        do {
+            try await page.wait(seconds: 20, for: .opening)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw Failure(message: "标签 \(tab)：\(error.localizedDescription)")
         }
-        guard session.isLoading else { return }
-        let start = Date()
-        while session.isLoading, Date().timeIntervalSince(start) < readLoadLimit { await pause(0.1) }
-        if !session.isLoading { await pause(0.3) }   // 加载完后脚本常常还要再渲染一下
-    }
-
-    /// 等页面稳定:打开网址时最多等 20 秒加载完;点击、按键后先等一下看有没有引起加载,有就等它完。
-    /// `loadingAt` 是动作之前页面已在加载时的地址:地址没变还是那次旧加载,不等;点击换了页才等,最多 3 秒。
-    private static func settle(_ session: BrowserSession, navigation: Bool, loadingAt: URL? = nil) async {
-        let start = Date()
-        func waited() -> Double { Date().timeIntervalSince(start) }
-        while session.browser?.isCreated != true, waited() < 10 { await pause(0.05) }
-        if navigation {
-            await pause(0.3)
-            while session.isLoading, waited() < 20 { await pause(0.1) }
-            await pause(0.4)   // 加载完后脚本常常还要再渲染一下
-        } else {
-            await pause(0.35)
-            if let loadingAt, session.displayedURL == loadingAt { return }
-            let limit = loadingAt == nil ? 12 : readLoadLimit
-            while session.isLoading, waited() < limit { await pause(0.1) }
-            if waited() > 0.5 { await pause(0.3) }
-        }
-    }
-
-    private static func pause(_ seconds: Double) async {
-        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        if let notice = session.notice { throw Failure(message: "标签 \(tab)：\(notice)") }
+        return try await report(tab, session, driver, caller: caller, action: "已打开")
     }
 
     private static func site(_ session: BrowserSession) -> String {
@@ -260,47 +353,30 @@ enum BrowserTools {
     private static func header(_ tab: String, _ session: BrowserSession) -> String {
         var lines = ["标签:\(tab)", "网址:\(session.currentURL?.absoluteString ?? session.displayedURL?.absoluteString ?? "")"]
         if let title = session.title, !title.isEmpty { lines.append("标题:\(title)") }
-        if session.isLoading { lines.append("页面还在加载,下面的内容可能不完整,需要时稍后再读一次") }
+        if session.cdp.page.takeClosedPopup() { lines.append("临时弹窗已自行关闭") }
+        if !session.cdp.page.popups.isEmpty {
+            lines.append("子标签：" + session.cdp.page.popups.map { label(for: $0) }.joined(separator: "、"))
+        }
+        if session.isPopup && session.cdp.page.isBlank { lines.append("弹窗仍为初始文档，后续可能跳转") }
+        if !session.cdp.page.readable { lines.append("主文档尚未就绪，以下是当前画面，可能仍是上一页") }
+        else if session.isLoading { lines.append("主文档已就绪，可使用已显示的内容和控件。仍有资源在加载。") }
         if let notice = session.notice { lines.append("提示:\(notice)") }
         return lines.joined(separator: "\n")
     }
 
-    /// 动作触发新标签或弹窗时转报新标签号与快照,原标签保留。
-    private static func actAndReport(tab: String, id: RightPanelTab.ID, session: BrowserSession, driver: BrowserDriver,
-                                     panel: RightPanelModel, loadingAt: URL?,
-                                     action: () async throws -> String) async throws -> String {
-        let before = Set(panel.tabs.map(\.id))
-        panel.agentActingTabID = id
-        defer { if panel.agentActingTabID == id { panel.agentActingTabID = nil } }
-        let done = try await action()
-        await settle(session, navigation: false, loadingAt: loadingAt)
-        let added = panel.tabs.filter { !before.contains($0.id) && !$0.isFileTab }
-        for item in added { _ = label(for: item.id) }
-        if let popupItem = added.last(where: { $0.openerID == id }) ?? added.last {
-            let popupLabel = label(for: popupItem.id)
-            let popupSession = try start(popupItem.id, panel: panel)
-            let popupDriver = self.driver(for: popupItem.id, session: popupSession)
-            await settle(popupSession, navigation: true)
-            if panel.tabs.contains(where: { $0.id == popupItem.id }) {
-                return try await report(popupLabel, popupSession, popupDriver,
-                                        action: "\(done)，已新开标签 \(popupLabel)（原页面仍在 \(tab)）")
-            }
-            await settleForRead(session)
-            return try await report(tab, session, driver, action: "\(done)（弹出的临时页面已自动关闭）")
-        }
-        guard panel.tabs.contains(where: { $0.id == id }) else {
-            return "\(done)（标签 \(tab) 已由页面自行关闭）"
-        }
-        return try await report(tab, session, driver, action: done)
-    }
-
-    /// 动作结果 + 标签状态 + 新快照:省掉一轮「做完再看一眼」。
-    private static func report(_ tab: String, _ session: BrowserSession, _ driver: BrowserDriver, action: String?,
-                               maxChars: Int? = nil) async throws -> String {
-        let snapshot = try await driver.snapshot(maxChars: maxChars ?? 16000)
+    private static func report(_ tab: String, _ session: BrowserSession, _ driver: BrowserDriver, caller: UUID,
+                               action: String? = nil, feedback: Feedback? = nil, maxChars: Int? = nil) async throws -> Reply {
+        let snapshot = try await driver.snapshotReport(maxChars: maxChars ?? 16000, caller: caller)
+        var info = feedback ?? Feedback(execution: .observed)
+        if info.execution == .dispatched { info.execution = .dispatchedAndRead }
+        if info.tab != tab { info.scroll = nil }
+        info.tab = tab
+        info.documentReady = session.cdp.page.readable
+        info.snapshot = snapshot.state
+        if !snapshot.highlights.isEmpty { info.highlights = snapshot.highlights }
         var out = ""
         if let action { out += action + "\n" }
-        out += header(tab, session) + "\n\n" + snapshot
-        return out
+        out += header(tab, session) + "\n快照：" + snapshot.state.label + "\n\n" + snapshot.text
+        return Reply(text: out, feedback: info)
     }
 }

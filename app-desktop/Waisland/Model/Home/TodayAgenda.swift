@@ -44,7 +44,8 @@ struct TodayItem: Identifiable, Equatable {
     var mark: Mark = .upcoming
     /// 定时任务这次没跑成:报错原文(时间线画成报错卡)
     var failure: String?
-    /// 定时任务正在主会话上跑
+    var runID: UUID?
+    /// 定时任务正在独立会话执行
     var running = false
     /// 没跑成、主会话忙,排着等重跑
     var queued = false
@@ -88,7 +89,8 @@ enum TodayAgenda {
         for job in jobs {
             guard let ran = job.lastRunAt, calendar.isDate(ran, inSameDayAs: now) else { continue }
             var item = TodayItem(id: "job-run:\(job.id)", kind: .job, title: job.title, time: ran, mark: .done)
-            if running.contains(job.id), job.lastResult == nil {
+            item.runID = job.lastRun?.id
+            if job.lastRun?.status == .running || (running.contains(job.id) && job.lastResult == nil) {
                 item.note = "正在跑"
                 item.running = true
             } else if let failure = job.failure {

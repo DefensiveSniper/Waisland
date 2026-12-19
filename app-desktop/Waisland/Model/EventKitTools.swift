@@ -1,7 +1,6 @@
 import Foundation
 
 /// 日历与提醒事项的 MCP 工具面:schema 定义 + 分发到 EventKitService。
-/// 审批注解登记在 EventKitHTTPServer.toolAnnotations(统一注册表)。
 enum EventKitTools {
 
     static func call(_ name: String, _ args: [String: Any]) async -> EventKitService.Outcome? {
@@ -87,10 +86,10 @@ enum EventKitTools {
     // MARK: - 工具定义
 
     static let definitions: [[String: Any]] = [
-        ["name": "list_calendars",
+        ["name": "list_calendars", "annotations": MCPAnnotations.readOnlyTool,
          "description": "列出本机全部日历和提醒事项列表（名称、id、是否可写、哪个是默认）。",
          "inputSchema": schema([:])],
-        ["name": "list_events",
+        ["name": "list_events", "annotations": MCPAnnotations.readOnlyTool,
          "description": "查询本机「日历」里的日程（EventKit，含 iCloud / Exchange 等已同步账户），返回 id、起止时间、日历、地点、备注、重复规则、提醒、参与者。重复日程按每一次分别列出，各次 id 相同、start 不同。",
          "inputSchema": schema([
             "start": prop("string", "起点，" + timeNote + "；默认今天 0 点"),
@@ -99,16 +98,16 @@ enum EventKitTools {
             "query": prop("string", "按标题 / 地点 / 备注筛选的关键词"),
             "limit": prop("integer", "最多返回几条，默认 100，最多 500"),
          ])],
-        ["name": "add_event",
+        ["name": "add_event", "annotations": MCPAnnotations.safeWriteTool,
          "description": "在本机「日历」里新建日程，可设全天、地点、备注、链接、提醒、重复规则、目标日历。" + unsupported,
          "inputSchema": schema(eventFields, required: ["title", "start"])],
-        ["name": "update_event",
+        ["name": "update_event", "annotations": MCPAnnotations.destructiveTool,
          "description": "修改已有日程，只改传了的字段（location / notes / url 传空串即清空）。先用 list_events 拿 event_id；重复日程用 occurrence + span 指定改哪几次。" + unsupported,
          "inputSchema": schema(eventTarget.merging(eventFields) { a, _ in a }, required: ["event_id"])],
-        ["name": "delete_event",
+        ["name": "delete_event", "annotations": MCPAnnotations.destructiveTool,
          "description": "删除日程。重复日程用 occurrence + span 指定删哪几次。",
          "inputSchema": schema(eventTarget, required: ["event_id"])],
-        ["name": "list_reminders",
+        ["name": "list_reminders", "annotations": MCPAnnotations.readOnlyTool,
          "description": "查询本机「提醒事项」，返回 id、标题、列表、到期、优先级、备注、重复规则、提醒时间、完成状态。默认只列未完成的。",
          "inputSchema": schema([
             "status": ["type": "string", "enum": ["incomplete", "completed", "all"], "description": "默认 incomplete"],
@@ -119,22 +118,22 @@ enum EventKitTools {
             "query": prop("string", "按标题 / 备注筛选的关键词"),
             "limit": prop("integer", "最多返回几条，默认 100，最多 500"),
          ])],
-        ["name": "add_reminder",
+        ["name": "add_reminder", "annotations": MCPAnnotations.safeWriteTool,
          "description": "在本机「提醒事项」里新建提醒，可设到期时间、列表、优先级、备注、链接、提醒时间、重复规则。" + unsupported,
          "inputSchema": schema(reminderFields, required: ["title"])],
-        ["name": "update_reminder",
+        ["name": "update_reminder", "annotations": MCPAnnotations.destructiveTool,
          "description": "修改已有提醒，只改传了的字段（due / notes / url 传空串即清空，completed 可标记完成或取消完成）。先用 list_reminders 拿 reminder_id。" + unsupported,
          "inputSchema": schema(["reminder_id": prop("string", "list_reminders 返回的 id"),
                                 "completed": prop("boolean", "标记完成 / 未完成")]
                                 .merging(reminderFields) { a, _ in a }, required: ["reminder_id"])],
-        ["name": "complete_reminders",
+        ["name": "complete_reminders", "annotations": MCPAnnotations.destructiveTool,
          "description": "把提醒标记为完成。优先传 ids；没有 id 时按 title 精确匹配未完成的提醒，before 只处理到期早于该时间的。",
          "inputSchema": schema([
             "ids": ["type": "array", "items": ["type": "string"], "description": "list_reminders 返回的 id"],
             "title": prop("string", "标题，精确匹配"),
             "before": prop("string", "配合 title：只处理到期早于此的，只写日期时包含当天"),
          ])],
-        ["name": "delete_reminders",
+        ["name": "delete_reminders", "annotations": MCPAnnotations.destructiveTool,
          "description": "删除提醒。优先传 ids；没有 id 时按 title 精确匹配未完成的提醒，before 只删到期早于该时间的。",
          "inputSchema": schema([
             "ids": ["type": "array", "items": ["type": "string"], "description": "list_reminders 返回的 id"],

@@ -9,7 +9,6 @@ use wai_protocol::protocol::TokenUsage;
 use wai_protocol::protocol::TurnModerationMetadataEvent;
 use wai_protocol::protocol::W3cTraceContext;
 use futures::Stream;
-use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -38,35 +37,6 @@ pub struct CompactionInput<'a> {
     pub prompt_cache_key: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<TextControls>,
-}
-
-/// Canonical input payload for the memory summarize endpoint.
-#[derive(Debug, Clone, Serialize)]
-pub struct MemorySummarizeInput {
-    pub model: String,
-    #[serde(rename = "traces")]
-    pub raw_memories: Vec<RawMemory>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning: Option<Reasoning>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct RawMemory {
-    pub id: String,
-    pub metadata: RawMemoryMetadata,
-    pub items: Vec<Value>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct RawMemoryMetadata {
-    pub source_path: String,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct MemorySummarizeOutput {
-    #[serde(rename = "trace_summary", alias = "raw_memory")]
-    pub raw_memory: String,
-    pub memory_summary: String,
 }
 
 #[derive(Debug)]
@@ -206,6 +176,28 @@ pub struct ResponsesApiRequest {
     pub text: Option<TextControls>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_metadata: Option<HashMap<String, String>>,
+}
+
+impl ResponsesApiRequest {
+    /// 只筛选本次请求的副本，Chat 续聊仍需原始思考和工具签名。
+    pub fn filter_input(input: &mut Vec<ResponseItem>) {
+        use crate::endpoint::chat_completions::{EXTRA_CONTENT_MARKER, INLINE_THINK_MARKER};
+
+        input.retain(|item| match item {
+            ResponseItem::Reasoning {
+                encrypted_content,
+                summary,
+                content,
+                ..
+            } => match encrypted_content.as_deref() {
+                Some(value) => {
+                    value != INLINE_THINK_MARKER && !value.starts_with(EXTRA_CONTENT_MARKER)
+                }
+                None => !summary.is_empty() || content.as_ref().is_none_or(Vec::is_empty),
+            },
+            _ => true,
+        });
+    }
 }
 
 impl From<&ResponsesApiRequest> for ResponseCreateWsRequest {

@@ -375,10 +375,6 @@ def coverage_problem(narrative: str, segments: list[dict], day_start: float) -> 
     return None
 
 
-def covers(narrative: str, segments: list[dict], day_start: float, tz) -> bool:
-    return coverage_problem(narrative, segments, day_start) is None
-
-
 def one_paragraph(text: str) -> str:
     """提示词要一段,模型仍会偶尔分成几段:按行并回一段。两侧都是 ASCII 字母数字时补空格,免得英文词粘连。"""
     out = ""
@@ -391,7 +387,7 @@ def one_paragraph(text: str) -> str:
     return out
 
 
-def narrate(day: str, tl: dict, day_start: float, tz, run_model, log) -> tuple[str | None, str]:
+def narrate(day: str, tl: dict, day_start: float, run_model, log) -> tuple[str | None, str]:
     """一次叙事 + 校验;不过带纠正提示重试一次。返回 (叙事, 末次拒收原因):
     叙事为 None 时上层计连败(自动流程)或把原因报给用户(手动重试)。"""
     sixh = sixh_context(day_start, day_start + 86400)
@@ -488,7 +484,7 @@ def maybe_generate(st: dict, run_model, log, now_ts: float | None = None) -> boo
         st.pop("daily_attempts", None)
         log(f"daily {day}: no segments, skipped")
         return False
-    narrative = narrate(day, tl, start, tz, run_model, log)[0] if run_model else None
+    narrative = narrate(day, tl, start, run_model, log)[0] if run_model else None
     if narrative is None:
         attempts = int(st.get("daily_attempts", 0)) + 1
         st["daily_attempts"] = attempts
@@ -523,7 +519,7 @@ def redo(day: str, run_model, log, keep_s: float, now_ts: float | None = None) -
     tl = assemble_timeline(sidecars, load_ten_texts(start, end), tz)
     if not tl["segments"]:
         return False, "这一天没有可用的活动记录"
-    narrative, problem = narrate(day, tl, start, tz, run_model, log)
+    narrative, problem = narrate(day, tl, start, run_model, log)
     if narrative is None:
         log(f"daily {day}: redo failed: {problem}")
         return False, f"叙事还是没通过:{problem}"

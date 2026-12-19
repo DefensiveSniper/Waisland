@@ -269,12 +269,10 @@ enum ProviderSecret {
     /// 后台「摘要模型」Provider 的独立 Key(与对话模型 Key 分开存)。
     private static let skysightAccount = "skysight.apiKey"
     static func skysightApiKey() -> String? { KeychainStore.get(account: skysightAccount) }
-    static func setSkysightApiKey(_ value: String) { KeychainStore.set(value, account: skysightAccount) }
 
     /// 自进化「蒸馏模型」Provider 的独立 Key。留空则整块跟随对话模型(含其 Key)。
     private static let distillAccount = "distill.apiKey"
     static func distillApiKey() -> String? { KeychainStore.get(account: distillAccount) }
-    static func setDistillApiKey(_ value: String) { KeychainStore.set(value, account: distillAccount) }
 
     /// 删掉旧版按用途复制出来的三份 Key。迁移成提供商后 Key 只存提供商那一份，
     /// 留着副本只会在改 Key 后跟真值对不上。没有副本时不碰钥匙串。
@@ -310,14 +308,35 @@ enum ProviderSecret {
 // MARK: - 传输安全
 
 enum NetworkPolicy {
+    static func isLoopback(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    /// 本地网关绕过系统 HTTP 代理。每个调用方独立持有会话与超时设置。
+    static func providerConfiguration(direct: Bool, requestTimeout: TimeInterval,
+                                      resourceTimeout: TimeInterval? = nil) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        if direct {
+            config.connectionProxyDictionary = [
+                kCFNetworkProxiesHTTPEnable as String: false,
+                kCFNetworkProxiesHTTPSEnable as String: false,
+            ]
+        }
+        config.timeoutIntervalForRequest = requestTimeout
+        if let resourceTimeout { config.timeoutIntervalForResource = resourceTimeout }
+        return config
+    }
+
+
     /// 非回环主机携带 API Key 时必须用 https,否则 Key 会明文上网。
     /// 返回 nil = 放行;非 nil = 应拒绝并展示给用户的原因。仅在请求确实带 Key 时调用。
     static func insecureKeyTransport(baseURL: String) -> String? {
         guard let url = URL(string: baseURL.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = url.scheme?.lowercased() else { return nil }  // URL 非法交由后续解析报错
         if scheme == "https" { return nil }
+        if isLoopback(url) { return nil }
         let host = (url.host ?? "").lowercased()
-        if host == "127.0.0.1" || host == "localhost" || host == "::1" { return nil }  // 本地网关允许 http
         return "为保护 API Key,非本地地址必须使用 https(当前 \(scheme)://\(host))"
     }
 }

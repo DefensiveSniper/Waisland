@@ -1,3 +1,4 @@
+use super::create_config_toml;
 use anyhow::Result;
 use app_test_support::TestAppServer;
 use app_test_support::create_fake_parented_rollout_with_source;
@@ -184,7 +185,7 @@ async fn thread_list_reports_system_error_idle_flag_after_failed_turn() -> Resul
     let server = create_mock_responses_server_sequence(responses).await;
 
     let codex_home = TempDir::new()?;
-    create_runtime_config(codex_home.path(), &server.uri())?;
+    create_config_toml(codex_home.path(), &server.uri())?;
     let mut mcp = init_mcp(codex_home.path()).await?;
 
     let start_id = mcp
@@ -277,29 +278,6 @@ fn create_minimal_config(codex_home: &std::path::Path) -> std::io::Result<()> {
 model = "mock-model"
 approval_policy = "never"
 "#,
-    )
-}
-
-fn create_runtime_config(codex_home: &std::path::Path, server_uri: &str) -> std::io::Result<()> {
-    let config_toml = codex_home.join("config.toml");
-    std::fs::write(
-        config_toml,
-        format!(
-            r#"
-model = "mock-model"
-approval_policy = "never"
-sandbox_mode = "read-only"
-
-model_provider = "mock_provider"
-
-[model_providers.mock_provider]
-name = "Mock provider for test"
-base_url = "{server_uri}/v1"
-wire_api = "responses"
-request_max_retries = 0
-stream_max_retries = 0
-"#
-        ),
     )
 }
 

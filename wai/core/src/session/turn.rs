@@ -50,6 +50,7 @@ use crate::stream_events_utils::raw_assistant_output_text_from_item;
 use crate::stream_events_utils::record_completed_response_item_with_finalized_facts;
 use crate::tools::ToolRouter;
 use crate::tools::context::SharedTurnDiffTracker;
+use crate::tools::handlers::island_common::job_result_submitted;
 use crate::tools::parallel::ToolCallRuntime;
 use crate::tools::registry::ToolArgumentDiffConsumer;
 use crate::tools::router::ToolRouterParams;
@@ -231,6 +232,10 @@ pub(crate) async fn run_turn(
         )
         .await
         {
+            // 定时任务的结果已随工具回执交给桌面端，直接结束本轮。
+            Ok(_) | Err(CodexErr::Stream(..)) if job_result_submitted(&turn_context) => {
+                break;
+            }
             Ok(sampling_request_output) => {
                 let SamplingRequestResult {
                     needs_follow_up: model_needs_follow_up,
@@ -960,6 +965,8 @@ pub(crate) fn build_prompt(
     turn_context: &TurnContext,
     base_instructions: BaseInstructions,
 ) -> Prompt {
+    let mut input = input;
+    turn_context.session_references.populate(&mut input);
     Prompt {
         input,
         tools: router.model_visible_specs(),
@@ -1056,7 +1063,7 @@ async fn run_sampling_request(
             Err(err) => err,
         };
 
-        if !err.is_retryable() {
+        if !err.is_retryable() || job_result_submitted(&turn_context) {
             return Err(err);
         }
 

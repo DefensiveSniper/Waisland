@@ -3,6 +3,7 @@
 P1-B 每日回顾(E2-E4)。全部确定性、不出网;模型路径用桩替身。
 直接运行: python3 test_rollup_speech_daily.py   (打包时 test_*.py 不入 bundle)
 """
+import atexit
 import importlib
 import json
 import os
@@ -11,7 +12,9 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 
-TMP = tempfile.mkdtemp(prefix="skytest2-")
+_tmp = tempfile.TemporaryDirectory(prefix="skytest2-")
+atexit.register(_tmp.cleanup)
+TMP = _tmp.name
 os.environ["WAI_SKYSIGHT_ROOT"] = TMP   # 必须在 import rollup 前:模块级读 env 定根
 os.environ["WAI_COMPUTER_EVENTS_ROOT"] = os.path.join(TMP, "cu")  # 隔离本机真实动作流
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -254,11 +257,11 @@ ok(tl["lines"][-1].startswith("23:50–00:00") and "仅有应用级记录" in tl
 
 # ── 6. E4 覆盖校验 ───────────────────────────────────────────────────────────
 good = "早上09:00开始在写代码,14:00起看课程视频,23:50还看了一会纪录片收尾。"
-ok(daily.covers(good, segs, da_start, TZ8), "合法叙事(首末覆盖+时刻落锚)通过")
-ok(not daily.covers("上午11:11在摸鱼。", segs, da_start, TZ8), "虚构时刻被拒")
-ok(not daily.covers("09:00 开始写代码,之后一整天都差不多。", segs, da_start, TZ8),
+ok(daily.coverage_problem(good, segs, da_start) is None, "合法叙事(首末覆盖+时刻落锚)通过")
+ok(daily.coverage_problem("上午11:11在摸鱼。", segs, da_start) is not None, "虚构时刻被拒")
+ok(daily.coverage_problem("09:00 开始写代码,之后一整天都差不多。", segs, da_start) is not None,
    "未覆盖末段被拒")
-ok(not daily.covers("写了一天代码。", segs, da_start, TZ8), "无时刻叙事被拒(无结构锚)")
+ok(daily.coverage_problem("写了一天代码。", segs, da_start) is not None, "无时刻叙事被拒(无结构锚)")
 
 # ── 7. maybe_generate:发布/幂等/拒收降级/无数据跳过 ─────────────────────────
 logs = []
@@ -307,4 +310,4 @@ ok(not daily.maybe_generate(st3, lambda p: good, logs.append, now_ts=now_c)
    and st3["last_daily"] == day_c, "昨日无侧记:静默落账跳过")
 
 del os.environ["WAI_SKYSIGHT_TZ_MIN"]
-print(f"\nALL PASS ({checks} checks)  root={TMP}")
+print(f"\nALL PASS ({checks} checks)")

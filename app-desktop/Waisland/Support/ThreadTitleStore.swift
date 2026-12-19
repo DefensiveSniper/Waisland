@@ -127,29 +127,38 @@ enum ThreadTitleStore {
 
     /// 读取单条线程是否允许参与记忆生成（`threads.memory_mode != 'disabled'`）；库不可读或未入表默认 true。
     static func memoryEnabled(of threadID: String, from databaseURL: URL = databaseURL) -> Bool {
-        guard !threadID.isEmpty else { return true }
+        memoryAccess(of: threadID, from: databaseURL) ?? true
+    }
+
+    /// 跨会话读取必须确认授权，无法查询时由调用方拒绝。
+    static func memoryAccess(of threadID: String, from databaseURL: URL = databaseURL) -> Bool? {
+        guard !threadID.isEmpty else { return nil }
         var database: OpaquePointer?
         guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
               let database else {
             if database != nil { sqlite3_close(database) }
-            return true
+            return nil
         }
         defer { sqlite3_close(database) }
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(database, "SELECT memory_mode FROM threads WHERE id = ?1",
                                  -1, &statement, nil) == SQLITE_OK, let statement else {
             if statement != nil { sqlite3_finalize(statement) }
-            return true
+            return nil
         }
         defer { sqlite3_finalize(statement) }
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         sqlite3_bind_text(statement, 1, threadID, -1, transient)
-        guard sqlite3_step(statement) == SQLITE_ROW, let text = sqlite3_column_text(statement, 0) else { return true }
+        guard sqlite3_step(statement) == SQLITE_ROW, let text = sqlite3_column_text(statement, 0) else { return nil }
         return String(cString: text) != "disabled"
     }
 
     /// 批量读取 `threads.memory_mode = 'disabled'` 的线程 ID 集合（供侧边栏已关闭侧聊标示无痕）。
     static func disabledMemoryThreadIDs(from databaseURL: URL = databaseURL) -> Set<String> {
+        memoryThreadIDs(enabled: false, from: databaseURL)
+    }
+
+    static func memoryThreadIDs(enabled: Bool, from databaseURL: URL = databaseURL) -> Set<String> {
         var database: OpaquePointer?
         guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
               let database else {
@@ -158,7 +167,9 @@ enum ThreadTitleStore {
         }
         defer { sqlite3_close(database) }
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, "SELECT id FROM threads WHERE memory_mode = 'disabled'",
+        let sql = enabled ? "SELECT id FROM threads WHERE memory_mode = 'enabled'"
+                          : "SELECT id FROM threads WHERE memory_mode = 'disabled'"
+        guard sqlite3_prepare_v2(database, sql,
                                  -1, &statement, nil) == SQLITE_OK, let statement else {
             if statement != nil { sqlite3_finalize(statement) }
             return []

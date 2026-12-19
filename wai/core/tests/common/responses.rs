@@ -588,10 +588,27 @@ impl Match for ResponseMock {
     }
 }
 
+// 仅为成功事件工厂省略的输出提供正文，显式空数组和异常流保持原样。
+fn complete_mock_output(events: &mut [Value]) {
+    if events.iter().any(|event| event["type"] == "response.output_item.done") {
+        return;
+    }
+    if let Some(end) = events.last_mut()
+        && end["type"] == "response.completed"
+        && let Some(id) = end["response"]["id"].as_str()
+        && let Some(tokens) = end["response"]["usage"]["total_tokens"].as_i64()
+        && (*end == ev_completed(id) || *end == ev_completed_with_tokens(id, tokens))
+    {
+        let message = ev_assistant_message(&format!("msg-{id}"), "done");
+        end["response"]["output"] = serde_json::json!([message["item"]]);
+    }
+}
+
 /// Build an SSE stream body from a list of JSON events.
-pub fn sse(events: Vec<Value>) -> String {
+pub fn sse(mut events: Vec<Value>) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
+    complete_mock_output(&mut events);
     for ev in events {
         let kind = ev.get("type").and_then(|v| v.as_str()).unwrap();
         writeln!(&mut out, "event: {kind}").unwrap();
@@ -1171,11 +1188,14 @@ pub async fn start_websocket_server_with_headers(
                 log.len() - 1
             };
             let close_after_requests = connection.close_after_requests;
-            for request_events in connection.requests {
+            for mut request_events in connection.requests {
                 let Some(Ok(message)) = ws_stream.next().await else {
                     break;
                 };
                 if let Some(body) = parse_ws_request_body(message) {
+                    if body["generate"] != false {
+                        complete_mock_output(&mut request_events);
+                    }
                     let mut log = requests.lock().unwrap();
                     if let Some(connection_log) = log.get_mut(connection_index) {
                         connection_log.push(WebSocketRequest { body });

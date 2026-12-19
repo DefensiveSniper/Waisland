@@ -16,6 +16,8 @@ final class SidechatWrapup {
     let turns: Int
     let agent: AgentBridge
     weak var chat: ChatSession?
+    var task: Task<Void, Never>?
+    var unload: AppServerBridge.ShutdownToken?
     var cancelled = false
     /// 分身起进程的工夫用户又起了一轮,fork 截在了半轮上:这次作废,不算失败。
     var superseded = false
@@ -63,7 +65,7 @@ extension SessionCenter {
 
     /// 有没整理的内容就排上一次后台整理;正在跑一轮的不整理(fork 会截在半轮上),等它歇下来。
     func startSidechatWrapup(_ chat: ChatSession) {
-        guard needsSidechatWrapup(chat), chat.canHibernate, !chat.isReconfiguring, let thread = chat.threadID,
+        guard !schedulingPaused, !isShuttingDown, needsSidechatWrapup(chat), chat.canHibernate, !chat.isReconfiguring, let thread = chat.threadID,
               runningWrapup?.thread != thread, !queuedWrapups.contains(where: { $0.thread == thread }),
               let agent = chat.agent.wrapupFork(of: thread, title: chat.displayTitle) else { return }
         queuedWrapups.append(SidechatWrapup(thread: thread, title: chat.displayTitle, turns: userTurnCount(chat),
@@ -72,28 +74,35 @@ extension SessionCenter {
     }
 
     /// 侧聊被删除:排着的撤掉,在跑的停掉。
-    func cancelSidechatWrapup(thread: String) {
+    @discardableResult
+    func cancelSidechatWrapup(thread: String) -> Task<Void, Never>? {
         queuedWrapups.removeAll { $0.thread == thread }
-        guard let running = runningWrapup, running.thread == thread else { return }
+        guard let running = runningWrapup, running.thread == thread else { return nil }
         running.cancelled = true
         running.agent.interrupt()
-        running.agent.endProcess()
+        if let bridge = running.agent as? AppServerBridge { running.unload = bridge.beginShutdown() }
+        else { running.agent.endProcess() }
+        return running.task
     }
 
-    private func runNextWrapup() {
-        guard runningWrapup == nil, !queuedWrapups.isEmpty else { return }
+    func runNextWrapup() {
+        guard !schedulingPaused, !isShuttingDown, runningWrapup == nil, !queuedWrapups.isEmpty else { return }
         let wrapup = queuedWrapups.removeFirst()
         // 排队期间用户又起了一轮:不在半轮上 fork,歇下来再由分钟表排。
         if wrapup.movedOn { return runNextWrapup() }
         runningWrapup = wrapup
-        Task { [weak self] in
+        wrapup.task = Task { [weak self] in
             let failure = await Self.perform(wrapup)
+            if let token = wrapup.unload {
+                _ = await Task.detached { AppServerBridge.awaitShutdown(token, grace: 12) }.value
+            }
             self?.finish(wrapup, failure: failure)
         }
     }
 
     /// 在分身里跑完整理这一轮;返回没跑成的原因,跑成了返回 nil。模型最后说了什么不看。
     private static func perform(_ wrapup: SidechatWrapup) async -> String? {
+        guard !wrapup.cancelled else { return "已取消" }
         let agent = wrapup.agent
         var timedOut = false
         let timeout = Task { @MainActor in
@@ -130,16 +139,17 @@ extension SessionCenter {
     private func finish(_ wrapup: SidechatWrapup, failure: String?) {
         // 会话可能在整理期间被关掉又从列表里重新打开,按线程找现在这一个。
         let chat = chatSessions.first { $0.threadID == wrapup.thread } ?? wrapup.chat
+        wrapup.task = nil
+        defer { runningWrapup = nil; runNextWrapup() }
+        guard !wrapup.cancelled, !isShuttingDown else { return }
         if let failure {
             NSLog("WAI sidechat wrapup \(wrapup.thread) failed: \(failure)")
             chat?.wrapupRetryAt = wrapup.superseded ? nil : Date().addingTimeInterval(Self.sidechatWrapupRetry)
-        } else {
+        } else if !wrapup.movedOn, chat.map({ userTurnCount($0) <= wrapup.turns && !$0.isBusy }) ?? true {
             chat?.wrappedUserTurns = max(chat?.wrappedUserTurns ?? 0, wrapup.turns)
             chat?.wrapupRetryAt = nil
             SidechatMemoryStore.markWrapped(thread: wrapup.thread, title: wrapup.title, turns: wrapup.turns)
         }
-        runningWrapup = nil
-        runNextWrapup()
     }
 
     static let sidechatWrapupNotice = """

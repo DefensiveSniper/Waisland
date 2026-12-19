@@ -101,7 +101,7 @@ extension SnapshotRenderer {
         ]
         return [
             ChatMessage(role: .user, text: "本地预览的定价页改好了，帮我对一下设计稿", createdAt: at(4)),
-            ChatMessage(role: .assistant, text: """
+            galleryReply("""
                 对了一遍，有两处和设计稿不一样：
 
                 1. 专业版年付写的是 **¥168 / 年**，设计稿是 **¥158 / 年**。

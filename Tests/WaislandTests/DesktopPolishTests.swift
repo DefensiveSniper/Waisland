@@ -710,4 +710,55 @@ final class DesktopPolishTests: XCTestCase {
         XCTAssertTrue(pane.composerBarForTesting.isIncognitoPillVisibleForTesting)
         XCTAssertFalse(pane.composerBarForTesting.isIncognitoPillDismissibleForTesting)
     }
+
+    func testMarqueeCatcherKeepsNonZeroLayerFillForRemotePreviewHitTest() {
+        let catcher = MarqueeCatcherView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        XCTAssertTrue(catcher.wantsLayer)
+        XCTAssertTrue(catcher.wantsUpdateLayer)
+        let initialAlpha = catcher.layer?.backgroundColor?.alpha ?? 0
+        XCTAssertGreaterThan(initialAlpha, 0)
+        XCTAssertLessThan(initialAlpha, 0.01)
+
+        catcher.layer?.backgroundColor = nil
+        catcher.updateLayer()
+        let updatedAlpha = catcher.layer?.backgroundColor?.alpha ?? 0
+        XCTAssertGreaterThan(updatedAlpha, 0)
+        XCTAssertLessThan(updatedAlpha, 0.01)
+    }
+
+    func testQuickLookPreviewSurvivesPanelCollapseExpandAndDoubleTearDown() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wai-ql-lifecycle-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fileA = dir.appendingPathComponent("a.txt")
+        let fileB = dir.appendingPathComponent("b.txt")
+        try Data("a".utf8).write(to: fileA)
+        try Data("b".utf8).write(to: fileB)
+
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 320, height: 240),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
+        window.contentView = root
+
+        let preview = QuickLookPreviewNSView(url: fileA)
+        preview.frame = root.bounds
+        root.addSubview(preview)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        // 模拟右侧面板收起：缓存视图从窗口移出，再展开时先在未挂载的 RightPanelNSView.init 里 update
+        preview.removeFromSuperview()
+        let unmountedPanel = NSView(frame: root.bounds)
+        unmountedPanel.addSubview(preview)
+        preview.update(url: fileA)
+        preview.update(url: fileB)
+        root.addSubview(unmountedPanel)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        preview.tearDown()
+        preview.tearDown()
+        preview.update(url: fileA)
+        preview.removeFromSuperview()
+    }
 }

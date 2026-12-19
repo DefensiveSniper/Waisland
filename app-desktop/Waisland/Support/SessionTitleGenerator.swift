@@ -31,23 +31,10 @@ enum SessionTitleGenerator {
         options: [.caseInsensitive]
     )
 
-    private static let directSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [
-            kCFNetworkProxiesHTTPEnable as String: false,
-            kCFNetworkProxiesHTTPSEnable as String: false,
-        ]
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 20
-        return URLSession(configuration: config)
-    }()
-
-    private static let systemProxiedSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 20
-        return URLSession(configuration: config)
-    }()
+    private static let directSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: true, requestTimeout: 15, resourceTimeout: 20))
+    private static let systemProxiedSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: false, requestTimeout: 15, resourceTimeout: 20))
 
     /// 从首条用户消息与附件构造紧凑的标题提炼输入；无任何有效信息时返回 nil。
     static func prepareSource(userText: String, imageCount: Int = 0, filePaths: [String] = []) -> String? {
@@ -396,8 +383,7 @@ enum SessionTitleGenerator {
     }
 
     private static func makeSession(for url: URL, proxyURL: String?) -> (URLSession, Bool) {
-        let host = (url.host ?? "").lowercased()
-        if host == "127.0.0.1" || host == "localhost" || host == "::1" {
+        if NetworkPolicy.isLoopback(url) {
             return (directSession, false)
         }
         guard let proxyURL, let parsed = URL(string: proxyURL),
@@ -405,9 +391,7 @@ enum SessionTitleGenerator {
               let port = parsed.port else {
             return (systemProxiedSession, false)
         }
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 20
+        let config = NetworkPolicy.providerConfiguration(direct: false, requestTimeout: 15, resourceTimeout: 20)
         let scheme = (parsed.scheme ?? "").lowercased()
         if scheme == "socks5" || scheme == "socks" {
             config.connectionProxyDictionary = [

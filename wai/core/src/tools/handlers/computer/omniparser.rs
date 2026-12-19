@@ -1,9 +1,4 @@
-//! OmniParser 视觉兜底客户端 —— 无 AX 树时的「设计 B」传感器替换。
-//!
-//! **动机**(见 docs/codex-computer-use-reverse-engineering.md 与实测):wai 的落点精度是
-//! AX 树质量的函数——AX 好(Chrome/Apple Music)时走 Set-of-Marks「点几号」,0% 坐标回退、
-//! 很准;AX 空/烂(QQ/微信/网易云/Claude 桌面版)时没有可标号的元素,只能退回「让主模型
-//! 从截图瞪像素坐标」,通用模型不擅长,于是乱点。
+//! AX 树缺少可定位元素时，用本地检测器为截图提供可选区域。
 //!
 //! 本模块把「瞪像素」这一步换成一个**本地视觉解析器**:截图发给 OmniParser sidecar
 //! (YOLO 图标检测 + 可选 OCR),它返回一屏「能点的区域」的框;computer.rs 据此合成

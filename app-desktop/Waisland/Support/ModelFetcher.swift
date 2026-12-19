@@ -20,28 +20,13 @@ enum ModelFetcher {
         }
     }
 
-    /// 端点来自设置，可能是回环也可能是远程：回环网关必须绕过系统代理（Clash 等
-    /// 常把 127.0.0.1 也拦掉），远程 Provider 则跟随系统代理 —— 不预设网关在本地。
-    private static let directSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [
-            kCFNetworkProxiesHTTPEnable as String: false,
-            kCFNetworkProxiesHTTPSEnable as String: false,
-        ]
-        config.timeoutIntervalForRequest = 15
-        return URLSession(configuration: config)
-    }()
-
-    private static let proxiedSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        return URLSession(configuration: config)
-    }()
+    private static let directSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: true, requestTimeout: 15))
+    private static let proxiedSession = URLSession(configuration:
+        NetworkPolicy.providerConfiguration(direct: false, requestTimeout: 15))
 
     private static func session(for url: URL) -> URLSession {
-        let host = (url.host ?? "").lowercased()
-        let loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
-        return loopback ? directSession : proxiedSession
+        NetworkPolicy.isLoopback(url) ? directSession : proxiedSession
     }
 
     /// 拉取模型列表：Google 官方优先原生 `v1beta/models`（`x-goog-api-key`）回退 OpenAI 兼容端点，

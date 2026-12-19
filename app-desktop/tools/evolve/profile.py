@@ -5,8 +5,7 @@ evolve 当大脑(跨会话固结成**唯一真相源** profile.jsonl + 治理 + 
 本模块只管「固结 + 治理」,注入交给 render.py,检索交给 recall.py/vindex.py。
 
 为什么不走确定性正则抽取:自由文本的用户事实(「偏好极简」「在准备简历」)
-没有可靠正则可抽,只能交给模型。因此本模块是**模型驱动 + 增量固结**(贴 memories
-Phase 2 consolidation 的思路),Provider 不可用则保留水位供下一轮重试。
+没有可靠正则可抽,只能交给模型。因此本模块是**模型驱动 + 增量固结**,Provider 不可用则保留水位供下一轮重试。
 
 三道硬约束(不靠模型每轮自觉,防上下文回声/漂移):
   1) 增量 watermark:state['profile_seen'] 记已喂过的 episode,只把**新**原话给模型,

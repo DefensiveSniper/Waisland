@@ -438,12 +438,11 @@ private final class StepViewerSectionNSView: FlippedNSView {
 }
 
 @MainActor
-private final class StepViewerImagePreviewNSView: FlippedNSView {
+private final class StepViewerImagePreviewNSView: HoverTrackingNSView {
     private let image: NSImage
     private let path: String
     private let imageView = NSImageView()
     private let tooltipToken = UUID()
-    private var tracking: NSTrackingArea?
 
     init(image: NSImage, path: String) {
         self.image = image
@@ -486,16 +485,6 @@ private final class StepViewerImagePreviewNSView: FlippedNSView {
     override func layout() {
         super.layout()
         imageView.frame = bounds
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {

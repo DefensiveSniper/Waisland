@@ -7,6 +7,7 @@ use crate::session::turn::run_turn;
 use crate::session::turn_context::TurnContext;
 use crate::session_startup_prewarm::SessionStartupPrewarmResolution;
 use crate::state::TaskKind;
+use crate::tools::handlers::island_common::job_result_submitted;
 use tracing::Instrument;
 use tracing::trace_span;
 use wai_protocol::protocol::EventMsg;
@@ -16,11 +17,23 @@ use super::SessionTask;
 use super::SessionTaskContext;
 
 #[derive(Default)]
-pub(crate) struct RegularTask;
+pub(crate) struct RegularTask {
+    started: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
 
 impl RegularTask {
     pub(crate) fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    pub(crate) fn with_start_receipt() -> (Self, tokio::sync::oneshot::Receiver<()>) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        (
+            Self {
+                started: std::sync::Mutex::new(Some(tx)),
+            },
+            rx,
+        )
     }
 }
 
@@ -53,6 +66,9 @@ impl SessionTask for RegularTask {
             collaboration_mode_kind: ctx.collaboration_mode.mode,
         });
         sess.send_event(ctx.as_ref(), event).await;
+        if let Some(tx) = self.started.lock().expect("turn start receipt").take() {
+            let _ = tx.send(());
+        }
         sess.set_server_reasoning_included(/*included*/ false).await;
         let prewarmed_client_session = match sess
             .consume_startup_prewarm_for_regular_turn(&cancellation_token)
@@ -77,7 +93,9 @@ impl SessionTask for RegularTask {
             )
             .instrument(run_turn_span.clone())
             .await;
-            if !sess.input_queue.has_pending_input(&sess.active_turn).await {
+            if job_result_submitted(&ctx)
+                || !sess.input_queue.has_pending_input(&sess.active_turn).await
+            {
                 return last_agent_message;
             }
             next_input = Vec::new();

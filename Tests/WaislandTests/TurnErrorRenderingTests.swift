@@ -39,6 +39,12 @@ final class TurnErrorRenderingTests: XCTestCase {
         return (chat.messages.last?.text ?? "", chat.messages.last?.turnError?.raw)
     }
 
+    func testInterruptedKeepsStreamedTextWithoutRetryCard() async throws {
+        let result = try await runTurn([.token("部分正文"), .interrupted])
+        XCTAssertEqual(result.text, "部分正文")
+        XCTAssertNil(result.error)
+    }
+
     /// 核心回归:token 流到一半报错 → 半截正文保留,报错进报错卡。
     func testErrorKeepsStreamedTextAndShowsCard() async throws {
         let result = try await runTurn([.token("写了"), .token("一半的回答"), .error("网关断流"), .done])
@@ -53,7 +59,7 @@ final class TurnErrorRenderingTests: XCTestCase {
         XCTAssertEqual(result.error, "启动失败")
     }
 
-    /// error 通知与 turn/failed 带同一文案连发两次 → 卡上只记一条。
+    /// error 通知与 turn.status=failed 带同一文案连发两次 → 卡上只记一条。
     func testDuplicateErrorIsDeduplicated() async throws {
         let result = try await runTurn([.token("正文"), .error("同一个错"), .error("同一个错"), .done])
         XCTAssertEqual(result.error, "同一个错")
@@ -91,7 +97,7 @@ final class TurnErrorRenderingTests: XCTestCase {
         return (chat.messages.last?.text ?? "", chat.messages.last?.turnError?.raw)
     }
 
-    /// 用户上报的原始场景:流到一半 `turn/failed` → 半截正文必须还在,报错进报错卡。
+    /// 失败终态保留流式正文，报错进报错卡。
     func testRealBridgeTurnFailedKeepsStreamedText() async throws {
         let result = try await runRealBridgeTurn(viaTurnFailed: true)
         XCTAssertEqual(result.text, "写了一半的回答")

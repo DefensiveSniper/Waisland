@@ -18,7 +18,8 @@ WAI 提供以 `/research <垂直科研方向>` 启动的自主科研工作流，
 核心设计决策：
 
 - **独立工作区与会话级右侧详情**：引入 `SessionRole.research`（`lane = "research"`）；`/research` 提交后创建独立科研会话，中栏挂载纯 AppKit 科研工作区（`ResearchWorkspaceNSView`），成员详情与文件预览统一挂载在会话隔离的右侧面板（`RightPanelTab.Kind.researchMember(runID:memberID:)` 与 `RightPanelModel.Scope.research(runID)`），与 `Spaces` 完全解耦；左侧栏保持「主会话」(`mainRow`) 置顶，科研会话分组位于其下。
-- **蒸馏模型默认档与个人记忆双层隔离**：新建与恢复的科研会话默认采用用户配置的「蒸馏模型」（`ModelPosture.distillTemplate`，未配置时回退默认对话模型）；同时在 Swift 桥接层（`memoryEnabled = false`、`AppServerBridge` 在 `lane == "research"` 关闭 `features.memories` / `memories.use_memories` / `memories.generate_memories` 并注入科研专职角色 `AppServerBridge.researchRole`）与 Rust 内核层（`wai/ext/memories` 对 `island_lane == Some("research")` 屏蔽 `memory_summary.md`、记忆工具与 `memories_root` 挂载）双层隔离个人日常记忆。
+- **科研模型与记忆**。新建和恢复默认使用 `ModelPosture.distillTemplate`，未配置时使用默认对话模型。科研会话与侧聊一样，通过 [会话记忆工具](../architecture/2026-10-26-shared-memory-sync-and-sidechat-memory.md) 按当前线程读取、追加和整理工作笔记。恢复原线程即可继续读取。
+- **个人记忆边界**。科研会话关闭个人摘要注入与自动抽取，内核不额外挂载个人记忆根目录。Swift 仍声明 `island_memory` 和 `island_session_memory` 两组工具。课题笔记写入本线程，独立于共享画像。
 - **人工门控按使用演进（Design by using）**：首期不预埋固定的人工审批卡点，端到端自动推进三阶段直至小验证；中栏底部保留轻量输入条，支持用户随时插话或拖入本机 PDF。特权操作权限完全遵循会话既有权限档（`Auto` / `Ask`）。
 - **文献分层 + Map-Reduce + 单文件双层 Wiki**：按 `L0 Wiki 复用 → L1 开放源直下 → L2 科研通后台异步求助 → L3 本机自传` 分层获取；通过粗筛 + 并发单篇精读（Map）+ 精读卡矩阵综合（Reduce）避免上下文溢出；论文精读以「YAML 元数据 Frontmatter + 5 段固定 Markdown」单文件沉淀至 `~/.wai/wiki/sources/paper-<slug>.md`。
 - **科研通异步走零 token 后台进程，禁用 `jobs_add`**：`research` 通道直接剔除 `island_jobs` 工具集，杜绝创建定时任务；科研通轮询复用 `exec_command(background: true)` 与 `<exec_report>` 唤醒链路，由纯 Python 后台进程 `research_ablesci_watch.py` 轮询并在到件校验后退出唤醒所属科研会话。
@@ -167,7 +168,7 @@ WAI 提供以 `/research <垂直科研方向>` 启动的自主科研工作流，
 
 - [LLM Wiki 知识支柱](../architecture/2026-10-14-llm-wiki-knowledge-pillar.md)：复用 `raw/` 去重抽取、`wiki/sources/` 与 `wiki/topics/` 路径规则、`wk_nav`、`wk_search` 与 `wk_run.submit`，仅在论文页 frontmatter 与正文约定双层模板，不改动单写者队列不变量。
 - [会话区与右侧面板全量迁移至 AppKit](../architecture/2026-12-03-appkit-session-and-right-panel.md)：新建 `ResearchWorkspaceNSView`、`ResearchLiveCanvasNSView`、`ResearchStageCardsNSView`、`ResearchBoardAndMembersNSView` 与 `ResearchMemberDetailNSView` 遵循纯 AppKit 视图边界、`FlippedNSView` 与生命周期清理规范。
-- [后台命令唤醒机制](../../proposed/feature/2026-12-02-background-exec-wake.md)：科研通异步轮询直接建立在 `exec_command(background: true)` 与 `<exec_report>` 唤醒契约之上，无独立定时任务路径。
+- [后台命令唤醒机制](./2026-12-02-background-exec-wake.md)：科研通异步轮询直接建立在 `exec_command(background: true)` 与 `<exec_report>` 唤醒契约之上，无独立定时任务路径。
 - [空间（Spaces）](./2026-11-27-spaces.md)：划清边界——`Spaces` 承载用户常驻小网页，科研详情与文件预览归属单科研会话的 `RightPanelModel.Scope.research(runID)`，两者完全解耦。
 - [声明式主题框架](../ui/2026-12-04-wai-theme-framework.md)：遵守四态语义色不可覆写、安全审批卡免打扰与 `ReduceMotion` 规范。
 

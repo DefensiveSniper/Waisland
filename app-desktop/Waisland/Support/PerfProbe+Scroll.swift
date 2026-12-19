@@ -20,11 +20,7 @@ extension PerfProbe {
         print("display: \(NSScreen.main?.localizedName ?? "?") max \(NSScreen.main?.maximumFramesPerSecond ?? 0)Hz")
         setenv("WAI_SNAPSHOT_DIR", FileManager.default.temporaryDirectory.path, 1)
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("wai-perf-scroll-\(UUID().uuidString)")
-        let suite = "wai.perf.scroll.\(UUID().uuidString)"
-        defer {
-            try? FileManager.default.removeItem(at: temp)
-            UserDefaults().removePersistentDomain(forName: suite)
-        }
+        defer { try? FileManager.default.removeItem(at: temp) }
         for surface in surfaces {
             let window: MainWindow
             switch surface {
@@ -65,7 +61,7 @@ extension PerfProbe {
                     continue
                 }
             case "home":
-                window = visibleWindow(SnapshotRenderer.perfHomeRoot(ticketsDir: temp.appendingPathComponent("home"), suite: suite))
+                window = visibleWindow(SnapshotRenderer.perfHomeRoot(ticketsDir: temp.appendingPathComponent("home")))
                 if env["WAI_PERF_CHECK"] != nil {
                     pumpEvents(for: 2)
                     homeChecks(in: window)

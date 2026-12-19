@@ -1,5 +1,7 @@
 # 换小窗口模型时旧模型压不了就改用当前模型；所有模型上下文统一 500k
 
+Status: implemented
+
 ## Problem
 
 主会话曾切到网关上没有的 deepseek-v4.1-flash，那一轮失败。之后换成 sonnet，此后每一轮都在开跑前失败，界面上显示「上下文压缩失败：unknown provider for model deepseek-v4.1-flash」。

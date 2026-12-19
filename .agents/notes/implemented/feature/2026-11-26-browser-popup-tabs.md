@@ -12,7 +12,7 @@ Status: implemented
 
 - **CEF 原生挂载与生命周期接管**：`WAICEFBrowser` 提供 `initPopupWithDelegate:` 创建挂载于 `ParkingWindow` 的空壳视图与 `WAIClient`（不主动调 `CefBrowserHost::CreateBrowser`）。`WAIClient::OnBeforePopup` 在放行前拦截非法协议与 `!user_gesture` 自动广告弹窗，`CEF_WOD_CURRENT_TAB` 原地跳转，其余合法请求通过 `cefBrowser(_:createPopupWithURL:inBackground:)` 取回空壳后设置 `windowInfo.SetAsChild(...)` 与 `CEF_RUNTIME_STYLE_ALLOY` 并返回 `false`；同时在 `OnBeforePopupAborted` 与父浏览器 `OnBeforeClose` 中清理未完成创建的悬空容器，避免泄漏。
 - **右侧面板标签与自关焦点回退**：`RightPanelTab` 增加仅内存态的 `openerID`（不落盘），将 `isBlankPage` 收窄为 `kind == .web(Self.blankPage) && openerID == nil` 防止 `about:blank` 弹窗被空白新标签页复用或从 `@` 引用菜单漏出。新标签插在来源标签右侧；`CEF_WOD_NEW_BACKGROUND_TAB` 保持原选中项，其余 disposition 仅在用户当前正看着来源标签时切过去；子页调用 `window.close()` 触发 `cefBrowserDidClose` 时自动关闭对应标签，并在原选中该子页时切回 `openerID`。链接右键菜单同步补上「在新标签页打开」。
-- **WAI 驱动不抢焦点并跟进新标签**：`RightPanelModel.agentActingTabID` 标记正在执行 `browser_click` / `browser_press` 的标签，其触发的新标签继承 `openedByWAI = true` 且不抢用户当前焦点、不展开收起的面板；`BrowserTools.actAndReport` 在动作稳定后自动发现新开标签并等待其加载完成，直接返回新标签号与快照（若弹窗在加载过程中已完成并自关，则返回提示并回到原标签快照）。
+- **操作来源与回执**。每个浏览器会话独立记录最近输入来源。鼠标命中网页子视图或网页第一响应者接收按键时，该标签归用户接管。地址栏提交、历史记录选取和工具栏导航也将当前标签交给用户。其他标签与聊天框输入保持来源标签的归属。WAI 触发的弹窗保持面板焦点，绑定子会话后通知来源页。[操作回执](../architecture/2026-12-17-browser-action-feedback.md)列出已挂载的新标签号。请求附带快照时优先读取最后一个新标签。
 
 ## Alternatives considered
 
@@ -22,5 +22,5 @@ Status: implemented
 ## Consequences
 
 - `<a target="_blank">`、`window.open`、`POST target="_blank"` 与第三方授权弹窗均在右侧面板保留原标签并打开独立子标签，授权完成后调用 `window.close()` 自动关闭并切回原标签；缺点是 `popupFeatures` 指定的宽高不再弹窗生效，统一使用右侧面板宽度排版。
-- `BrowserDriver` 的 CDP 通道与 `PageReply` 选区监听随 `WAICEFBrowser` 独立实例自然生效，WAI 在 `browser_click` 触发新标签后无需额外调 `browser_tabs` 查找新标签号。
+- 面板向来源页记录子标签挂载与自关。回执之后才出现的弹窗可通过 `browser_tabs` 的来源或来源页快照的子标签号找到。临时弹窗自关提示在读取后清除。
 - 验证：`swift test --filter RightPanelModelTests`、`swift build`、`cargo check --manifest-path wai/Cargo.toml -p wai-core`、`WAI_HARNESS_POPUP=1` 实跑 `WAIHarness`（覆盖无手势拦截、`target="_blank"` 与 `window.opener.postMessage` + `window.close()`），以及 `.agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-{tree,format}.ts`。

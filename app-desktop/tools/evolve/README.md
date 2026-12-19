@@ -2,7 +2,7 @@
 
 从真实会话里学两样东西:**「关于你」画像**(注入给每个会话)和**技能**(挣扎后成功的做法,
 由内核原生加载)。架构全文见 [`docs/Architecture/memory-and-evolve.html`](../../../docs/Architecture/memory-and-evolve.html),
-全局信息流见 [`docs/Architecture/information-flow.html`](../../../docs/Architecture/information-flow.html)。
+画像、知识库与会话记忆的数据流见[记忆机制](../../../docs/Architecture/memory-and-evolve.html)。
 
 2026-10-28 起做法沉淀只有技能一条车道:配方库、闸门、信任阶梯与「挣来的自主权」已删除;
 技能草稿直接放在 `~/.wai/evolve/skills/<slug>/` 被加载,用过之后由岛在同一会话里发起修订轮当场改,

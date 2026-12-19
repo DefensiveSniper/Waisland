@@ -99,7 +99,7 @@ struct PixelSpriteStatic: View {
 
     var body: some View {
         let themeSprite: ResolvedThemeSprite? = {
-            guard themeStore.isOrnamentActive(for: .subtle),
+            guard !themeStore.active.isDefault,
                   let sprite = themeStore.active.sprites,
                   size >= sprite.minDisplaySize else { return nil }
             return sprite
@@ -172,7 +172,7 @@ struct PixelLogo: View {
         // running 踏步、waiting 慢闪、idle 偶发眨眼，都只在翻转时出帧；unreadDone 静止不出帧。
         let live = state == .running
         let themeSprite: ResolvedThemeSprite? = {
-            guard themeStore.isOrnamentActive(for: .subtle),
+            guard !themeStore.active.isDefault,
                   let sprite = themeStore.active.sprites,
                   size >= sprite.minDisplaySize else { return nil }
             return sprite
@@ -267,149 +267,6 @@ struct PixelBeatSchedule: TimelineSchedule {
 
 // MARK: - 右翼：W 眼
 
-// MARK: - 像素窗基元（决策卡与 Markdown 表格共用）
-
-/// 阶梯像素角矩形(8-bit 窗)：stairs 阶、步长 step。表格与卡片气泡用默认两阶，
-/// 按钮/选项行/收起条用单阶(step 3)。stairs=2 时路径与旧实现逐点一致。
-struct PixelWindowShape: Shape {
-    var step: CGFloat = 4
-    var stairs: Int = 2
-
-    func path(in r: CGRect) -> Path {
-        let s = step, n = max(1, stairs)
-        let cut = CGFloat(n) * s
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.minY + cut))
-        for k in 0..<n {                                   // 左上：向顶缘逐阶收进
-            let x = r.minX + CGFloat(k) * s, y = r.minY + cut - CGFloat(k) * s
-            p.addLine(to: CGPoint(x: x + s, y: y))
-            p.addLine(to: CGPoint(x: x + s, y: y - s))
-        }
-        p.addLine(to: CGPoint(x: r.maxX - cut, y: r.minY))
-        for k in 0..<n {                                   // 右上
-            let x = r.maxX - cut + CGFloat(k) * s, y = r.minY + CGFloat(k) * s
-            p.addLine(to: CGPoint(x: x, y: y + s))
-            p.addLine(to: CGPoint(x: x + s, y: y + s))
-        }
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - cut))
-        for k in 0..<n {                                   // 右下
-            let x = r.maxX - CGFloat(k) * s, y = r.maxY - cut + CGFloat(k) * s
-            p.addLine(to: CGPoint(x: x - s, y: y))
-            p.addLine(to: CGPoint(x: x - s, y: y + s))
-        }
-        p.addLine(to: CGPoint(x: r.minX + cut, y: r.maxY))
-        for k in 0..<n {                                   // 左下
-            let x = r.minX + cut - CGFloat(k) * s, y = r.maxY - CGFloat(k) * s
-            p.addLine(to: CGPoint(x: x, y: y - s))
-            p.addLine(to: CGPoint(x: x - s, y: y - s))
-        }
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// 像素虚线(横)：block 宽方块段 + gap 空隙，静态 Canvas。
-struct PixelDashLine: View {
-    var block: CGFloat
-    var gap: CGFloat
-    var height: CGFloat
-    var color: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            var x: CGFloat = 0
-            while x < size.width {
-                ctx.fill(Path(CGRect(x: x, y: 0, width: min(block, size.width - x), height: height)),
-                         with: .color(color))
-                x += block + gap
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-    }
-}
-
-/// 像素虚线(纵)：命令块左缘的琥珀轨等装饰位用，吃满所在行高。
-struct PixelDashRail: View {
-    var block: CGFloat = 4
-    var gap: CGFloat = 2
-    var width: CGFloat = 3
-    var color: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            var y: CGFloat = 0
-            while y < size.height {
-                ctx.fill(Path(CGRect(x: 0, y: y, width: width, height: min(block, size.height - y))),
-                         with: .color(color))
-                y += block + gap
-            }
-        }
-        .frame(width: width)
-    }
-}
-
-/// 像素单选(7×7)：环 = 机体档，选中中心 3×3 = 高亮档；替代 SF 圆形单选。
-struct PixelRadio: View {
-    var on: Bool
-    var tint: Color
-    var size: CGFloat = 14
-
-    private static let ring = PixelFrame([".#####.", "#.....#", "#.....#", "#.....#",
-                                          "#.....#", "#.....#", ".#####."])
-    private static let dot = PixelFrame([".#####.", "#.....#", "#.@@@.#", "#.@@@.#",
-                                         "#.@@@.#", "#.....#", ".#####."])
-
-    var body: some View {
-        let frame = on ? Self.dot : Self.ring
-        let ring = tint.opacity(on ? 0.85 : 0.6)
-        return Canvas { ctx, canvas in
-            frame.draw(&ctx, canvas, body: ring, glow: tint)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// 像素箭头(7×4)：卡片收起/展开指示。
-struct PixelChevron: View {
-    var up: Bool
-    var tint: Color = .white
-
-    private static let down = PixelFrame(["#.....#", ".#...#.", "..#.#..", "...#..."])
-    private static let upFrame = PixelFrame(["...#...", "..#.#..", ".#...#.", "#.....#"])
-
-    var body: some View {
-        Canvas { ctx, canvas in
-            (up ? Self.upFrame : Self.down).draw(&ctx, canvas, body: tint, glow: tint)
-        }
-        .frame(width: 14, height: 8)
-    }
-}
-
-/// speech 气泡的像素尾巴：边线色台阶包窗底色内芯，底行盖住气泡上边线(整格实心不留缝)。
-struct PixelSpeechTail: View {
-    var border: Color
-    var fill: Color
-    var cell: CGFloat = 3
-
-    private static let art = ["...##...", "..#@@#..", ".#@@@@#.", "#@@@@@@#", "@@@@@@@@"]
-
-    var body: some View {
-        Canvas { ctx, _ in
-            for (r, row) in Self.art.enumerated() {
-                for (c, ch) in row.enumerated() where ch != "." {
-                    ctx.fill(Path(CGRect(x: CGFloat(c) * cell, y: CGFloat(r) * cell,
-                                         width: cell, height: cell)),
-                             with: .color(ch == "#" ? border : fill))
-                }
-            }
-        }
-        .frame(width: 8 * cell, height: 5 * cell)
-    }
-}
-
-// MARK: - 右翼：W 眼
-
 /// 品牌字母 W：两条外臂的中段各加粗一格并点亮成眼。
 /// 眨眼不换帧——高亮档降到机体色即可，13×8 只需要这一张图。
 struct PixelEye: View {
@@ -434,7 +291,6 @@ struct PixelEye: View {
     var body: some View {
         let themeSprite: ResolvedThemeSprite? = {
             guard !themeStore.active.isDefault,
-                  themeStore.isOrnamentActive(for: .subtle),
                   let sprite = themeStore.active.sprites,
                   sprite.eyeBlinkAccent != nil,
                   !sprite.eyeSparkleCells.isEmpty else { return nil }
@@ -571,7 +427,7 @@ final class PixelEyeNSView: WaiAnimatedNSView {
         fill(Self.markCells.glow, tint.withAlphaComponent((blink ? bodyAlpha : eyeAlpha) * lull))
         // 仅在非默认主题眨眼帧叠加暖金星芒，保持右翼宽度与四语义色不变。
         let store = ThemeStore.shared
-        if blink, !store.active.isDefault, store.isOrnamentActive(for: .subtle),
+        if blink, !store.active.isDefault,
            let sprite = store.active.sprites,
            let accent = sprite.eyeBlinkAccent,
            !sprite.eyeSparkleCells.isEmpty {

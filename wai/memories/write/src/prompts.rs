@@ -1,34 +1,14 @@
-use crate::memory_extensions_root;
+use std::path::Path;
+use std::sync::LazyLock;
 use wai_protocol::openai_models::ModelInfo;
 use wai_utils_output_truncation::TruncationPolicy;
 use wai_utils_output_truncation::truncate_text;
 use wai_utils_template::Template;
-use std::path::Path;
-use std::sync::LazyLock;
-use tracing::warn;
 
-static CONSOLIDATION_PROMPT_TEMPLATE: LazyLock<Template> = LazyLock::new(|| {
-    parse_embedded_template(
-        include_str!("../templates/memories/consolidation.md"),
-        "memories/consolidation.md",
-    )
-});
 static STAGE_ONE_INPUT_TEMPLATE: LazyLock<Template> = LazyLock::new(|| {
     parse_embedded_template(
         include_str!("../templates/memories/stage_one_input.md"),
         "memories/stage_one_input.md",
-    )
-});
-static MEMORY_EXTENSIONS_FOLDER_STRUCTURE_TEMPLATE: LazyLock<Template> = LazyLock::new(|| {
-    parse_embedded_template(
-        crate::prompt_blocks::EXTENSIONS_FOLDER_STRUCTURE,
-        "memories/extensions_folder_structure.md",
-    )
-});
-static MEMORY_EXTENSIONS_PRIMARY_INPUTS_TEMPLATE: LazyLock<Template> = LazyLock::new(|| {
-    parse_embedded_template(
-        crate::prompt_blocks::EXTENSIONS_PRIMARY_INPUTS,
-        "memories/extensions_primary_inputs.md",
     )
 });
 
@@ -37,62 +17,6 @@ fn parse_embedded_template(source: &'static str, template_name: &str) -> Templat
         Ok(template) => template,
         Err(err) => panic!("embedded template {template_name} is invalid: {err}"),
     }
-}
-
-/// Builds the consolidation subagent prompt for a specific memory root.
-pub fn build_consolidation_prompt(memory_root: &Path) -> String {
-    let memory_extensions_root = memory_extensions_root(memory_root);
-    let memory_extensions_exist = memory_extensions_root.is_dir();
-    let memory_root = memory_root.display().to_string();
-    let memory_extensions_root = memory_extensions_root.display().to_string();
-    let phase2_workspace_diff_file = crate::workspace_diff::FILENAME.to_string();
-    let memory_extensions_folder_structure = if memory_extensions_exist {
-        render_memory_extensions_block(
-            &MEMORY_EXTENSIONS_FOLDER_STRUCTURE_TEMPLATE,
-            &memory_extensions_root,
-        )
-    } else {
-        String::new()
-    };
-    let memory_extensions_primary_inputs = if memory_extensions_exist {
-        render_memory_extensions_block(
-            &MEMORY_EXTENSIONS_PRIMARY_INPUTS_TEMPLATE,
-            &memory_extensions_root,
-        )
-    } else {
-        String::new()
-    };
-    CONSOLIDATION_PROMPT_TEMPLATE
-        .render([
-            ("memory_root", memory_root.as_str()),
-            (
-                "memory_extensions_folder_structure",
-                memory_extensions_folder_structure.as_str(),
-            ),
-            (
-                "memory_extensions_primary_inputs",
-                memory_extensions_primary_inputs.as_str(),
-            ),
-            (
-                "phase2_workspace_diff_file",
-                phase2_workspace_diff_file.as_str(),
-            ),
-        ])
-        .unwrap_or_else(|err| {
-            warn!("failed to render memories consolidation prompt template: {err}");
-            format!(
-                "## Memory Phase 2 (Consolidation)\nConsolidate Codex memories in: {memory_root}\n\nRead {phase2_workspace_diff_file} first."
-            )
-        })
-}
-
-fn render_memory_extensions_block(template: &Template, memory_extensions_root: &str) -> String {
-    template
-        .render([("memory_extensions_root", memory_extensions_root)])
-        .unwrap_or_else(|err| {
-            warn!("failed to render memories extension prompt block: {err}");
-            String::new()
-        })
 }
 
 /// Builds the stage-1 user message containing rollout metadata and content.

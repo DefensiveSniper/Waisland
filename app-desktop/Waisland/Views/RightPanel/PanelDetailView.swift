@@ -975,15 +975,11 @@ private final class ProfileChangeCardNSView: FlippedNSView {
 
 @MainActor
 private final class JobDetailNSView: DetailScrollHostNSView {
-    private let id: String
-    private let fallbackTitle: String
     private let headerView: DetailHeaderNSView
     private var sections: [DetailSectionNSView] = []
     private var placeholderView: DetailPlaceholderNSView?
 
     init(id: String, title: String) {
-        self.id = id
-        self.fallbackTitle = title
         let job = JobStore.load().first { $0.id == id }
         self.headerView = DetailHeaderNSView(title: job?.title ?? title, subtitle: Self.makeSubtitle(job))
         super.init(frame: .zero)

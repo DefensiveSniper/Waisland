@@ -46,6 +46,7 @@ enum BrowserToolbarMenus {
             let url = entry.url
             let title = entry.title.flatMap { $0.isEmpty ? nil : $0 } ?? url.host ?? url.absoluteString
             items.append(DeskMenuItem(title: clipped(title), icon: url.isFileURL ? "doc" : "globe") { [weak session] in
+                session?.agentInput = false
                 session?.load(url)
             })
         }

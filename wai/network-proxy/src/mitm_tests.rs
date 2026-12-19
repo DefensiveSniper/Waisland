@@ -16,9 +16,12 @@ use rama_http::StatusCode;
 use rama_http::header::HeaderName;
 use tempfile::NamedTempFile;
 
+// 使用公网 IP 字面量，避免本机 DNS 改变策略分支。
+const POLICY_HOST: &str = "8.8.8.8";
+
 fn github_write_hook() -> crate::mitm_hook::MitmHookConfig {
     crate::mitm_hook::MitmHookConfig {
-        host: "api.github.com".to_string(),
+        host: POLICY_HOST.to_string(),
         matcher: crate::mitm_hook::MitmHookMatchConfig {
             methods: vec!["POST".to_string(), "PUT".to_string()],
             path_prefixes: vec!["/repos/openai/".to_string()],
@@ -54,19 +57,19 @@ fn policy_ctx(
 async fn mitm_policy_blocks_disallowed_method_and_records_telemetry() {
     let app_state = Arc::new(network_proxy_state_for_policy({
         let mut network = NetworkProxySettings::default();
-        network.set_allowed_domains(vec!["example.com".to_string()]);
+        network.set_allowed_domains(vec![POLICY_HOST.to_string()]);
         network
     }));
     let ctx = policy_ctx(
         app_state.clone(),
         NetworkMode::Limited,
-        "example.com",
+        POLICY_HOST,
         /*target_port*/ 443,
     );
     let req = Request::builder()
         .method(Method::POST)
         .uri("/v1/responses?api_key=secret")
-        .header(HOST, "example.com")
+        .header(HOST, POLICY_HOST)
         .body(Body::empty())
         .unwrap();
 
@@ -85,7 +88,7 @@ async fn mitm_policy_blocks_disallowed_method_and_records_telemetry() {
     assert_eq!(blocked.len(), 1);
     assert_eq!(blocked[0].reason, REASON_METHOD_NOT_ALLOWED);
     assert_eq!(blocked[0].method.as_deref(), Some("POST"));
-    assert_eq!(blocked[0].host, "example.com");
+    assert_eq!(blocked[0].host, POLICY_HOST);
     assert_eq!(blocked[0].port, Some(443));
 }
 
@@ -167,18 +170,18 @@ async fn mitm_policy_allows_matching_hooked_write_in_full_mode() {
         mode: NetworkMode::Full,
         ..NetworkProxySettings::default()
     };
-    network.set_allowed_domains(vec!["api.github.com".to_string()]);
+    network.set_allowed_domains(vec![POLICY_HOST.to_string()]);
     let app_state = Arc::new(network_proxy_state_for_policy(network));
     let ctx = policy_ctx(
         app_state.clone(),
         NetworkMode::Full,
-        "api.github.com",
+        POLICY_HOST,
         /*target_port*/ 443,
     );
     let req = Request::builder()
         .method(Method::POST)
         .uri("/repos/openai/codex/issues")
-        .header(HOST, "api.github.com")
+        .header(HOST, POLICY_HOST)
         .body(Body::empty())
         .unwrap();
 
@@ -201,18 +204,18 @@ async fn mitm_policy_blocks_matching_hooked_write_in_limited_mode() {
         mode: NetworkMode::Limited,
         ..NetworkProxySettings::default()
     };
-    network.set_allowed_domains(vec!["api.github.com".to_string()]);
+    network.set_allowed_domains(vec![POLICY_HOST.to_string()]);
     let app_state = Arc::new(network_proxy_state_for_policy(network));
     let ctx = policy_ctx(
         app_state.clone(),
         NetworkMode::Limited,
-        "api.github.com",
+        POLICY_HOST,
         /*target_port*/ 443,
     );
     let req = Request::builder()
         .method(Method::POST)
         .uri("/repos/openai/codex/issues")
-        .header(HOST, "api.github.com")
+        .header(HOST, POLICY_HOST)
         .body(Body::empty())
         .unwrap();
 
@@ -231,7 +234,7 @@ async fn mitm_policy_blocks_matching_hooked_write_in_limited_mode() {
     assert_eq!(blocked.len(), 1);
     assert_eq!(blocked[0].reason, REASON_METHOD_NOT_ALLOWED);
     assert_eq!(blocked[0].method.as_deref(), Some("POST"));
-    assert_eq!(blocked[0].host, "api.github.com");
+    assert_eq!(blocked[0].host, POLICY_HOST);
     assert_eq!(blocked[0].port, Some(443));
 }
 
@@ -249,18 +252,18 @@ async fn mitm_policy_blocks_hook_miss_for_hooked_host_and_records_telemetry_in_f
         mode: NetworkMode::Full,
         ..NetworkProxySettings::default()
     };
-    network.set_allowed_domains(vec!["api.github.com".to_string()]);
+    network.set_allowed_domains(vec![POLICY_HOST.to_string()]);
     let app_state = Arc::new(network_proxy_state_for_policy(network));
     let ctx = policy_ctx(
         app_state.clone(),
         NetworkMode::Full,
-        "api.github.com",
+        POLICY_HOST,
         /*target_port*/ 443,
     );
     let req = Request::builder()
         .method(Method::GET)
         .uri("/repos/openai/codex/issues?token=secret")
-        .header(HOST, "api.github.com")
+        .header(HOST, POLICY_HOST)
         .header("authorization", "Bearer user-supplied")
         .body(Body::empty())
         .unwrap();
@@ -280,7 +283,7 @@ async fn mitm_policy_blocks_hook_miss_for_hooked_host_and_records_telemetry_in_f
     assert_eq!(blocked.len(), 1);
     assert_eq!(blocked[0].reason, REASON_MITM_HOOK_DENIED);
     assert_eq!(blocked[0].method.as_deref(), Some("GET"));
-    assert_eq!(blocked[0].host, "api.github.com");
+    assert_eq!(blocked[0].host, POLICY_HOST);
     assert_eq!(blocked[0].port, Some(443));
 }
 

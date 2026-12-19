@@ -32,6 +32,7 @@ use crate::session::turn_context::TurnContext;
 use crate::state::ActiveTurn;
 use crate::state::RunningTask;
 use crate::state::TaskKind;
+use crate::tools::handlers::island_common::job_result_submitted;
 use wai_analytics::TurnProfileFact;
 use wai_analytics::TurnTokenUsageFact;
 use wai_login::AuthManager;
@@ -636,7 +637,10 @@ impl Session {
         if !cleared_active_turn {
             return;
         }
-        if self.input_queue.has_trigger_turn_mailbox_items().await {
+        // 结果已交付的任务即将卸载，队列里的后台通知无需再唤醒模型。
+        if !job_result_submitted(&turn_context)
+            && self.input_queue.has_trigger_turn_mailbox_items().await
+        {
             let sess = Arc::clone(self);
             tokio::spawn(async move {
                 sess.maybe_start_turn_for_pending_work().await;

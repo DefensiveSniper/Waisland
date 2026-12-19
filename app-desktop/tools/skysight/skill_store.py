@@ -158,8 +158,8 @@ def validate_skill_md(text: str) -> tuple[bool, str]:
 
 
 # ── 路径 ────────────────────────────────────────────────────────────────────────
-def skill_dir(slug: str, adopted: bool | None = None) -> str:
-    """技能目录。草稿与已采纳同在根目录;`adopted` 参数只为老调用方兼容,不再影响位置。"""
+def skill_dir(slug: str) -> str:
+    """草稿与已采纳技能共用同一根目录。"""
     return os.path.join(SKILLS, slug)
 
 
@@ -265,7 +265,7 @@ def _write_meta(d: str, meta: dict) -> None:
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
 
-def _append_index(meta: dict, adopted: bool | None = None) -> None:
+def _append_index(meta: dict) -> None:
     """追加一行审计索引(SkillStore/UI 读它列表)。path 指向当前 SKILL.md。"""
     os.makedirs(SKILLS, exist_ok=True)
     # 全用 .get:meta 可能来自旧版本或人工编辑,缺一个展示字段不该让整轮 pipeline 崩。

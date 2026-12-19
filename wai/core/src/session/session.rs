@@ -893,12 +893,7 @@ impl Session {
             let wrapup_source = config
                 .island_wrapup
                 .as_ref()
-                .and_then(|fork| ThreadId::from_string(&fork.thread).ok())
-                .or_else(|| {
-                    crate::tools::handlers::island_common::WRAPUP_FORK
-                        .as_ref()
-                        .and_then(|fork| ThreadId::from_string(&fork.thread).ok())
-                });
+                .and_then(|fork| ThreadId::from_string(&fork.thread).ok());
             let request_thread_id = wrapup_source.unwrap_or(thread_id);
             let request_session_id = wrapup_source.map_or(session_id, SessionId::from);
             let agent_control = agent_control.with_session_id(session_id);

@@ -48,10 +48,7 @@ pub const DEFAULT_MEMORIES_MAX_ROLLOUTS_PER_STARTUP: usize = 2;
 pub const DEFAULT_MEMORIES_MAX_ROLLOUT_AGE_DAYS: i64 = 10;
 pub const DEFAULT_MEMORIES_MIN_ROLLOUT_IDLE_HOURS: i64 = 6;
 pub const DEFAULT_MEMORIES_MIN_RATE_LIMIT_REMAINING_PERCENT: i64 = 25;
-pub const DEFAULT_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION: usize = 256;
 pub const DEFAULT_MEMORIES_MAX_UNUSED_DAYS: i64 = 30;
-const MIN_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION: usize = 1;
-const MAX_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION: usize = 4096;
 const MIN_MEMORIES_MAX_ROLLOUTS_PER_STARTUP: usize = 1;
 const MAX_MEMORIES_MAX_ROLLOUTS_PER_STARTUP: usize = 128;
 
@@ -130,9 +127,6 @@ pub enum UriBasedFileOpener {
     /// Option to disable the URI-based file opener.
     #[serde(rename = "none")]
     None,
-}
-
-impl UriBasedFileOpener {
 }
 
 /// Settings that govern if and what will be written to `~/.wai/history.jsonl`.
@@ -234,20 +228,12 @@ pub struct MemoriesToml {
     pub generate_memories: Option<bool>,
     /// When `false`, skip injecting memory usage instructions into developer prompts.
     pub use_memories: Option<bool>,
-    /// When `true`, run phase 2 consolidation. `use_memories` alone does not start it.
-    pub consolidate_memories: Option<bool>,
     /// When `false`, this process does not start the memory pipeline on each turn. The read path
     /// is unaffected, so a process can inject memories that another process extracts.
     pub startup_pipeline: Option<bool>,
     /// Directory the read path loads `memory_summary.md` from. Defaults to `$CODEX_HOME/memories`.
-    /// Phase 2 never writes here.
     pub root: Option<PathBuf>,
-    /// When `true`, expose dedicated memory tools through the extension tool surface.
-    pub dedicated_tools: Option<bool>,
-    /// Maximum number of recent raw memories retained for global consolidation.
-    #[schemars(range(min = 1, max = 4096))]
-    pub max_raw_memories_for_consolidation: Option<usize>,
-    /// Maximum number of days since a memory was last used before it becomes ineligible for phase 2 selection.
+    /// Maximum number of days since a memory was last used before unprotected raw output expires.
     pub max_unused_days: Option<i64>,
     /// Maximum age of the threads used for memories.
     pub max_rollout_age_days: Option<i64>,
@@ -261,11 +247,9 @@ pub struct MemoriesToml {
     pub min_rate_limit_remaining_percent: Option<i64>,
     /// Model used for thread summarisation.
     pub extract_model: Option<String>,
-    /// Model used for memory consolidation.
-    pub consolidation_model: Option<String>,
-    /// Key in `model_providers` used by memory extraction and consolidation. Defaults to the session provider.
+    /// Key in `model_providers` used by memory extraction. Defaults to the session provider.
     pub model_provider: Option<String>,
-    /// Reasoning effort for memory extraction and consolidation. Defaults to each phase's built-in effort.
+    /// Reasoning effort for memory extraction. Defaults to the built-in effort.
     pub reasoning_effort: Option<wai_protocol::openai_models::ReasoningEffort>,
 }
 
@@ -275,18 +259,14 @@ pub struct MemoriesConfig {
     pub disable_on_external_context: bool,
     pub generate_memories: bool,
     pub use_memories: bool,
-    pub consolidate_memories: bool,
     pub startup_pipeline: bool,
     pub root: Option<PathBuf>,
-    pub dedicated_tools: bool,
-    pub max_raw_memories_for_consolidation: usize,
     pub max_unused_days: i64,
     pub max_rollout_age_days: i64,
     pub max_rollouts_per_startup: usize,
     pub min_rollout_idle_hours: i64,
     pub min_rate_limit_remaining_percent: i64,
     pub extract_model: Option<String>,
-    pub consolidation_model: Option<String>,
     pub model_provider: Option<String>,
     pub reasoning_effort: Option<wai_protocol::openai_models::ReasoningEffort>,
 }
@@ -297,18 +277,14 @@ impl Default for MemoriesConfig {
             disable_on_external_context: false,
             generate_memories: true,
             use_memories: true,
-            consolidate_memories: false,
             startup_pipeline: true,
             root: None,
-            dedicated_tools: false,
-            max_raw_memories_for_consolidation: DEFAULT_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION,
             max_unused_days: DEFAULT_MEMORIES_MAX_UNUSED_DAYS,
             max_rollout_age_days: DEFAULT_MEMORIES_MAX_ROLLOUT_AGE_DAYS,
             max_rollouts_per_startup: DEFAULT_MEMORIES_MAX_ROLLOUTS_PER_STARTUP,
             min_rollout_idle_hours: DEFAULT_MEMORIES_MIN_ROLLOUT_IDLE_HOURS,
             min_rate_limit_remaining_percent: DEFAULT_MEMORIES_MIN_RATE_LIMIT_REMAINING_PERCENT,
             extract_model: None,
-            consolidation_model: None,
             model_provider: None,
             reasoning_effort: None,
         }
@@ -334,19 +310,8 @@ impl From<MemoriesToml> for MemoriesConfig {
                 .unwrap_or(defaults.disable_on_external_context),
             generate_memories: toml.generate_memories.unwrap_or(defaults.generate_memories),
             use_memories: toml.use_memories.unwrap_or(defaults.use_memories),
-            consolidate_memories: toml
-                .consolidate_memories
-                .unwrap_or(defaults.consolidate_memories),
             startup_pipeline: toml.startup_pipeline.unwrap_or(defaults.startup_pipeline),
             root: toml.root,
-            dedicated_tools: toml.dedicated_tools.unwrap_or(defaults.dedicated_tools),
-            max_raw_memories_for_consolidation: toml
-                .max_raw_memories_for_consolidation
-                .unwrap_or(defaults.max_raw_memories_for_consolidation)
-                .clamp(
-                    MIN_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION,
-                    MAX_MEMORIES_MAX_RAW_MEMORIES_FOR_CONSOLIDATION,
-                ),
             max_unused_days: toml
                 .max_unused_days
                 .unwrap_or(defaults.max_unused_days)
@@ -371,7 +336,6 @@ impl From<MemoriesToml> for MemoriesConfig {
                 .unwrap_or(defaults.min_rate_limit_remaining_percent)
                 .clamp(0, 100),
             extract_model: toml.extract_model,
-            consolidation_model: toml.consolidation_model,
             model_provider: toml.model_provider,
             reasoning_effort: toml.reasoning_effort,
         }

@@ -136,17 +136,6 @@ final class CodeModeSummarizerTests: XCTestCase {
         XCTAssertEqual(step.kind, .code)
     }
 
-    func testCodeModeArgumentsSyncBothFlags() {
-        XCTAssertEqual(
-            AppServerBridge.codeModeArguments(enabled: true),
-            ["-c", "features.code_mode=true", "-c", "features.code_mode_only=true"]
-        )
-        XCTAssertEqual(
-            AppServerBridge.codeModeArguments(enabled: false),
-            ["-c", "features.code_mode=false", "-c", "features.code_mode_only=false"]
-        )
-    }
-
     /// 真 shell 命令不得被误判成 exec。
     func testShellCommandsUnaffected() {
         XCTAssertEqual(step("set -euo pipefail\ncargo build")?.title, "运行 cargo…")

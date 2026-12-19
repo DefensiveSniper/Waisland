@@ -1,7 +1,6 @@
 [workspace]
 members = [
     "analytics",
-    "agent-graph-store",
     "agent-identity",
     "async-utils",
     "app-server",
@@ -20,7 +19,6 @@ members = [
     "skills",
     "core",
     "core-skills",
-    "evolve",
     "hooks",
     "secrets",
     "file-system",
@@ -61,7 +59,6 @@ members = [
     "utils/rustls-provider",
     "utils/string",
     "utils/cli",
-    "utils/sleep-inhibitor",
     "utils/output-truncation",
     "utils/path-utils",
     "utils/stream-parser",
@@ -89,7 +86,6 @@ license = "Apache-2.0"
 # Internal
 app_test_support = { path = "app-server/tests/common" }
 wai-analytics = { path = "analytics" }
-wai-agent-graph-store = { path = "agent-graph-store" }
 wai-agent-identity = { path = "agent-identity" }
 wai-api = { path = "wai-api" }
 wai-app-server = { path = "app-server" }
@@ -156,7 +152,6 @@ wai-utils-output-truncation = { path = "utils/output-truncation" }
 wai-utils-path = { path = "utils/path-utils" }
 wai-utils-pty = { path = "utils/pty" }
 wai-utils-rustls-provider = { path = "utils/rustls-provider" }
-wai-utils-sleep-inhibitor = { path = "utils/sleep-inhibitor" }
 wai-utils-stream-parser = { path = "utils/stream-parser" }
 wai-utils-string = { path = "utils/string" }
 wai-utils-template = { path = "utils/template" }
@@ -353,7 +348,6 @@ unwrap_used = "deny"
 # silence the false positive here instead of deleting a real dependency.
 [workspace.metadata.cargo-shear]
 ignored = [
-    "wai-agent-graph-store",
     "icu_provider",
     "openssl-sys",
 ]

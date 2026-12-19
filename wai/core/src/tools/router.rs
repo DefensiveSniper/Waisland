@@ -141,7 +141,7 @@ impl ToolRouter {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     #[instrument(level = "trace", skip_all, err)]
     pub async fn dispatch_tool_call_with_code_mode_result(
         &self,

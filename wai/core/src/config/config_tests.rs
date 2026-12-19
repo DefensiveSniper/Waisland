@@ -245,15 +245,12 @@ persistence = "none"
 disable_on_external_context = true
 generate_memories = false
 use_memories = false
-dedicated_tools = true
-max_raw_memories_for_consolidation = 512
 max_unused_days = 21
 max_rollout_age_days = 42
 max_rollouts_per_startup = 9
 min_rollout_idle_hours = 24
 min_rate_limit_remaining_percent = 12
 extract_model = "gpt-5-mini"
-consolidation_model = "gpt-5.2"
 "#;
     let memories_cfg =
         toml::from_str::<ConfigToml>(memories).expect("TOML deserialization should succeed");
@@ -262,18 +259,14 @@ consolidation_model = "gpt-5.2"
             disable_on_external_context: Some(true),
             generate_memories: Some(false),
             use_memories: Some(false),
-            consolidate_memories: None,
             startup_pipeline: None,
             root: None,
-            dedicated_tools: Some(true),
-            max_raw_memories_for_consolidation: Some(512),
             max_unused_days: Some(21),
             max_rollout_age_days: Some(42),
             max_rollouts_per_startup: Some(9),
             min_rollout_idle_hours: Some(24),
             min_rate_limit_remaining_percent: Some(12),
             extract_model: Some("gpt-5-mini".to_string()),
-            consolidation_model: Some("gpt-5.2".to_string()),
             model_provider: None,
             reasoning_effort: None,
         }),
@@ -293,18 +286,14 @@ consolidation_model = "gpt-5.2"
             disable_on_external_context: true,
             generate_memories: false,
             use_memories: false,
-            consolidate_memories: false,
             startup_pipeline: true,
             root: None,
-            dedicated_tools: true,
-            max_raw_memories_for_consolidation: 512,
             max_unused_days: 21,
             max_rollout_age_days: 42,
             max_rollouts_per_startup: 9,
             min_rollout_idle_hours: 24,
             min_rate_limit_remaining_percent: 12,
             extract_model: Some("gpt-5-mini".to_string()),
-            consolidation_model: Some("gpt-5.2".to_string()),
             model_provider: None,
             reasoning_effort: None,
         }

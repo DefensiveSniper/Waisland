@@ -517,7 +517,6 @@ struct DisplaySettingsTab: View {
 
     var body: some View {
         Form {
-            // 多会话并行的两个呈现开关（方案 A/D 定稿，docs/done/multi-session-plan.md §4），置顶。
             // 开关与各自的效果预览合成同一 listRow（VStack）——行内无系统分割线。
             // 会话条影响展开窗口高度 → 切换即通知窗口重排；胶囊点由 @AppStorage 自行刷新。
             Section {
@@ -877,4 +876,4 @@ private struct AboutThemeIconButton: View {
     }
 }
 
-// MARK: - 学到的关于我 (self-evolution, docs/done/self-evolution.md)
+// MARK: - 学到的关于我

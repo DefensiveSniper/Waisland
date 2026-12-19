@@ -205,7 +205,7 @@ final class IslandSessionDotNSView: WaiAnimatedNSView {
 
 /// 纯 AppKit 收束态胶囊：左翼品牌精灵与状态、中央留给刘海、右翼 W 眼与后台状态点。
 @MainActor
-final class CollapsedPillNSView: FlippedNSView {
+final class CollapsedPillNSView: HoverTrackingNSView {
     private let vm: IslandViewModel
     private let whisperView = ThemeSlotNSView(slotID: .islandPillWhisper)
     private let logoView = PixelLogoNSView(state: .idle, size: 20)
@@ -228,7 +228,6 @@ final class CollapsedPillNSView: FlippedNSView {
     private var visibleDotCount = 0
     private var pressed = false
     private var hovering = false
-    private var tracking: NSTrackingArea?
     private var refreshScheduled = false
     private var cancellables: Set<AnyCancellable> = []
     private nonisolated(unsafe) var defaultsObserver: NSObjectProtocol?
@@ -298,20 +297,6 @@ final class CollapsedPillNSView: FlippedNSView {
                 hovering = false
                 onHoverChanged?(false)
             }
-        }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(
-                rect: .zero,
-                options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                owner: self,
-                userInfo: nil
-            )
-            addTrackingArea(area)
-            tracking = area
         }
     }
 

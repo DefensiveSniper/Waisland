@@ -8,7 +8,7 @@ enum SessionDotState: Hashable {
     case waiting      // 橙·慢闪(等确认/回答)
     case unreadDone   // 绿·实心(后台完成未看)
     case idle         // 灰·常态
-    case dormant      // 空心灰·侧聊休眠(进程已停,chip 留着,点即 resume)
+    case dormant      // 空心灰·侧聊休眠(线程卸载,chip 留着,点即 resume)
 }
 
 /// 会话此刻所处的唯一阶段,由存储字段归约。状态点、状态文案、工单状态、侧聊状态都从它映射。
@@ -17,37 +17,21 @@ enum SessionPhase: Equatable {
     case awaitingUser     // 挂着审批卡或问答卡
     case reconfiguring    // 换 Provider/model,内核重启中
     case running          // 一轮在跑(含手动压缩)
-    case dormant          // 进程已停,线程 id 留着
+    case dormant          // 休眠，保留线程 ID
     case idle
 }
 
 /// 会话角色:主会话唯一且常驻,是所有主动消息的归宿;侧聊是用户按话题分出的独立线程;
 /// bot 是执行一张工单的会话,不上会话条,在侧边栏与任务卡上以工单的名义出现;
 /// job 是定时任务一次运行的短命会话,跑完即收,只在首页运行卡片上出现。
-enum SessionRole {
+enum SessionRole: String, Sendable {
     case main, side, bot, job, research
 
-    /// 传给内核的角色名(`WAI_ISLAND_LANE`),决定挂哪些岛内工具。
-    var lane: String {
-        switch self {
-        case .main: return "main"
-        case .side: return "side"
-        case .bot: return "bot"
-        case .job: return "job"
-        case .research: return "research"
-        }
-    }
+    var lane: String { rawValue }
 }
 
-/// 一个并行会话的全部会话作用域状态（多会话并行的基本单元，规划见 docs/done/multi-session-plan.md）。
-///
-/// 设计约束：
-/// - **每会话一个 bridge 实例（各自 wai-app-server 子进程）**——bridge 的单线程假设在
-///   per-instance 语义下天然成立，故障隔离（一个进程死只断一个会话），内核零改动。
-/// - 本类是**纯状态容器**：流式事件循环、音效/通知/展开等带全局副作用的逻辑由
-///   `SessionCenter` 驱动（它知道哪些界面选中了谁）；这里只持有被驱动的状态。
-/// - 每个界面（`SurfaceState`）只全量转发自己选中会话的 objectWillChange，
-///   其余会话的 @Published 更新不触发该界面重算。
+/// 每个会话持有独立桥与状态，多个桥共用守护进程。
+/// SessionCenter 驱动副作用，各界面只订阅选中的会话。
 @MainActor
 final class ChatSession: ObservableObject, Identifiable {
     let id = UUID()
@@ -56,11 +40,11 @@ final class ChatSession: ObservableObject, Identifiable {
     /// 会话独立的消息存储——视图观察它而非 ViewModel，长列表不因无关状态重算。
     let transcript = TranscriptStore()
 
-    /// 该会话的内核桥（正常是独立子进程的 AppServerBridge；测试/占位用 Echo）。
+    /// 会话桥独立维护线程绑定。
     /// 新 bridge 必须立刻继承本会话的权限/计划姿态，否则 UI 显示与实际执行不一致。
     var agent: AgentBridge {
         didSet {
-            (agent as? AppServerBridge)?.setSessionKey(id.uuidString, lane: role.lane)
+            (agent as? AppServerBridge)?.setSessionKey(id.uuidString, role: role)
             agent.setPermissionMode(permissionMode)
             agent.setPlanMode(planMode)
             agent.setEffort(posture.effort)
@@ -72,6 +56,7 @@ final class ChatSession: ObservableObject, Identifiable {
     /// 细粒度活动状态（读取文件… / 操作屏幕…），来自流事件 `.status`。
     @Published var activity: String?
     /// Provider/model 重配置进行中（该会话的 app-server 正在重启并恢复线程）。
+    var pendingReconfiguration = false
     @Published var isReconfiguring = false
     /// 换了一张卡就重新铺开，不沿用上一张的收起态。
     @Published var pendingApproval: ApprovalRequest? {
@@ -117,7 +102,7 @@ final class ChatSession: ObservableObject, Identifiable {
     var pendingThreadTitleSync: String?
     /// `.turnStarted` 汇报的线程 id（供标题同步与测试替身使用）。
     var startedThreadID: String?
-    /// 侧聊休眠:子进程已掐、线程 id 留在 `dormantThreadID`,chip 仍在会话条上。
+    /// 休眠时保留线程 ID 和会话入口。
     @Published var isDormant = false
     var dormantThreadID: String?
     /// 本轮是岛发起的通知轮:正文不上屏,模型调 tell_user 才对用户开口。随 `beginTurn` 登记;
@@ -135,6 +120,8 @@ final class ChatSession: ObservableObject, Identifiable {
     /// 上次收尾整理没跑成:到这个时间之前不再自动重试。
     var wrapupRetryAt: Date?
     /// 本轮结束时回调一次(定时任务记录结果用),带这一轮的文字与报错(没出错为 nil)。随 `beginTurn` 登记,由 `endTurn` 交还。
+    enum EndReason: Equatable { case success, failed, stopped, interrupted, timeout }
+    private(set) var lastEndReason: EndReason?
     private(set) var turnCompletion: TurnCompletion?
     typealias TurnCompletion = (_ text: TurnText, _ error: String?) -> Void
 
@@ -163,11 +150,12 @@ final class ChatSession: ObservableObject, Identifiable {
     /// 子线程审批排队:一次只弹一张卡,裁决后再弹下一张。
     var queuedApprovals: [ApprovalRequest] = []
     var queuedUserInputs: [UserInputRequest] = []
-    /// 回答中发来、排在本轮之后的消息:输入框上方成条显示,点回输入框改、✕ 撤。
-    @Published var queuedInputs: [QueuedInput] = []
-    /// 排队条是被「停止」留下的:用户接管了,岛自己的静默轮结束时不代发,等用户再发或起新一轮。
-    var queueParked = false
-    /// 内核已接受、还没吸走的插话(按发送顺序);轮结束仍没吸走的回到排队条,不丢。
+    @Published var unsentInputs: [UnsentInput] = []
+    var jobRun: JobRun?
+    var pendingKernelTurns: [AsyncStream<AgentEvent>] = []
+    var canSteer: Bool {
+        phase == .running && !noticeTurn && compactionMessageID == nil && !isDormant
+    }
     var pendingSteers: [PendingSteer] = []
     /// 插话后新建的占位回复:内核吸走插话那一刻才成为流式目标。
     var steerReplyID: UUID?
@@ -212,7 +200,7 @@ final class ChatSession: ObservableObject, Identifiable {
         self.researchRunID = researchRunID
         self.researchStore = researchStore
         self.memoryEnabled = (role != .research)
-        (agent as? AppServerBridge)?.setSessionKey(id.uuidString, lane: role.lane)
+        (agent as? AppServerBridge)?.setSessionKey(id.uuidString, role: role)
         agent.setPermissionMode(permissionMode)
         agent.setPlanMode(planMode)
         agent.setEffort(posture.effort)
@@ -254,9 +242,7 @@ final class ChatSession: ObservableObject, Identifiable {
         }
     }
 
-    /// 从没用过的空会话：一条消息没发、草稿也空。切走时静默丢弃，
-    /// 否则「新会话」chip 会在会话条上堆积（草稿只在内存，有草稿就不算空）。
-    /// 还有子智能体在跑:进程不能掐。
+    /// 后台工作依赖当前会话，完成前不能自动休眠。
     var hasRunningBackgroundWork: Bool {
         subagents.contains { $0.state.isActive }
             || !backgroundCommands.isEmpty
@@ -268,13 +254,13 @@ final class ChatSession: ObservableObject, Identifiable {
     }
 
     /// 可休眠:空闲且没有后台工作在跑。
-    var canHibernate: Bool { isIdle && !hasRunningBackgroundWork && queuedInputs.isEmpty }
+    var canHibernate: Bool { isIdle && !hasRunningBackgroundWork && pendingKernelTurns.isEmpty && unsentInputs.isEmpty }
 
     var isUnused: Bool {
         role == .side && isIdle && transcript.messages.isEmpty && draftInput.isEmpty && draftAttachments.isEmpty
     }
 
-    /// 会话条 chip / 胶囊点列共用的状态归约（色与动效规范见 docs/mockups/multi-session.html）。
+    /// 会话条和胶囊点列共用同一套状态判定。
     /// 优先级：等用户 > 在跑 > 完成未读 > 空闲——「等你确认」比「还在跑」更需要被看见。
     var dotState: SessionDotState {
         switch phase {
@@ -334,6 +320,7 @@ final class ChatSession: ObservableObject, Identifiable {
     @discardableResult
     func beginTurn(notice: Bool = false, completion: TurnCompletion? = nil) -> UInt64 {
         turnGeneration &+= 1
+        lastEndReason = nil
         isBusy = true
         noticeTurn = notice
         turnCompletion = completion
@@ -343,7 +330,9 @@ final class ChatSession: ObservableObject, Identifiable {
     /// 收一轮(完成、中止、流断共用):回到不忙,一次性交还本轮登记的东西,不留给下一轮。
     /// 重复调用得到空值,回调因此只会被执行一次。
     @discardableResult
-    func endTurn() -> (wasNotice: Bool, completion: TurnCompletion?) {
+    func endTurn(_ reason: EndReason = .success) -> (wasNotice: Bool, completion: TurnCompletion?) {
+        guard isBusy else { return (false, nil) }
+        lastEndReason = reason
         let ended = (wasNotice: noticeTurn, completion: turnCompletion)
         isBusy = false
         noticeTurn = false
@@ -363,30 +352,35 @@ final class ChatSession: ObservableObject, Identifiable {
         }
     }
 
-    /// 关闭会话：停流、停子进程。线程 rollout 在磁盘上，之后随时可从会话列表恢复。
+    /// 停止本地工作并释放内核租约，持久化线程可以恢复。
     func shutdown() {
         stopLocalWork()
         (agent as? AppServerBridge)?.shutdown()
     }
 
-    /// 只关子进程的 stdin 写端就返回，内核开始自行退出；调用方拿 token 去 `awaitShutdown`。
-    /// 退出 app 时多个会话先各自 begin、再统一 await，总耗时按最慢的一个算而非累加。
+    /// 先释放租约，调用方统一等待卸载或进程退出。
     func beginShutdown() -> AppServerBridge.ShutdownToken? {
         stopLocalWork()
         return (agent as? AppServerBridge)?.beginShutdown()
     }
 
     private func stopLocalWork() {
+        turnGeneration &+= 1
+        let ended = endTurn(.interrupted)
+        dockHideTask?.cancel()
+        dockHideTask = nil
+        isReconfiguring = false
         researchBoardCancellable?.cancel(); researchBoardCancellable = nil
         researchStore?.stopWatching()
         backgroundTask?.cancel(); backgroundTask = nil
         titleTask?.cancel(); titleTask = nil
-        queuedInputs = []
-        queueParked = false
+        unsentInputs = []
+        pendingKernelTurns.removeAll()
         streamTask?.cancel(); streamTask = nil
         chunkFlushTask?.cancel(); chunkFlushTask = nil
         reconfigurationTask?.cancel(); reconfigurationTask = nil
         dismissCards(.sessionClosing)
+        ended.completion?(TurnText(), "会话已关闭")
     }
 
     // MARK: - 卡片槽(一次只挂一张,其余排队)
@@ -427,11 +421,12 @@ final class ChatSession: ObservableObject, Identifiable {
     }
 
     /// 卡片随什么一起作废:本轮被停、进程重启(子智能体随之中断)、会话关闭。
-    enum CardDismissal { case turnStopped, processRestarting, sessionClosing }
+    enum CardDismissal: Equatable { case turnStopped, processRestarting, sessionClosing, child(String) }
 
     /// 把随之作废的卡回绝并撤下;别的会话寄放的卡不代答,会话还在就留着补位。
     func dismissCards(_ reason: CardDismissal) {
         let ends: (CardOwner) -> Bool = { [id] owner in
+            if case .child(let thread) = reason { return owner == .subagent(thread) }
             switch owner {
             case .turn: return true
             case .subagent: return reason != .turnStopped
@@ -455,7 +450,7 @@ final class ChatSession: ObservableObject, Identifiable {
     }
 }
 
-/// 内核已接受的一条插话:`agentText` 用来认内核回显的 userMessage item,其余用于撤回排队。
+/// 内核已接受的一条插话:`agentText` 用来认内核回显的 userMessage item,其余用于恢复草稿。
 struct PendingSteer {
     let userMessageID: UUID
     let agentText: String
@@ -463,8 +458,8 @@ struct PendingSteer {
     let attachments: [Attachment]
 }
 
-/// 排在本轮之后的一条用户消息(文字 + 已暂存的附件)。
-struct QueuedInput: Identifiable, Equatable {
+/// 插话未送达时保留的草稿(文字 + 已暂存的附件)。
+struct UnsentInput: Identifiable, Equatable {
     let id = UUID()
     var text: String
     var attachments: [Attachment]

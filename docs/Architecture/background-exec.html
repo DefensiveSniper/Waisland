@@ -126,7 +126,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="eyebrow">WAI 架构 命令怎么在后台跑完再叫醒会话</div>
     <h1>后台执行</h1>
     <p>WAI 跑一条 shell 命令时,默认在前台等它结束,最多等 5 分钟。等不完、或模型主动选择放后台的命令,进程留在内核里继续跑,输出边收边写进日志文件。命令结束时,如果模型还不知道结果,内核把一条 <code>&lt;exec_report&gt;</code> 报告交给模型:会话空闲就由内核自己起一轮,会话正忙就注入正在跑的这一轮。岛负责把这些看不见的进程画出来,并接住内核自己起的那一轮。</p>
-    <div class="stamp">按代码核对,基准提交 <code>eb68a585</code>,2026 年 12 月 12 日更新岛一侧。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,回合与输入队列在<a href="kernel-session.html">内核会话</a>,<code>exec_command</code> 所在的工具装配在<a href="tool-surface.html">工具面</a>。子智能体与定时任务的会话本身不在本页,本页只讲后台命令这一条管线,以及它怎样影响会话的生命周期。</div>
+    <div class="stamp">2026 年 12 月 15 日更新。图中节点可点开,看它做什么、代码在哪。上游是<a href="overall.html">总体架构</a>,回合与输入队列在<a href="kernel-session.html">内核会话</a>,<code>exec_command</code> 所在的工具装配在<a href="tool-surface.html">工具面</a>。子智能体与定时任务的会话本身不在本页,本页只讲后台命令这一条管线,以及它怎样影响会话的生命周期。</div>
     <div class="facts">
       <div class="fact"><b>5 分钟</b><span>前台等待的默认值与上限</span></div>
       <div class="fact"><b>30 行</b><span>报告里附带的输出末尾</span></div>
@@ -209,13 +209,14 @@ footer { font-size: 12.5px; color: var(--muted); }
     <ul class="plain">
       <li><b>每轮开头的开发者消息。</b>还有后台命令在跑时,这一轮的输入里加一段 <code>&lt;background_commands&gt;</code>,逐条列出编号、说明或命令、已跑多久和日志路径,并提醒不要用 sleep 等、要停用 <code>exec_stop</code>。没有就不加。<div class="refs">session/handlers.rs:232 session/handlers.rs:849 process_manager.rs:1192</div></li>
       <li><b>工具说明。</b><code>exec_command</code> 的说明写明默认等到结束、转后台后有日志、结束时会收到 <code>&lt;exec_report&gt;</code>、前台等待会被拒绝。<div class="refs">shell_spec.rs:96</div></li>
-      <li><b>内核进程没了的补充说明。</b>岛发现还挂着的后台命令等不到结束(重配置、休眠、内核退出),把它们记下,下一轮 <code>turn/start</code> 的 <code>additionalContext</code> 里以 <code>background_interrupted</code> 告诉模型一次,送到即清。<div class="refs">AppServerBridge.swift:1351 AppServerBridge.swift:2609</div></li>
+      <li><b>内核进程没了的补充说明。</b>岛发现还挂着的后台命令等不到结束(重配置、休眠、内核退出),把它们记下,下一轮 <code>turn/start</code> 的 <code>additionalContext</code> 里以 <code>background_interrupted</code> 告诉模型一次,送到即清。<div class="refs">AppServerBridge+Background.swift:197 AppServerBridge+Configuration.swift:356</div></li>
     </ul>
   </section>
 
   <section id="s-report" aria-labelledby="h-report">
     <h2 id="h-report">结束报告</h2>
-    <p>每条存进 <code>ProcessStore</code> 的进程都有一个退出监视任务。进程退出、输出读完后,它先持 <code>process_store</code> 锁认领报告,再发结束事件,最后交付报告。认领的规则保证同一次结束只让模型知道一次。</p>
+    <p>桌面用线程 ID 和调用 ID 共同定位命令。输入栏和右侧面板共用停止请求，提交后等待内核确认。请求失败时可以再次操作。命令报告决定最终结果，同一份报告只消费一次。</p>
+    <p>每条存进 <code>ProcessStore</code> 的进程都有一个退出监视任务。进程退出、输出读完后,它先持 <code>process_store</code> 锁认领报告,普通会话先发结束事件再交付报告。定时任务先交付报告，若需唤醒则等回合开始事件发出，再发命令结束事件。认领的规则保证同一次结束只让模型知道一次。</p>
     <figure data-graph="report"></figure>
     <div class="table-scroll">
       <table>
@@ -229,7 +230,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       </table>
     </div>
     <div class="refs">process_manager.rs:1140 async_watcher.rs:114</div>
-    <p>报告是一条以 <code>&lt;exec_report call=… status=… exit_code=… duration=…&gt;</code> 开头的用户消息。正文按状态写一句指引,再列说明、命令、目录、失败原因、日志路径和输出最后 30 行,每行最多 400 字符。</p>
+    <p>报告是一条以 <code>&lt;exec_report call=… status=… exit_code=… duration=… format="json"&gt;</code> 开头的用户消息。JSON 正文携带状态、指引、说明、命令、目录、失败原因、日志路径和输出最后 30 行，每行最多 400 字符。桌面实时显示与历史重建都读取同一份正文，旧记录仍按原文本格式解析。</p>
     <div class="table-scroll">
       <table>
         <thead><tr><th>status</th><th>什么时候</th></tr></thead>
@@ -253,11 +254,11 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="refs">bespoke_event_handling.rs:1289 request_processors/thread_lifecycle.rs:337</div>
     <figure data-graph="island"></figure>
     <div class="bounds">
-      <div class="bound"><h3>收尾时留成后台运行中</h3><p>回合收尾时,还在跑、带进程编号的命令步骤不收成完成,而是收成后台运行中,id 记进会话的 <code>backgroundCommands</code>。结束事件到了再按 id 回填原来那一步。</p><div class="refs">AgentBridge.swift:235 SessionCenter+Turn.swift:648 SessionCenter+BackgroundExec.swift:54</div></div>
-      <div class="bound"><h3>内核轮照常上屏</h3><p>岛没有在起、也没有在跑的回合时收到 <code>turn/started</code>,就建一条回复流记成活动轮。会话以不出用户气泡的方式跑这一轮,正文、响铃、报错卡照常,停止按钮照常中断它。</p><div class="refs">AppServerBridge.swift:1386 SessionCenter+BackgroundExec.swift:11</div></div>
-      <div class="bound"><h3>起因行</h3><p>报告在岛看着的回合里到达,就在回复里交到的位置留一张回执,画成一行灰字;不在回合里到达的先存进 <code>pendingExecReports</code>,挂到下一条回复的开头。</p><div class="refs">SessionCenter+Turn.swift:284 SessionCenter+Background.swift:99 SessionCenter+Turn.swift:76 CardReceiptView.swift:387</div></div>
+      <div class="bound"><h3>收尾时留成后台运行中</h3><p>回合收尾时,还在跑、带进程编号的命令步骤不收成完成,而是收成后台运行中,id 记进会话的 <code>backgroundCommands</code>。结束事件到了再按 id 回填原来那一步。</p><div class="refs">AgentBridge.swift:235 SessionCenter+TurnTranscript.swift:140 SessionCenter+BackgroundExec.swift:54</div></div>
+      <div class="bound"><h3>内核轮照常上屏</h3><p>岛没有在起、也没有在跑的回合时收到 <code>turn/started</code>,就建一条回复流记成活动轮。会话以不出用户气泡的方式跑这一轮,正文、响铃、报错卡照常,停止按钮照常中断它。</p><div class="refs">AppServerBridge+Background.swift:215 SessionCenter+BackgroundExec.swift:11</div></div>
+      <div class="bound"><h3>起因行</h3><p>报告在岛看着的回合里到达,就在回复里交到的位置留一张回执,画成一行灰字;不在回合里到达的先存进 <code>pendingExecReports</code>,挂到下一条回复的开头。</p><div class="refs">SessionCenter+TurnEvents.swift:206 SessionCenter+Background.swift:99 SessionCenter+Turn.swift:95 CardReceiptView.swift:387</div></div>
       <div class="bound"><h3>后台命令卡</h3><p>输入框上方的折叠卡,每条后台命令一行:说明或命令、已跑时长、日志最后一行非空内容、停止按钮。日志只读文件尾部 4KB。主窗口会话页有同样外观的 AppKit 版本,点某一条就在右侧「后台任务」里展开它。</p><div class="refs">BackgroundCommandDock.swift:7 BackgroundCommandDock.swift:118 BackgroundCommandDock.swift:128</div></div>
-      <div class="bound"><h3>右侧「后台任务」</h3><p>所有会话的后台命令合在一张登记表里,最多 30 条:在跑的按开始时间排在前面,结束的按结束时间接在后面。日志只有输出,名称、命令、起止、退出码和日志末尾由岛存进 <code>~/.wai/background-tasks/records.json</code>;无痕会话的只留在内存。App 重启后,上次还在跑的记为中断。</p><div class="refs">BackgroundTaskStore.swift:32 BackgroundTasksNSView.swift:6 RightPanelModel.swift:18</div></div>
+      <div class="bound"><h3>右侧「后台任务」</h3><p>运行任务全部保留，按开始时间倒序排列。结束任务按结束时间倒序填充剩余展示名额，总额为 30 条。结束报告先到时直接登记终态，耗时以内核报告为准。最近 30 个报告键留在内存中用于去重。日志只有输出,名称、命令、起止、退出码和日志末尾由岛存进 <code>~/.wai/background-tasks/records.json</code>;无痕会话的只留在内存。App 重启后,上次还在跑的记为中断。</p><div class="refs">BackgroundTaskStore.swift:32 BackgroundTasksNSView.swift:6 RightPanelModel.swift:18</div></div>
     </div>
     <p>会话从 rollout 重建时,<code>&lt;exec_report&gt;</code> 同样生成起因行并回填对应那一步;没等到结束的后台命令记为已中断。</p>
     <div class="refs">SessionStore.swift:500 SessionStore.swift:630</div>
@@ -283,7 +284,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       <li><b>不休眠。</b>侧聊、工单 bot 有后台命令时不进休眠,不会连进程一起关掉。<div class="refs">ChatSession.swift:228 ChatSession.swift:237</div></li>
       <li><b>主会话不换线程。</b>静置换线程前先看有没有后台工作,报告不会交到被换下的旧线程。<div class="refs">SessionCenter+MainRotation.swift:26</div></li>
       <li><b>状态点仍是在跑。</b>会话列表的状态点在有后台命令时显示在跑。<div class="refs">ChatSession.swift:251</div></li>
-      <li><b>定时任务推迟收尾。</b>一次运行的回合结束时还有后台命令,先不记结果;报告叫醒的那一轮结束、且后台命令都结束了再收。从首次推迟起最多等 30 分钟,到点停掉剩下的命令并以失败收尾。<div class="refs">SessionCenter+Jobs.swift:60 SessionCenter+Jobs.swift:63 SessionCenter+BackgroundExec.swift:26</div></li>
+      <li><b>定时任务推迟收尾。</b>一次运行的回合结束时还有后台命令,先不记结果;唤醒回合、后台命令和子智能体全部结束后再收。从首次推迟起最多等 30 分钟,到点停掉剩下的命令并以失败收尾。<div class="refs">SessionCenter+Jobs.swift:60 SessionCenter+Jobs.swift:63 SessionCenter+BackgroundExec.swift:26</div></li>
       <li><b>先问一句。</b>关侧聊、叫停工单、退出 App 时还有后台命令,先弹确认,列出会停掉哪些。<div class="refs">SessionCenter+BackgroundExec.swift:99 AppDelegate.swift:220</div></li>
     </ul>
   </section>
@@ -716,7 +717,7 @@ var GRAPHS = {
       { id: "inject", c: 3, r: 3, kind: "kernel", label: "注入或记历史", sub: "inject_no_new_turn",
         what: ["有回合在跑就注入它,模型下一步看到。", "没有就记进历史,等下一轮。"], refs: ["inject.rs:143"] },
       { id: "island", c: 1, r: 4, kind: "island", label: "岛接住", sub: "adoptKernelTurn",
-        what: ["岛把内核起的回合建成回复流,不出用户气泡,正文照常上屏。"], refs: ["AppServerBridge.swift:1386", "SessionCenter+BackgroundExec.swift:11"] }
+        what: ["岛把内核起的回合建成回复流,不出用户气泡,正文照常上屏。"], refs: ["AppServerBridge+Background.swift:215", "SessionCenter+BackgroundExec.swift:11"] }
     ],
     edges: [
       { from: "call", to: "guard" },
@@ -783,9 +784,9 @@ var GRAPHS = {
       { id: "events", c: 0, r: 1, kind: "kernel", label: "app-server 事件", sub: "item 与 turn",
         what: ["`item/started`、`item/completed`、`rawResponseItem/completed`、`turn/started`。", "报告的原始 item 对所有客户端转发。"], refs: ["bespoke_event_handling.rs:1289"] },
       { id: "route", c: 1, r: 1, kind: "decide", label: "分流", sub: "routeBackgroundExec",
-        what: ["在旧回合过滤之前看一眼。", "认出迟到的结束、报告和内核起的回合。"], refs: ["AppServerBridge.swift:1327"] },
+        what: ["在旧回合过滤之前看一眼。", "认出迟到的结束、报告和内核起的回合。"], refs: ["AppServerBridge+Background.swift:153"] },
       { id: "settle", c: 1, r: 0, kind: "island", label: "回合收尾", sub: "后台运行中",
-        what: ["带进程编号、还在跑的命令步骤收成后台运行中。", "id 记进 `backgroundCommands`。"], refs: ["AgentBridge.swift:235", "SessionCenter+Turn.swift:648"] },
+        what: ["带进程编号、还在跑的命令步骤收成后台运行中。", "id 记进 `backgroundCommands`。"], refs: ["AgentBridge.swift:235", "SessionCenter+TurnTranscript.swift:140"] },
       { id: "dock", c: 2, r: 0, kind: "island", label: "后台命令卡", sub: "BackgroundCommandDock",
         what: ["每条一行:说明、已跑时长、日志最后一行、停止按钮。", "点一条,在右侧「后台任务」里展开它。"], refs: ["BackgroundCommandDock.swift:7"] },
       { id: "logs", c: 3, r: 0, kind: "store", label: "日志尾部", sub: "wai-exec",
@@ -793,9 +794,9 @@ var GRAPHS = {
       { id: "refill", c: 2, r: 1, kind: "island", label: "回填那一步", sub: "commandEnded",
         what: ["结束事件到时它那一轮已过去:按 id 找回原来那一步,换上退出码、输出和耗时。"], refs: ["SessionCenter+BackgroundExec.swift:54"] },
       { id: "cause", c: 3, r: 1, kind: "island", label: "起因行", sub: "回执 execReport",
-        what: ["在报告交到的位置留一行灰字。", "回合外到达的挂到下一条回复。"], refs: ["SessionCenter+Turn.swift:284", "SessionCenter+Turn.swift:76"] },
+        what: ["在报告交到的位置留一行灰字。", "回合外到达的挂到下一条回复。"], refs: ["SessionCenter+TurnEvents.swift:206", "SessionCenter+Turn.swift:95"] },
       { id: "adopt", c: 2, r: 2, kind: "island", label: "接住内核轮", sub: "adoptKernelTurn",
-        what: ["没有岛发起的回合时来的 `turn/started`:建回复流,不出用户气泡。"], refs: ["AppServerBridge.swift:1386", "SessionCenter+BackgroundExec.swift:11"] }
+        what: ["没有岛发起的回合时来的 `turn/started`:建回复流,不出用户气泡。"], refs: ["AppServerBridge+Background.swift:215", "SessionCenter+BackgroundExec.swift:11"] }
     ],
     edges: [
       { from: "settle", to: "dock" },
@@ -832,7 +833,7 @@ var GRAPHS = {
       { id: "owner", c: 1, r: 2, kind: "kernel", label: "记下回合被停", sub: "owner_interrupted",
         what: ["进程不杀,那一轮的登记项打上标记。"], refs: ["tasks/mod.rs:439", "process_manager.rs:1160"] },
       { id: "note", c: 1, r: 3, kind: "island", label: "补一句说明", sub: "additionalContext",
-        what: ["下一轮 `turn/start` 带 `background_interrupted`,送到即清。"], refs: ["AppServerBridge.swift:2609"] },
+        what: ["下一轮 `turn/start` 带 `background_interrupted`,送到即清。"], refs: ["AppServerBridge+Configuration.swift:356"] },
       { id: "none", c: 2, r: 0, kind: "det", label: "没有报告", sub: "只有工具结果",
         what: ["模型从 `exec_stop` 的结果里已经知道。"], refs: ["wait_for.rs:202"] },
       { id: "stopped", c: 2, r: 1, kind: "det", label: "报 stopped", sub: "照常交付",
@@ -840,7 +841,7 @@ var GRAPHS = {
       { id: "history", c: 2, r: 2, kind: "det", label: "只记历史", sub: "不替用户起轮",
         what: ["之后退出的报告注入或记进历史,用户下次说话时模型一起看到。"], refs: ["process_manager.rs:1152"] },
       { id: "told", c: 2, r: 3, kind: "det", label: "模型被告知", sub: "已中断清单",
-        what: ["这些命令不会再有报告。"], refs: ["AppServerBridge.swift:1351"] }
+        what: ["这些命令不会再有报告。"], refs: ["AppServerBridge+Background.swift:197"] }
     ],
     edges: [
       { from: "model", to: "remove" },

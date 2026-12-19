@@ -37,9 +37,6 @@ struct SidebarMotion: Equatable {
         DesktopSidebar.margin + capsuleWidth(fullScreen: fullScreen) + titleGap
     }
 
-    /// 页面左缘现在的位置:收起走完前一直按展开排
-    var layoutLeading: CGFloat { settled ? 0 : DesktopSidebar.width }
-
     /// 底边先收,右缘后收,两段重叠;导航行在前半程淡出
     static func vertical(_ p: CGFloat) -> CGFloat { ease(segment(p, 0, 0.78)) }
     static func horizontal(_ p: CGFloat) -> CGFloat { ease(segment(p, 0.22, 1)) }
@@ -306,7 +303,6 @@ final class SidebarCapsuleNSView: FlippedNSView {
     private var fullScreen = false
     private var collapsed = false
     private var emblemFits = false
-    private var fullSize = CGSize(width: DesktopSidebar.width - DesktopSidebar.margin * 2, height: 600)
 
     init(sidebarView: DesktopSidebarNSView, onToggle: @escaping () -> Void) {
         self.sidebarView = sidebarView
@@ -365,7 +361,6 @@ final class SidebarCapsuleNSView: FlippedNSView {
         let margin = DesktopSidebar.margin
         let fullW = DesktopSidebar.width - margin * 2
         let fullH = max(SidebarMotion.capsuleHeight, windowHeight - margin * 2)
-        self.fullSize = CGSize(width: fullW, height: fullH)
 
         let x = SidebarMotion.horizontal(progress)
         let up = SidebarMotion.vertical(progress)

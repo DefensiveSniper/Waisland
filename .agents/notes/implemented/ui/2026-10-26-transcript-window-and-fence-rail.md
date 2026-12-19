@@ -1,5 +1,7 @@
 # 会话区按页渲染与十格导航条
 
+Status: implemented
+
 ## Problem
 
 主会话永不回收，历史越来越长：会话区把整条会话都交给 LazyVStack，右侧导航条把每条用户消息都塞进固定

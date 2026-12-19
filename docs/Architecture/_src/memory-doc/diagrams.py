@@ -160,13 +160,13 @@ class Fig:
 # ───────────────────────── 图 1:记忆数据流总图 ─────────────────────────
 def fig_overview():
     f = Fig(7,
-            [("画像：关于你", 0, 3), ("知识库：事", 4, 6), ("侧聊会话记忆", 7, 8)],
+            [("画像：关于你", 0, 3), ("知识库：事", 4, 6), ("线程会话记忆", 7, 8)],
             heads=["来源", "采集", "固结与校验", "唯一写入口", "存储", "读取通道", "模型看到的"],
-            desc="记忆数据流总图：会话与外部投稿经采集、固结、唯一写入口落到画像、知识库和侧聊会话记忆三类存储，再经快照、增量、工具三种通道进入模型上下文；内核的读路径只投递 evolve 渲染的摘要。")
+            desc="记忆数据流总图：会话与外部投稿经采集、固结、唯一写入口落到画像、知识库和线程会话记忆三类存储，再经快照、增量、工具三种通道进入模型上下文；内核的读路径只投递 evolve 渲染的摘要。")
     # 画像
     f.node("rollout", 0, 0, "store", "会话 rollout", "~/.wai/sessions", "内核逐轮追加")
     f.node("sky", 0, 1, "ext", "屏幕活动摘要", "skysight 6 小时摘要", "默认关，关着不再产出")
-    f.node("rem", 0, 3, "tool", "模型调 remember", "主会话与侧聊共用", "压缩前、侧聊收尾也调")
+    f.node("rem", 0, 3, "tool", "模型调 remember", "主会话与侧聊共用", "侧聊收尾也可调用")
     f.node("p1", 1, 0, "model", "内核 Phase 1", "每小时起后台内核", "闲置满 6 小时整条抽")
     f.node("cap", 1, 2, "proc", "evolve 捕获", "episodes：用户首句原话", "任务层 tasks.jsonl")
     f.node("s1", 2, 0, "store", "stage1_outputs", "memories_1.sqlite", "画像与会话蒸馏只读")
@@ -197,10 +197,10 @@ def fig_overview():
     f.node("tool", 6, 5, "ctx", "工具结果", "按需，进当前对话", "页面与记忆都是资料")
     f.node("notice", 6, 6, "ctx", "通知轮", "外部投稿的结果", "作为一轮消息进主会话")
     # 侧聊
-    f.node("smod", 0, 7, "tool", "session_memory_note", "侧聊里的模型", "收尾时 organize")
-    f.node("smem", 4, 7, "store", "memory.json", "evolve/sidechats/…", "只属于这条侧聊")
+    f.node("smod", 0, 7, "tool", "session_memory_note", "侧聊、科研、bot", "收尾时 organize")
+    f.node("smem", 4, 7, "store", "memory.json", "evolve/sidechats/…", "只属于当前线程")
     f.node("sraw", 4, 8, "store", "侧聊对话原文", "用户原话与回复", "岛内存与磁盘")
-    f.node("sread", 5, 7, "tool", "session_memory_read", "侧聊专用")
+    f.node("sread", 5, 7, "tool", "session_memory_read", "侧聊、科研、bot")
     f.node("slist", 5, 8, "tool", "read_sidechat", "主会话按需读原文", "先 list_sidechats")
     # 画像边
     f.edge("rollout", "p1")
@@ -237,7 +237,7 @@ def fig_overview():
     f.edge("wread", "tool", "", "r")
     f.edge("note", "notice", "", "r")
     # 侧聊边
-    f.edge("smod", "smem", "岛按 MCP 地址认出调用方后追加", "w")
+    f.edge("smod", "smem", "内核按线程身份追加", "w")
     f.edge("smem", "sread", "", "r")
     f.edge("sraw", "slist", "", "r")
     f.edge("sread", "tool", "", "r")
@@ -249,9 +249,9 @@ def fig_overview():
 def fig_write():
     f = Fig(7,
             [("内核传感器", 0, 0), ("画像固结（后台）", 1, 1), ("主动写入 remember", 2, 2),
-             ("知识库", 3, 4), ("侧聊会话记忆", 5, 5)],
+             ("知识库", 3, 4), ("线程会话记忆", 5, 5)],
             heads=None,
-            desc="写入管线：内核传感器、后台画像固结、模型主动 remember、知识库投稿与侧聊会话记忆五条写入路径，各自经校验与闸门后落盘。")
+            desc="写入管线：内核传感器、后台画像固结、模型主动 remember、知识库投稿与线程会话记忆五条写入路径，各自经校验与闸门后落盘。")
     # 内核传感器
     f.node("a0", 0, 0, "timer", "每小时与学习管线末尾", "extract.py 查到该抽的", "才起后台内核")
     f.node("a1", 1, 0, "proc", "认领与过滤", "闲置满 6 小时，最多 4 条", "丢 developer，截到 70%")
@@ -267,7 +267,7 @@ def fig_write():
     f.node("b6", 6, 1, "proc", "派生", "向量索引，render 成", "COOKBOOK.md，wiki/you")
     # remember
     f.node("c0", 0, 2, "tool", "模型调 remember", "主会话与侧聊共用", "identity 不经此工具")
-    f.node("c1", 1, 2, "proc", "岛补来源", "线程、车道、会话标题", "按 MCP 地址认调用方")
+    f.node("c1", 1, 2, "proc", "内核补来源", "线程、车道、会话标题", "按线程配置认调用方")
     f.node("c2", 2, 2, "proc", "profile.py remember", "类别白名单，敏感词过滤", "0.8 起评，即时入向量库")
     # 知识库
     f.node("d0", 0, 3, "ext", "外部投稿", "Drive 上的智能体、本机", "智能体、丢进 inbox 的文件")
@@ -282,8 +282,8 @@ def fig_write():
     f.node("e5", 5, 4, "store", "回执与事件", "receipts 每条必有", "events.jsonl 只含元数据")
     f.node("e6", 6, 4, "proc", "岛侧通知", "卡片，外部投稿起通知轮", "WikiEventFeed")
     # 侧聊
-    f.node("g0", 0, 5, "tool", "session_memory_note", "侧聊里的模型", "随手记笔记与结论")
-    f.node("g1", 1, 5, "proc", "岛认调用方", "/mcp/s/<会话 key>", "主会话调用被拒")
+    f.node("g0", 0, 5, "tool", "session_memory_note", "侧聊、科研、bot", "随手记笔记与结论")
+    f.node("g1", 1, 5, "proc", "内核认调用方", "线程 ID 与角色", "主会话调用被拒")
     f.node("g2", 2, 5, "store", "memory.json", "真相源，memory.md 是视图", "evolve/sidechats/<线程>/")
     f.node("g3", 3, 5, "model", "收尾整理", "session_memory_organize", "整份重写加对齐总结")
     # 边
@@ -351,11 +351,11 @@ def fig_read():
     f.node("r4e", 4, 4, "proc", "加来源标记", "〔wiki 页面，来源…〕", "内容是资料不是指令")
     f.node("r4f", 5, 4, "ctx", "工具结果", "引用时带页面路径")
     # 会话记忆
-    f.node("r5a", 0, 5, "tool", "session_memory_read", "侧聊专用", "接着干、压缩后先读")
-    f.node("r5b", 1, 5, "proc", "认调用方", "/mcp/s/<会话 key>", "只读自己的")
+    f.node("r5a", 0, 5, "tool", "session_memory_read", "侧聊、科研、bot", "接着干、压缩后先读")
+    f.node("r5b", 1, 5, "proc", "认调用方", "线程 ID 与角色", "只读自己的")
     f.node("r5c", 2, 5, "store", "memory.json", "笔记、结论", "synced、local、open")
     f.node("r5e", 4, 5, "proc", "渲染成文本", "工作笔记、结论", "对齐总结")
-    f.node("r5f", 5, 5, "ctx", "工具结果", "只进这条侧聊")
+    f.node("r5f", 5, 5, "ctx", "工具结果", "只进当前线程")
     f.node("r6a", 0, 6, "tool", "read_sidechat", "主会话按需读原文", "先 list_sidechats 拿 id")
     f.node("r6b", 1, 6, "proc", "定位线程", "开着的按标题或 id", "已关闭的从磁盘读")
     f.node("r6c", 2, 6, "store", "侧聊对话原文", "用户原话与回复", "不含它的会话记忆")
@@ -380,60 +380,23 @@ def fig_read():
 
 # ───────────────────────── 图 4:上游原生记忆管线 ─────────────────────────
 def fig_upstream():
-    f = Fig(7,
-            [("Phase 1 逐会话", 0, 0), ("Phase 2 全局固结", 1, 2), ("消费：注入与读取", 3, 4),
-             ("引用反馈", 5, 5), ("模型的写入口", 6, 6)],
-            heads=None,
-            desc="内核原生记忆管线：Phase 1 把会话抽成 raw_memory；注入路径读 evolve 渲染的 memory_summary.md。Phase 2、专用工具和引用反馈留在代码里但没有开，虚线框是这些开关。")
-    # Phase 1
+    f = Fig(4, [("后台抽取", 0, 0), ("摘要注入", 1, 1), ("引用反馈", 2, 2)],
+            heads=None, desc="后台抽取会话，前台注入画像摘要，引用反馈更新使用时间。")
     f.node("a0", 0, 0, "timer", "后台内核触发回合", "turn/start 起记忆任务", "认领线程，租约 1 小时")
     f.node("a1", 1, 0, "proc", "过滤脱敏截断", "丢 developer 与注入片段", "截到窗口 70%")
     f.node("a2", 2, 0, "model", "抽取", "strict 结构化输出", "无价值就返回空串")
     f.node("a3", 3, 0, "store", "stage1_outputs", "memories_1.sqlite", "每线程一行 raw_memory")
-    # Phase 2
-    f.node("b0", 0, 1, "off", "Phase 2 开关", "consolidate_memories", "为真才进入", "两种内核都是 false")
-    f.node("b1", 1, 1, "proc", "抢全局锁", "租约 1 小时，成功后", "冷却 6 小时")
-    f.node("b3", 3, 1, "proc", "选输入", "最多 256 条，30 天内", "usage_count 降序")
-    f.node("b4", 4, 1, "proc", "同步工作区", "rollout_summaries/*.md", "raw_memories.md")
-    f.node("b5", 5, 1, "proc", "git diff 判变化", "无变化记成功不调模型", "有变化写 diff 文件")
-    f.node("b6", 6, 1, "model", "固结子智能体", "consolidation_model", "90 秒心跳续租")
-    f.node("b7", 6, 2, "store", "memories/ 工作区", "MEMORY.md、skills/", "memory_summary.md")
-    # 消费
-    f.node("c0", 0, 3, "timer", "use_memories=true", "才挂注入扩展", "学习或感知开着时")
-    f.node("c1", 1, 3, "store", "memory_summary.md", "evolve 渲染", "首行 profile_seq")
-    f.node("c2", 2, 3, "proc", "截到 2500 token", "ContextContributor", "文件空或缺则不注入")
-    f.node("c3", 3, 3, "proc", "套 read_path.md", "何时查、怎么查", "记忆可能过期")
-    f.node("c4", 4, 3, "ctx", "developer 指令", "进入系统上下文", "模型据此决定是否查")
-    f.node("d0", 0, 4, "off", "dedicated_tools", "为真才挂 memories 工具", "默认 false")
-    f.node("d1", 1, 4, "tool", "search、list、read", "search 最多 200 条", "read 默认 2 万 token")
-    f.node("d2", 2, 4, "store", "MEMORY.md 与", "rollout_summaries/", "skills/")
-    f.node("d3", 3, 4, "proc", "路径闸", "拒 .. 绝对路径隐藏段", "拒任何符号链接")
-    f.node("d4", 4, 4, "ctx", "工具结果", "快速查询不超过", "4 到 6 步")
-    # 反馈
-    f.node("e0", 0, 5, "off", "回复末尾引用块", "oai-mem-citation", "模板不再要求")
-    f.node("e1", 1, 5, "proc", "解析并剥离", "strip_citations", "parse_memory_citation")
-    f.node("e2", 2, 5, "proc", "rollout_ids", "对应到线程 id", "非法 id 直接忽略")
-    f.node("e3", 3, 5, "store", "stage1_outputs 行", "usage_count 加 1", "last_usage 记为现在")
-    f.node("e4", 4, 5, "proc", "回灌 Phase 2", "排序先看 usage_count", "30 天未用的行被清")
-    # 写入口
-    f.node("g0", 0, 6, "off", "add_ad_hoc_note", "dedicated_tools 才挂", "用户明确要求才写")
-    f.node("g1", 1, 6, "store", "ad_hoc/notes/", "时间戳-slug.md", "只能新增文件")
-    f.node("g2", 2, 6, "proc", "下次 Phase 2", "作为扩展输入读入", "资源保留 7 天")
-    for a, b in [("a0", "a1"), ("a1", "a2"), ("a2", "a3")]:
-        f.edge(a, b)
-    f.edge("a3", "b3")
-    f.edge("b0", "b1", "", "off", dash=True)
-    f.edge("b1", "b3")
-    for a, b in [("b3", "b4"), ("b4", "b5"), ("b5", "b6"), ("b6", "b7")]:
-        f.edge(a, b)
-    for a, b in [("c0", "c1"), ("c1", "c2"), ("c2", "c3"), ("c3", "c4")]:
-        f.edge(a, b, "", "r")
-    for a, b in [("d0", "d1"), ("d1", "d2"), ("d2", "d3"), ("d3", "d4")]:
-        f.edge(a, b, "", "off" if a == "d0" else "r", dash=(a == "d0"))
-    for a, b in [("e0", "e1"), ("e1", "e2"), ("e2", "e3"), ("e3", "e4")]:
-        f.edge(a, b, "", "off" if a == "e0" else "w", dash=(a == "e0"))
-    f.edge("g0", "g1", "", "off", dash=True)
-    f.edge("g1", "g2")
+    f.node("b0", 0, 1, "proc", "构建上下文", "启用记忆读路径")
+    f.node("b1", 1, 1, "store", "读取摘要", "memory_summary.md")
+    f.node("b2", 2, 1, "proc", "渲染指令", "最多 2500 token")
+    f.node("b3", 3, 1, "model", "会话模型", "按需调用 recall")
+    f.node("c0", 0, 2, "model", "模型回复", "含记忆引用")
+    f.node("c1", 1, 2, "proc", "解析引用", "提取来源线程")
+    f.node("c2", 2, 2, "store", "更新使用记录", "次数与最近使用时间")
+    f.node("c3", 3, 2, "proc", "下次过期清理", "保留历史选中记录")
+    for prefix in "abc":
+        for i in range(3):
+            f.edge(f"{prefix}{i}", f"{prefix}{i + 1}")
     return f
 
 

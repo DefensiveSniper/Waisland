@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import AppKit
+import CEFBridge
 
 /// 一个界面(岛或主窗口)自己的状态:选中的会话、输入草稿、附件、浮层与语音输入;会话本身归 `SessionCenter`。
 /// 只全量转发选中会话的变化,其余会话只在状态点/标题变化时转发,后台 token 流不让本界面重算。
@@ -127,9 +128,19 @@ class SurfaceState: ObservableObject {
         slashClose()
         closeSessionPicker()
     }
-    /// 粘贴的图片/文件是否该由本界面的输入框接手。
+    /// 粘贴的图片/文件是否该由本界面的输入框接手。焦点在网页里时不接,⌘V 归网页。
     func acceptsPaste(keyWindow: NSWindow?) -> Bool {
-        keyWindow != nil && keyWindow === hostWindow && composerIsLive
+        guard let keyWindow, keyWindow === hostWindow, composerIsLive else { return false }
+        return !Self.webPageHasFocus(in: keyWindow)
+    }
+
+    private static func webPageHasFocus(in window: NSWindow) -> Bool {
+        var view = window.firstResponder as? NSView
+        while let current = view {
+            if current is WAICEFHostView { return true }
+            view = current.superview
+        }
+        return false
     }
 
     func openSettings(section: SettingsSection? = nil) {
@@ -215,7 +226,7 @@ class SurfaceState: ObservableObject {
         case .running: return activity ?? "思考中…"
         case .dormant: return "Wai for you"
         case .idle:
-            if ThemeStore.shared.isOrnamentActive(for: .subtle),
+            if !ThemeStore.shared.active.isDefault,
                let greeting = ThemeStore.shared.active.clampedIdleGreeting {
                 return greeting
             }
@@ -245,14 +256,8 @@ class SurfaceState: ObservableObject {
 
     /// 卡挂在会话上:任一界面答了,别的界面随之消失。
     func resolveApproval(approve: Bool) {
-        if let card = pendingApproval {
-            center.recordReceipt(owner: card.owner, shownOn: selectedChat) {
-                CardReceipt.approval(card, approved: approve, segment: $0, at: Date())
-            }
-            card.respond(approve: approve)
-            MobileBridgeHub.shared.settleApproval(card.id, approved: approve, settledBy: "Mac")
-        }
-        selectedChat.advanceApproval()
+        guard let card = pendingApproval else { return }
+        center.resolveCard(card, approve: approve)
         if pendingApproval != nil { return }   // 排着队的下一张补上了:不收岛
         // 允许 = turn 接着跑，岛让位;拒绝 = 中止整轮，留在展开态给用户看收尾。
         if approve { tuckAwayAfterCardResolved() }
@@ -277,14 +282,8 @@ class SurfaceState: ObservableObject {
 
     /// 提交对 request_user_input 问题的回答（问题 id → 答案数组）。回传后挂起的 turn 继续。
     func resolveUserInput(_ answers: [String: [String]]) {
-        if let card = pendingUserInput {
-            center.recordReceipt(owner: card.owner, shownOn: selectedChat) {
-                CardReceipt.question(card, answers: answers, segment: $0, at: Date())
-            }
-            card.respond(answers)
-            MobileBridgeHub.shared.settleUserInput(card.id)
-        }
-        selectedChat.advanceUserInput()
+        guard let card = pendingUserInput else { return }
+        center.resolveCard(card, answers: answers)
         if pendingUserInput != nil { return }   // 排着队的下一张补上了:不收岛
         tuckAwayAfterCardResolved()
     }
@@ -484,13 +483,14 @@ class SurfaceState: ObservableObject {
         let attached = attachments
         guard !typed.isEmpty || !attached.isEmpty else { return }
         let text = replyQuote.map { ReplyQuote.compose(quote: $0, body: typed) } ?? typed
+        guard selectedChat.isIdle || selectedChat.canSteer else { return }
         SoundPlayer.shared.play(.submit)   // 8-bit input-confirm blip
 
         input = ""
         replyQuote = nil
         composerExtraHeight = 0          // 清空输入 → 窗口回到单行基准高度
         attachments = []
-        // 回答中发送:插进当前轮,插不进就排到本轮之后;岛不收起,用户还在看它干活。
+        // 回答中发送:只插进当前轮;岛不收起,用户还在看它干活。
         if selectedChat.isBusy || selectedChat.isReconfiguring {
             center.sendWhileBusy(text: text, attached: attached, on: selectedChat)
             return
@@ -508,9 +508,9 @@ class SurfaceState: ObservableObject {
         replyQuote = text
     }
 
-    /// 点排队条:撤回输入框改(附件一并回到暂存区)。
-    func editQueued(_ item: QueuedInput, from chat: ChatSession) {
-        chat.queuedInputs.removeAll { $0.id == item.id }
+    /// 点未送达的草稿:撤回输入框改(附件一并回到暂存区)。
+    func editUnsent(_ item: UnsentInput, from chat: ChatSession) {
+        chat.unsentInputs.removeAll { $0.id == item.id }
         input = input.isEmpty ? item.text : input + "\n" + item.text
         attachments += item.attachments
     }

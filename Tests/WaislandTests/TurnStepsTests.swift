@@ -235,6 +235,18 @@ final class TurnStepsTests: XCTestCase {
         AgentStep(id: id, title: title, detail: nil, state: state, failureNote: nil)
     }
 
+    func testLateCellBindingUpdatesOnlyTheOriginalStep() async throws {
+        let reply = try await runTurn([
+            .step(step("exec-child", "读取", state: .done)),
+            .stepParent(child: "exec-child", parent: "script"),
+            .token("完成"), .done, .token("迟到"), .done
+        ])
+        XCTAssertEqual(reply.steps.count, 1)
+        XCTAssertEqual(reply.steps.first?.parentID, "script")
+        XCTAssertEqual(reply.steps.first?.state, .done)
+        XCTAssertEqual(reply.text, "完成")
+    }
+
     /// 同 id 覆盖(running→done)+ 文字出来后水位盖过已档步骤 → 活动批清空。
     func testUpsertAndTextMark() async throws {
         var done = step("c1", "运行 pytest…"); done.state = .done

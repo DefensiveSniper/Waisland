@@ -2135,12 +2135,24 @@ async fn unified_exec_keeps_long_running_session_after_turn_end() -> Result<()> 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unified_exec_background_exit_starts_turn_with_report() -> Result<()> {
+    background_exit_with_report(false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unified_exec_background_exit_job_announces_turn_before_end() -> Result<()> {
+    background_exit_with_report(true).await
+}
+
+async fn background_exit_with_report(job: bool) -> Result<()> {
     skip_if_no_network!(Ok(()));
     skip_if_sandbox!(Ok(()));
     skip_if_windows!(Ok(()));
 
     let server = start_mock_server().await;
-    let mut builder = test_codex().with_config(|config| {
+    let mut builder = test_codex().with_config(move |config| {
+        if job {
+            config.island_lane = Some("job".to_string());
+        }
         config
             .features
             .enable(Feature::UnifiedExec)
@@ -2175,7 +2187,13 @@ async fn unified_exec_background_exit_starts_turn_with_report() -> Result<()> {
     submit_unified_exec_turn(&test, "run it in the background", PermissionProfile::Disabled)
         .await?;
     wait_for_event(&test.codex, |event| matches!(event, EventMsg::TurnComplete(_))).await;
-    // 进程退出后内核自己起一轮,把报告交给模型。
+    if job {
+        let first = wait_for_event(&test.codex, |event| {
+            matches!(event, EventMsg::TurnStarted(_) | EventMsg::ExecCommandEnd(_))
+        })
+        .await;
+        assert!(matches!(first, EventMsg::TurnStarted(_)));
+    }
     wait_for_event_with_timeout(
         &test.codex,
         |event| matches!(event, EventMsg::TurnComplete(_)),

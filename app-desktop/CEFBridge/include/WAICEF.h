@@ -39,6 +39,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface WAICEFContextMenu : NSObject
 @property(nonatomic, copy, nullable) NSString *linkURL;
 @property(nonatomic, copy) NSString *selectionText;
+/// 点中的是已显示出来的图片时,它的地址
+@property(nonatomic, copy, nullable) NSString *imageURL;
 @property(nonatomic) BOOL isEditable;
 @property(nonatomic) BOOL canCut;
 @property(nonatomic) BOOL canCopy;
@@ -90,11 +92,16 @@ NS_ASSUME_NONNULL_BEGIN
     NS_SWIFT_NAME(cefBrowser(_:openURLInNewTab:inBackground:));
 @end
 
+/// 网页的容器视图。焦点落在它里面,就是网页在接键盘。
+@interface WAICEFHostView : NSView
+@property(nonatomic, copy, nullable) void (^onUserInput)(void);
+@end
+
 /// 一个网页标签。浏览器挂在 hostView 里;hostView 由 Swift 在面板与停放窗口之间挪,
 /// 不让它脱离窗口(脱离后 Chromium 不出帧:鼠标移动卡 5 秒、跨域框点不进去)。
 @interface WAICEFBrowser : NSObject
 @property(nonatomic, weak, nullable) id<WAICEFBrowserDelegate> delegate;
-@property(nonatomic, readonly) NSView *hostView;
+@property(nonatomic, readonly) WAICEFHostView *hostView;
 @property(nonatomic, readonly) BOOL isCreated;
 @property(nonatomic, readonly) BOOL isClosed;
 
@@ -110,6 +117,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)stopLoad;
 /// 把这个网址当下载处理(右键「下载链接」),进度经 downloadUpdated: 回来。
 - (void)startDownload:(NSString *)url;
+/// 经网页自己的会话(缓存、cookie)取一张图,按原始像素转成 PNG;取不到或解不开时给 nil。在主线程回调。
+- (void)fetchImagePNG:(NSString *)url completion:(void (^)(NSData *_Nullable png))completion;
 /// 取消一个还在进行的下载(按 WAICEFDownload.identifier);已结束的忽略
 + (void)cancelDownload:(uint32_t)identifier;
 /// 对当前聚焦的框执行编辑命令

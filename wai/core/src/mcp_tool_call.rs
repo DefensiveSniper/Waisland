@@ -1152,6 +1152,23 @@ fn mcp_tool_approval_prompt_options(
     }
 }
 
+// Ask 写入按次授权。凭证与浏览器的专属确认保留在执行端。
+fn asks_for_single_write(
+    turn: &TurnContext,
+    invocation: &McpInvocation,
+    annotations: Option<&ToolAnnotations>,
+) -> bool {
+    use crate::tools::handlers::island_policy::{Role, own_confirmation};
+    matches!(
+        Role::parse(turn.config.island_lane.as_deref()),
+        Some(Role::Main | Role::Side | Role::Bot | Role::Job)
+    ) && turn.config.island_wrapup.is_none()
+        && turn.approval_policy.value() == AskForApproval::UnlessTrusted
+        && !annotations
+            .is_some_and(|a| a.read_only_hint == Some(true) && a.destructive_hint != Some(true))
+        && !(invocation.server == ISLAND_TOOL_SERVER && own_confirmation(&invocation.tool))
+}
+
 async fn maybe_request_mcp_tool_approval(
     sess: &Arc<Session>,
     turn_context: &Arc<TurnContext>,
@@ -1165,8 +1182,7 @@ async fn maybe_request_mcp_tool_approval(
     // A read-only turn ignores every auto-approval path, remembered approvals included.
     if turn_context.read_only_tools
         && !annotations
-            .and_then(|annotations| annotations.read_only_hint)
-            .unwrap_or(false)
+            .is_some_and(|a| a.read_only_hint == Some(true) && a.destructive_hint != Some(true))
     {
         return Some(McpToolApprovalDecision::Decline {
             message: Some(
@@ -1176,25 +1192,29 @@ async fn maybe_request_mcp_tool_approval(
             ),
         });
     }
+    let ask_once = asks_for_single_write(turn_context, invocation, annotations);
     let approvals_reviewer = mcp_approvals_reviewer(turn_context, &invocation.server, metadata);
-    if mcp_permission_prompt_is_auto_approved(
-        turn_context.approval_policy.value(),
-        &turn_context.permission_profile(),
-        McpPermissionPromptAutoApproveContext {
-            tool_approval_mode: Some(approval_mode),
-        },
-    ) {
+    if !ask_once
+        && mcp_permission_prompt_is_auto_approved(
+            turn_context.approval_policy.value(),
+            &turn_context.permission_profile(),
+            McpPermissionPromptAutoApproveContext {
+                tool_approval_mode: Some(approval_mode),
+            },
+        )
+    {
         return None;
     }
 
     let approval_required = requires_mcp_tool_approval(annotations);
-    if !approval_required && approval_mode != AppToolApproval::Prompt {
+    if !ask_once && !approval_required && approval_mode != AppToolApproval::Prompt {
         return None;
     }
 
-    let session_approval_key = session_mcp_tool_approval_key(invocation, metadata, approval_mode);
+    let session_approval_key =
+        session_mcp_tool_approval_key(invocation, metadata, approval_mode).filter(|_| !ask_once);
     let persistent_approval_key =
-        persistent_mcp_tool_approval_key(invocation, metadata, approval_mode);
+        persistent_mcp_tool_approval_key(invocation, metadata, approval_mode).filter(|_| !ask_once);
     if let Some(key) = session_approval_key.as_ref()
         && mcp_tool_approval_is_remembered(sess, key).await
     {
@@ -1215,7 +1235,7 @@ async fn maybe_request_mcp_tool_approval(
     )
     .await
     {
-        Some(PermissionRequestDecision::Allow) => {
+        Some(PermissionRequestDecision::Allow) if !ask_once => {
             return Some(McpToolApprovalDecision::Accept);
         }
         Some(PermissionRequestDecision::Deny { message }) => {
@@ -1223,7 +1243,7 @@ async fn maybe_request_mcp_tool_approval(
                 message: Some(message),
             });
         }
-        None => {}
+        Some(PermissionRequestDecision::Allow) | None => {}
     }
 
     let tool_call_mcp_elicitation_enabled = turn_context
@@ -1231,7 +1251,7 @@ async fn maybe_request_mcp_tool_approval(
         .features
         .enabled(Feature::ToolCallMcpElicitation);
 
-    if routes_approval_to_guardian_with_reviewer(turn_context, approvals_reviewer) {
+    if !ask_once && routes_approval_to_guardian_with_reviewer(turn_context, approvals_reviewer) {
         let review_id = new_guardian_review_id();
         let decision = review_approval_request(
             sess,

@@ -92,7 +92,7 @@ extension SnapshotRenderer {
         }
         navigation.rightPanel.isCollapsed = false
         shot(names[0])
-        navigation.rightPanel.openBackgroundTasks(focus: "b1")
+        navigation.rightPanel.openBackgroundTasks(focus: BackgroundTaskStore.key("b1", in: chat))
         shot(names[1])
     }
 }

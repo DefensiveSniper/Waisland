@@ -89,6 +89,16 @@ final class SidechatToolsTests: XCTestCase {
         XCTAssertTrue(list.contains("\"id\" : \"t-side\""), list)
         XCTAssertTrue(list.contains("\"state\" : \"休眠\""), list)
 
+        side.memoryEnabled = false
+        let hidden = await vm.sidechatList(includeClosed: false, limit: 10)
+        XCTAssertFalse(hidden.contains("t-side"))
+        for key in ["t-side", "简历润色"] {
+            let result = await vm.sidechatTranscript(id: key, start: nil, limit: 30)
+            XCTAssertNil(result.text)
+        }
+        let invalid = await vm.center.sessionReference(id: "../invalid")
+        XCTAssertFalse(invalid.ok)
+
         UserDefaults.standard.set("t-main", forKey: SettingsKeys.mainThreadID)
         defer { UserDefaults.standard.removeObject(forKey: SettingsKeys.mainThreadID) }
         let main = await vm.sidechatTranscript(id: "t-main", start: nil, limit: 30)

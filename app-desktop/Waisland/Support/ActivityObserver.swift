@@ -68,11 +68,11 @@ final class ActivityObserver {
         // Re-check the focused window's title periodically: switching documents or
         // tabs inside the same app doesn't fire an activation notification.
         let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sample(reason: "tick") }
+            Task { @MainActor in self?.sample() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
-        sample(reason: "launch")
+        sample()
     }
 
     func stop() {
@@ -91,7 +91,7 @@ final class ActivityObserver {
     @objc private func appChanged(_ note: Notification) {
         pendingActivation?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.sample(reason: "activate") }
+            MainActor.assumeIsolated { self?.sample() }
         }
         pendingActivation = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: item)
@@ -99,7 +99,7 @@ final class ActivityObserver {
 
     // MARK: - Sampling
 
-    private func sample(reason: String) {
+    private func sample() {
         guard UserDefaults.standard.bool(forKey: SettingsKeys.skysightEnabled) else { return }
         guard !sampleInFlight, let app = NSWorkspace.shared.frontmostApplication else { return }
         let name = app.localizedName ?? app.bundleIdentifier ?? "?"

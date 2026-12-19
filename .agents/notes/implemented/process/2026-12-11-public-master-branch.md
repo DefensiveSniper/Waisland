@@ -1,5 +1,7 @@
 # 开源分支 master 按版本发快照
 
+Status: implemented
+
 ## Problem
 
 仓库要开源，但 `main` 的早期提交里有开发者的用户名、邮箱和 Apple Team ID。改写全部历史会让所有

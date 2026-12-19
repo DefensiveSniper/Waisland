@@ -178,12 +178,8 @@ enum PerfProbe {
         // 往日存档指到临时目录:探针灌的合成条目与首页每秒的记账都不碰用户真实的存档
         setenv("WAI_SNAPSHOT_DIR", FileManager.default.temporaryDirectory.path, 1)
         let ticketsDir = FileManager.default.temporaryDirectory.appendingPathComponent("wai-perf-home-\(UUID().uuidString)")
-        let suite = "wai.perf.home.\(UUID().uuidString)"
-        defer {
-            try? FileManager.default.removeItem(at: ticketsDir)
-            UserDefaults().removePersistentDomain(forName: suite)
-        }
-        let window = hostWindow(SnapshotRenderer.perfHomeRoot(ticketsDir: ticketsDir, suite: suite))
+        defer { try? FileManager.default.removeItem(at: ticketsDir) }
+        let window = hostWindow(SnapshotRenderer.perfHomeRoot(ticketsDir: ticketsDir))
         settle(2)
         guard let scroll = largestScrollView(in: window.contentView) else { return print("no scroll view") }
         let clip = scroll.contentView

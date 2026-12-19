@@ -1,6 +1,5 @@
 use super::*;
 use wai_models_manager::model_info::model_info_from_slug;
-use tempfile::tempdir;
 
 #[test]
 fn build_stage_one_input_message_truncates_rollout_using_model_context_window() {
@@ -50,22 +49,4 @@ fn build_stage_one_input_message_uses_default_limit_when_model_context_window_mi
     .unwrap();
 
     assert!(message.contains(&expected_truncated));
-}
-
-#[test]
-fn build_consolidation_prompt_points_to_workspace_diff_and_extension_tree() {
-    let temp = tempdir().unwrap();
-    let memory_root = temp.path().join("memories");
-    let memory_extensions_root = memory_root.join("extensions");
-    std::fs::create_dir_all(&memory_extensions_root).unwrap();
-
-    let prompt = build_consolidation_prompt(&memory_root);
-
-    assert!(prompt.contains("Memory workspace diff:"));
-    assert!(prompt.contains("phase2_workspace_diff.md"));
-    assert!(prompt.contains(&format!(
-        "Memory extensions (under {}/):",
-        memory_extensions_root.display()
-    )));
-    assert!(prompt.contains("workspace diff shows deleted extension resource files"));
 }

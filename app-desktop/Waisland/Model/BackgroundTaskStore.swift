@@ -21,6 +21,7 @@ struct BackgroundTaskRecord: Codable, Identifiable, Equatable, Sendable {
     var failureNote: String?
     /// 在界面上点停止停掉的
     var stoppedByUser = false
+    var reportReceived: Bool?
     /// 结束时留下的日志末尾:日志文件被系统清掉后仍能看
     var tail: String?
 
@@ -41,7 +42,10 @@ final class BackgroundTaskStore: ObservableObject {
     /// 还没转到后台的命令:日志文件出现才算后台任务,前台直接跑完的不记
     private var candidates: [String: BackgroundTaskRecord] = [:]
     /// 无痕会话的任务只留在内存
+    @Published private(set) var stopping: Set<String> = []
     private var unsaved: Set<String> = []
+    // 面板可能被运行任务占满，最近的报告仍要挡住重复回执和迟到的启动事件。
+    private var recentReportIDs: [String] = []
     private var file: URL?
     private let writer = DispatchQueue(label: "wai.background-tasks", qos: .utility)
 
@@ -61,34 +65,40 @@ final class BackgroundTaskStore: ObservableObject {
         save()
     }
 
+    static func key(_ call: String, in chat: ChatSession) -> String {
+        "\(chat.threadID ?? chat.id.uuidString):\(call)"
+    }
+
     // MARK: 登记
 
     /// 命令步骤的每次快照。`backgrounded`:回合收尾时确认它留在后台了。
     func observe(_ step: AgentStep, in chat: ChatSession, backgrounded: Bool = false) {
         guard step.kind == .command else { return }
-        if let index = records.firstIndex(where: { $0.id == step.id }) {
+        let id = Self.key(step.id, in: chat)
+        guard !recentReportIDs.contains(id) else { return }
+        if let index = records.firstIndex(where: { $0.id == id }) {
             if step.state == .done || step.state == .failed { finish(index, with: step) }
             return
         }
         if step.state == .running || step.state == .background {
             guard let processID = step.processID else { return }
-            if candidates[step.id] == nil {
-                candidates[step.id] = BackgroundTaskRecord(
-                    id: step.id, title: step.title, command: step.raw.map(AppServerBridge.unwrapShell) ?? step.detail ?? "",
+            if candidates[id] == nil {
+                candidates[id] = BackgroundTaskRecord(
+                    id: id, title: step.title, command: step.raw.map(AppServerBridge.unwrapShell) ?? step.detail ?? "",
                     sessionTitle: chat.displayTitle,
                     logPath: BackgroundTaskLog.url(threadID: chat.threadID, processID: processID)?.path,
                     startedAt: step.startedAt ?? Date())
-                owners[step.id] = (Owner(chat: chat), processID)
+                owners[id] = (Owner(chat: chat), processID)
             }
-            if backgrounded { promote(step.id) }
+            if backgrounded { promote(id) }
             return
         }
-        guard let candidate = candidates[step.id] else { return }
+        guard let candidate = candidates[id] else { return }
         if Self.hasLog(candidate) {
-            promote(step.id)
-            if let index = records.firstIndex(where: { $0.id == step.id }) { finish(index, with: step) }
+            promote(id)
+            if let index = records.firstIndex(where: { $0.id == id }) { finish(index, with: step) }
         } else {
-            forget(step.id)
+            forget(id)
         }
     }
 
@@ -98,18 +108,36 @@ final class BackgroundTaskStore: ObservableObject {
     }
 
     /// 内核的结束报告:退出码与结果以它为准。
-    func apply(_ report: ExecReport) {
-        update(report.callID) { record in
-            let status = BackgroundTaskRecord.Status(rawValue: report.status) ?? (report.failed ? .failed : .completed)
-            if record.isRunning { record = Self.ended(record, status: status, at: Date()) }
+    @discardableResult
+    func apply(_ report: ExecReport, in chat: ChatSession) -> Bool {
+        let id = Self.key(report.callID, in: chat)
+        let existing = records.first { $0.id == id }
+        guard existing?.reportReceived != true, !recentReportIDs.contains(id) else { return false }
+        recentReportIDs.append(id)
+        if recentReportIDs.count > Self.limit { recentReportIDs.removeFirst() }
+        let now = Date()
+        let seconds = ExecReport.seconds(report.duration).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        // 报告可先于步骤到达。只从已登记的进程取得日志路径。
+        var record = existing ?? candidates[id] ?? BackgroundTaskRecord(
+            id: id, title: report.description ?? report.command, command: report.command,
+            sessionTitle: chat.displayTitle, logPath: nil, startedAt: now.addingTimeInterval(-(seconds ?? 0)))
+        if let status = BackgroundTaskRecord.Status(rawValue: report.status), status != .running {
             record.status = status
-            if status == .stopped { record.stoppedByUser = true }
-            record.exitCode = report.exitCode
-            record.failureNote = report.failure
-            if let seconds = ExecReport.seconds(report.duration) { record.duration = record.duration ?? seconds }
-            if record.tail == nil { record.tail = report.outputTail }
+        } else {
+            record.status = report.failed ? .failed : .completed
         }
-        release(report.callID)
+        record.reportReceived = true
+        record.stoppedByUser = record.status == .stopped
+        record.exitCode = report.exitCode
+        record.failureNote = report.failure
+        record.endedAt = record.endedAt ?? now
+        record.duration = seconds ?? record.duration ?? max(0, now.timeIntervalSince(record.startedAt))
+        record.tail = record.tail ?? BackgroundTaskLog.tail(of: record.logPath) ?? report.outputTail
+        if !chat.memoryEnabled { unsaved.insert(id) }
+        forget(id)
+        records = Self.arranged(records.filter { $0.id != id } + [record])
+        save()
+        return true
     }
 
     /// 会话的内核进程没了:它名下还在跑的等不到结束了。
@@ -128,8 +156,12 @@ final class BackgroundTaskStore: ObservableObject {
         return (chat, processID)
     }
 
-    func markStoppedByUser(_ id: String) {
-        update(id) { $0.stoppedByUser = true }
+    func requestStop(_ id: String) -> Bool {
+        owners[id] != nil && stopping.insert(id).inserted
+    }
+
+    func stopFailed(_ id: String) -> Bool {
+        stopping.remove(id) != nil
     }
 
     // MARK: 内部
@@ -146,7 +178,7 @@ final class BackgroundTaskStore: ObservableObject {
         release(id)
     }
 
-    private func release(_ id: String) { owners[id] = nil }
+    private func release(_ id: String) { owners[id] = nil; stopping.remove(id) }
 
     private func finish(_ index: Int, with step: AgentStep) {
         let record = records[index]
@@ -163,7 +195,7 @@ final class BackgroundTaskStore: ObservableObject {
 
     /// 没有报告时按退出码认结果;`wait_for` 拼出来的脚本 124 是到时间、0 是等到了。
     private static func status(of step: AgentStep, record: BackgroundTaskRecord) -> BackgroundTaskRecord.Status {
-        if record.stoppedByUser || step.exitCode == -1 { return .stopped }
+        if step.exitCode == -1 { return .stopped }
         let waited = record.command.contains("end=$((SECONDS+") && record.command.contains("&& exit 124; sleep")
         if waited, step.exitCode == 124 { return .timeout }
         if step.state == .failed { return .failed }

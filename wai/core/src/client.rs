@@ -39,11 +39,7 @@ use wai_api::ApiError;
 use wai_api::CompactClient as ApiCompactClient;
 use wai_api::CompactionInput as ApiCompactionInput;
 use wai_api::Compression;
-use wai_api::MemoriesClient as ApiMemoriesClient;
-use wai_api::MemorySummarizeInput as ApiMemorySummarizeInput;
-use wai_api::MemorySummarizeOutput as ApiMemorySummarizeOutput;
 use wai_api::Provider as ApiProvider;
-use wai_api::RawMemory as ApiRawMemory;
 use wai_api::Reasoning;
 use wai_api::ReasoningContext;
 use wai_api::ReqwestTransport;
@@ -83,7 +79,6 @@ use wai_protocol::config_types::Verbosity as VerbosityConfig;
 use wai_protocol::models::ResponseItem;
 use wai_protocol::openai_models::ModelInfo;
 use wai_protocol::openai_models::ReasoningEffort as ReasoningEffortConfig;
-use wai_protocol::protocol::InternalSessionSource;
 use wai_protocol::protocol::SessionSource;
 use wai_protocol::protocol::SubAgentSource;
 use wai_rollout_trace::CompactionTraceContext;
@@ -119,7 +114,6 @@ pub const X_CODEX_TURN_STATE_HEADER: &str = "x-codex-turn-state";
 pub const X_CODEX_TURN_METADATA_HEADER: &str = "x-codex-turn-metadata";
 pub const X_CODEX_PARENT_THREAD_ID_HEADER: &str = "x-codex-parent-thread-id";
 pub const X_CODEX_WINDOW_ID_HEADER: &str = "x-codex-window-id";
-pub const X_OPENAI_MEMGEN_REQUEST_HEADER: &str = "x-openai-memgen-request";
 pub const X_OPENAI_SUBAGENT_HEADER: &str = "x-openai-subagent";
 const X_CODEX_WS_STREAM_REQUEST_START_MS_CLIENT_METADATA_KEY: &str =
     "x-codex-ws-stream-request-start-ms";
@@ -459,58 +453,12 @@ impl ModelClient {
         result
     }
 
-    /// Builds memory summaries for each provided normalized raw memory.
-    ///
-    /// This is a unary call (no streaming) to `/v1/memories/trace_summarize`.
-    ///
-    /// The model selection and reasoning effort are passed explicitly to keep
-    /// `ModelClient` session-scoped.
-    pub async fn summarize_memories(
-        &self,
-        raw_memories: Vec<ApiRawMemory>,
-        model_info: &ModelInfo,
-        effort: Option<ReasoningEffortConfig>,
-    ) -> Result<Vec<ApiMemorySummarizeOutput>> {
-        if raw_memories.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let client_setup = self.current_client_setup().await?;
-        let transport = ReqwestTransport::new(build_reqwest_client());
-        let client =
-            ApiMemoriesClient::new(transport, client_setup.api_provider, client_setup.api_auth);
-
-        let payload = ApiMemorySummarizeInput {
-            model: model_info.slug.clone(),
-            raw_memories,
-            reasoning: effort.map(|effort| Reasoning {
-                effort: Some(effort),
-                summary: None,
-                context: None,
-            }),
-        };
-
-        client
-            .summarize_input(&payload, self.build_subagent_headers())
-            .await
-            .map_err(map_api_error)
-    }
-
     fn build_subagent_headers(&self) -> ApiHeaderMap {
         let mut extra_headers = ApiHeaderMap::new();
         if let Some(subagent) = subagent_header_value(&self.state.session_source)
             && let Ok(val) = HeaderValue::from_str(&subagent)
         {
             extra_headers.insert(X_OPENAI_SUBAGENT_HEADER, val);
-        }
-        if matches!(
-            self.state.session_source,
-            SessionSource::Internal(InternalSessionSource::MemoryConsolidation)
-        ) {
-            extra_headers.insert(
-                X_OPENAI_MEMGEN_REQUEST_HEADER,
-                HeaderValue::from_static("true"),
-            );
         }
         extra_headers
     }
@@ -618,7 +566,8 @@ impl ModelClient {
         service_tier: Option<String>,
     ) -> Result<ResponsesApiRequest> {
         let instructions = &prompt.base_instructions.text;
-        let input = prompt.get_formatted_input();
+        let mut input = prompt.get_formatted_input();
+        ResponsesApiRequest::filter_input(&mut input);
         let tools = create_tools_json_for_responses_api(&prompt.tools)?;
         let reasoning = Self::build_reasoning(model_info, effort, summary);
         let include = if reasoning.is_some() {
@@ -1611,14 +1560,12 @@ fn subagent_header_value(session_source: &SessionSource) -> Option<String> {
         SessionSource::SubAgent(subagent_source) => match subagent_source {
             SubAgentSource::Review => Some("review".to_string()),
             SubAgentSource::Compact => Some("compact".to_string()),
-            SubAgentSource::MemoryConsolidation => Some("memory_consolidation".to_string()),
+            SubAgentSource::MemoryConsolidation => None,
             SubAgentSource::ThreadSpawn { .. } => Some("collab_spawn".to_string()),
             SubAgentSource::Other(label) => Some(label.clone()),
         },
-        SessionSource::Internal(InternalSessionSource::MemoryConsolidation) => {
-            Some("memory_consolidation".to_string())
-        }
-        SessionSource::Cli
+        SessionSource::Internal(_)
+        | SessionSource::Cli
         | SessionSource::VSCode
         | SessionSource::Exec
         | SessionSource::Mcp

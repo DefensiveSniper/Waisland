@@ -264,7 +264,7 @@ async fn forward_request(req: Request, request_ctx: &MitmRequestContext) -> Resu
     )
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 async fn mitm_blocking_response(
     req: &Request,
     policy: &MitmPolicyContext,

@@ -130,3 +130,9 @@ Use plain words, and write in clear, understandable full sentences. Do not use a
   - 纯数据契约与兼容：由 `theme.json`（v1）与包内相对路径静态资源组成（拒绝路径穿越），采用 `ThemeSlotID`（A–D 36 槽位）与 8 种组合式原语声明；未识别 `slotId` / 原语 / 扩展字段静默忽略，缺失字段回退 `"default"` 默认暗黑；全端运行单一完整模式，不拆装饰强度档位。
   - 视觉与隔离红线：配色以 Pantone 色卡为基准，严禁覆写 `WaiInk` / `WaiNSInk` 四状态语义色；安全审批/问答/凭证/报错卡、Home `NeedsYouPanel` / `FailureTimelineCard`、AI Markdown 正文排版、CEF 外部网页与终端正文保持免打扰；`aboutIcon` 仅用于「设置 → 关于」92×92 产品图标及点击弹出的右侧 `ThemeDroplistPanel`（标题「外观主题」），**严禁修改 `NSApp.applicationIconImage` 或 `NSApp.dockTile`**（macOS Dock 图标始终保持原版）。
   - 双栈同步、性能与自检：通过 `ThemeStore`（`@Published` + `.waiThemeDidChange`）与 `SpaceWebHost`（`:root` CSS 变量）三端联动；装饰层一律 `hitTest -> nil` / `.allowsHitTesting(false)`，动效继承 `WaiAnimatedNSView` 并遵守 `ReduceMotion`；新增或修改主题用 `WAI_THEME=<id>` 配合 `WAI_SNAPSHOT_ONLY` 出离屏对比图（不写脏 `UserDefaults`）。
+
+### 常用开发指令
+
+- 内置浏览器回归测试复用 [`tools/browser-bench/`](tools/browser-bench/README.md)，覆盖 11 个工具、30 个场景。真实模型测试默认读取 `~/.config/wai-browser-bench/gateway.json`，网关配置和测试报告保存在仓库外。
+
+- 运行 [`./app-ios/renew-signing.sh`](app-ios/renew-signing.sh) 为 iPhone 和 Apple Watch 无线续签并安装（免费签名有效期 7 天）。加 `--status` 查看状态，`--install-schedule` 启用自动续签，`--uninstall-schedule` 停用。

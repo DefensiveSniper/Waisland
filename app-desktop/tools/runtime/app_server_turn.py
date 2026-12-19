@@ -57,7 +57,7 @@ def text_only_overrides() -> list[str]:
     后台回合的输入里混着屏幕文字、网页和聊天内容(不可信),审批又是 never、没人看着,
     所以凡是「材料给全、只出文本」的回合都不该有工具可调。view_image/send_image/apply_patch
     不归 feature 管,靠 turn/start 传空 environments 去掉(见 run_turn_result 的 text_only)。"""
-    overrides = ['web_search="disabled"', "features.shell_tool=false",
+    overrides = ['island_lane="text_only"', 'web_search="disabled"', "features.shell_tool=false",
                  "features.computer_tool=false", "features.code_mode=false",
                  "features.code_mode_only=false",
                  "features.multi_agent=false", "features.multi_agent_v2=false",
@@ -248,7 +248,7 @@ def run_turn_result(
 ) -> TurnResult | None:
     """运行隔离 app-server，并把预期的进程/协议错误收敛为 TurnResult。
 
-    hold 非空时，turn 结束后先调用它再关进程：给内核里随 turn 起的后台任务(如记忆固结)
+    hold 非空时，turn 结束后先调用它再关进程：给内核里随 turn 起的后台任务(如记忆抽取)
     留出跑完的时间，hold 自己负责判断何时返回。
 
     on_side_event 非空时，别的线程(内核随本轮起的后台任务)的通知都交给它，不计入本轮的
@@ -272,7 +272,12 @@ def run_turn_result(
         return None
 
     args = [binary, "--session-source", "exec"]
-    for override in (text_only_overrides() if text_only else []) + list(config_overrides or []):
+    overrides = list(config_overrides or [])
+    if text_only:
+        overrides = text_only_overrides() + [
+            entry for entry in overrides if entry.partition("=")[0].strip() != "island_lane"
+        ]
+    for override in overrides:
         args += ["-c", override]
 
     env = dict(os.environ)
@@ -461,7 +466,7 @@ def run_turn_result(
 
 
 def _is_side_event(message: dict[str, Any], thread_id: str) -> bool:
-    """本轮线程以外的通知:内核随本轮起的后台任务(如记忆固结的子代理)发来的。"""
+    """识别来自其他线程的通知。"""
 
     if not thread_id or "method" not in message:
         return False

@@ -20,8 +20,7 @@ use super::island_common::IslandResult;
 use super::island_common::wai_home;
 use super::island_jobs::JobStore;
 use super::island_jobs::sort_keys;
-
-pub(crate) const SPECS: &str = include_str!("island_specs/spaces.json");
+use super::island_policy::Role;
 
 const DEFAULT_ICON: &str = "square.on.square.dashed";
 const META_FILE: &str = "space.json";
@@ -181,7 +180,10 @@ impl IslandGroup for IslandSpaces {
         let a = Args(args);
         match name {
             "space_create" => self.create(&a),
-            "space_list" => Ok(self.list()),
+            "space_list" => Ok(self.list(
+                !caller.is_child()
+                    && matches!(caller.role, Some(Role::Main | Role::Side | Role::Research)),
+            )),
             "space_update" => self.update(&a),
             "space_delete" => self.delete(&a),
             // 离屏载入、截图、收集报错都在岛上做。
@@ -250,8 +252,12 @@ impl IslandSpaces {
         Ok(created_text(&name, &id, &dir))
     }
 
-    fn list(&self) -> String {
-        let all_jobs = self.jobs.load();
+    fn list(&self, include_jobs: bool) -> String {
+        let all_jobs = if include_jobs {
+            self.jobs.load()
+        } else {
+            Vec::new()
+        };
         let mut spaces: Vec<(String, PathBuf, SpaceMeta)> = std::fs::read_dir(&self.root)
             .into_iter()
             .flatten()
@@ -335,8 +341,7 @@ impl IslandSpaces {
         let name = SpaceMeta::load(&dir)
             .map(|m| m.name)
             .unwrap_or_else(|| id.clone());
-        let moved_to = self.move_to_trash(&id, &dir)?;
-        let removed = self.jobs.remove_bound_to(&id);
+        let (moved_to, removed) = self.jobs.remove_space(&id, || self.move_to_trash(&id, &dir))?;
         let jobs = if removed.is_empty() {
             "没有绑定的定时任务。".to_string()
         } else {

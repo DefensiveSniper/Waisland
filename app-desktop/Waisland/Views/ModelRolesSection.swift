@@ -50,7 +50,8 @@ private struct ModelRoleRow: View {
         HStack(spacing: 10) {
             Text(role.title)
             Spacer(minLength: 12)
-            ModelChoiceButton(role: role, providers: providers, provider: provider,
+            ModelChoiceButton(followLabel: role.canFollowChat ? "跟随对话模型" : nil,
+                              canClear: role.canClear, providers: providers, provider: provider,
                               model: model, following: following) { pid, m in
                 ModelRoles.select(role, providerID: pid, model: m)
             }
@@ -76,7 +77,8 @@ private struct ModelRoleRow: View {
 
 /// 设置页的模型选择按钮：左边提供商小标签、右边模型名，点开是按提供商分组的原生菜单。
 struct ModelChoiceButton: View {
-    let role: ModelRole
+    let followLabel: String?
+    let canClear: Bool
     let providers: [ModelProvider]
     let provider: ModelProvider?
     let model: String
@@ -87,8 +89,8 @@ struct ModelChoiceButton: View {
 
     var body: some View {
         DropdownButton(anchor: anchor, hovering: $hovering, action: present) {
-            if following {
-                Text("跟随对话模型")
+            if following, let followLabel {
+                Text(followLabel).lineLimit(1)
             } else if let provider {
                 Text(provider.name)
                     .font(.system(size: 11))
@@ -97,20 +99,22 @@ struct ModelChoiceButton: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.45), lineWidth: 0.5))
                     .lineLimit(1)
                 Text(model.isEmpty ? "未选择模型" : model).lineLimit(1)
+            } else if followLabel != nil && !model.isEmpty {
+                Text(model).lineLimit(1)
             } else {
-                Text(providers.isEmpty ? "先在下面添加提供商" : (role.canClear ? "未配置" : "未选择"))
+                Text(providers.isEmpty ? "先在下面添加提供商" : (canClear ? "未配置" : "未选择"))
                     .foregroundStyle(.secondary)
             }
         }
-        .disabled(providers.isEmpty)
+        .disabled(providers.isEmpty && (following || followLabel == nil))
     }
 
     private func present() {
         guard let view = anchor.view else { return }
         var items: [DeskMenuItem] = []
-        if role.canFollowChat {
-            items.append(.choice("跟随对话模型", checked: following) { onSelect(nil, "") })
-        } else if role.canClear {
+        if let followLabel {
+            items.append(.choice(followLabel, checked: following) { onSelect(nil, "") })
+        } else if canClear {
             items.append(.choice("不配置", checked: provider == nil) { onSelect(nil, "") })
         }
         for p in providers where !p.enabledModels.isEmpty {

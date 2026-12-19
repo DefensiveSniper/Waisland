@@ -63,6 +63,7 @@ extension SessionCenter {
         case .message(let thread, let text):
             updateSubagent(chat, thread) { $0.result = text }
         case .finished(let thread):
+            chat.dismissCards(.child(thread))
             updateSubagent(chat, thread) { record in
                 record.state = .done
                 record.endedAt = Date()
@@ -75,6 +76,7 @@ extension SessionCenter {
                 postToMain("后台工作「\(record.name)」已完成" + summary)
             }
         case .stopped(let thread):
+            chat.dismissCards(.child(thread))
             updateSubagent(chat, thread) { record in
                 record.state = .stopped
                 record.endedAt = Date()
@@ -82,6 +84,7 @@ extension SessionCenter {
                 if record.failure == nil { record.failure = "已停止" }
             }
         case .failed(let thread, let message):
+            chat.dismissCards(.child(thread))
             updateSubagent(chat, thread) { record in
                 record.state = .failed
                 record.endedAt = Date()
@@ -92,14 +95,21 @@ extension SessionCenter {
                 postToMain("后台工作「\(record.name)」失败了：\(String(message.prefix(300)))")
             }
         case .kernelTurnStarted(let stream):
+            if let ticket = chat.ticketID, botCluster.ticket(ticket)?.ended != nil {
+                chat.agent.interrupt()
+                return
+            }
             adoptKernelTurn(chat, stream: stream)
         case .commandEnded(let step):
             backgroundTasks.observe(step, in: chat)
             backgroundCommandEnded(chat, step: step)
         case .execReport(let report):
-            backgroundTasks.apply(report)
+            guard backgroundTasks.apply(report, in: chat) else { return }
             chat.pendingExecReports.append(report)
         case .processEnded:
+            chat.dismissCards(.processRestarting)
+            chat.pendingKernelTurns.removeAll()
+            if chat.role == .job { stopJob(chat, status: .interrupted); return }
             interruptBackgroundCommands(chat)
             for record in chat.subagents where record.state.isActive {
                 updateSubagent(chat, record.id) {
@@ -123,7 +133,7 @@ extension SessionCenter {
             updateSubagent(chat, thread) { if $0.state == .running { $0.state = .waiting } }
             let wrapped = ApprovalRequest(kind: request.kind, command: request.command, cwd: request.cwd,
                                           reason: reason, subject: request.subject, preview: request.preview,
-                                          owner: .subagent) { [weak self, weak chat] approve in
+                                          owner: .subagent(thread)) { [weak self, weak chat] approve in
                 request.respond(approve: approve)
                 Task { @MainActor in
                     guard let self, let chat else { return }
@@ -148,7 +158,7 @@ extension SessionCenter {
             }
             let wrapped = UserInputRequest(
                 questions: questions,
-                owner: .subagent,
+                owner: .subagent(thread),
                 credential: request.credential
             ) { [weak self, weak chat] answers in
                 request.respond(answers)
@@ -168,6 +178,10 @@ extension SessionCenter {
             }
         }
         refreshDock(chat)
+        if chat.pendingReconfiguration, !chat.hasRunningBackgroundWork { continueAfterSettle(chat) }
+        if chat.role == .job, !chat.hasRunningBackgroundWork {
+            deferredJobTurnEnded(chat, told: [], error: nil)
+        }
     }
 
     // MARK: - 子智能体记录与会话区投影

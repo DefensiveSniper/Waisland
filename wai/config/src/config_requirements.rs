@@ -198,9 +198,6 @@ impl Default for ConfigRequirements {
     }
 }
 
-impl ConfigRequirements {
-}
-
 #[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum McpServerIdentity {

@@ -1,0 +1,679 @@
+<title>Claude Code 记忆管线</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 布局：单栏长文 + 宽幅流程图；左侧细目录在宽屏时出现 */
+:root{
+  --bg:#f6f7f5; --surface:#ffffff; --lane:#eceeea; --fg:#1d2321; --muted:#5d6763;
+  --line:#d3d8d4; --accent:#1f6f62; --accent-soft:#dcece8; --warn:#9a5b12; --warn-soft:#f6ead8;
+  --code-bg:#f0f2ef;
+  --f-display:"Noto Serif SC","Songti SC",serif;
+  --f-body:"Noto Sans SC","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141817; --surface:#1b201f; --lane:#20262a; --fg:#e3e8e5; --muted:#9aa5a0;
+  --line:#33403c; --accent:#5fbfaa; --accent-soft:#1d3833; --warn:#e0a35a; --warn-soft:#3a2c19;
+  --code-bg:#1e2422; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141817; --surface:#1b201f; --lane:#20262a; --fg:#e3e8e5; --muted:#9aa5a0;
+  --line:#33403c; --accent:#5fbfaa; --accent-soft:#1d3833; --warn:#e0a35a; --warn-soft:#3a2c19;
+  --code-bg:#1e2422; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.75}
+.wrap{max-width:980px;margin:0 auto;padding-block:40px 80px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:grid;gap:10px;margin-bottom:28px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+h1{font-family:var(--f-display);font-size:clamp(28px,5vw,40px);line-height:1.25;margin:0;text-wrap:balance}
+h2{font-family:var(--f-display);font-size:24px;margin:56px 0 12px;text-wrap:balance;scroll-margin-top:16px}
+h3{font-size:16px;margin:28px 0 8px}
+p,li{max-width:68ch}
+p{margin:8px 0}
+.lede{color:var(--muted);font-size:16px}
+a{color:var(--accent)}
+code{font-family:var(--f-mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{font-family:var(--f-mono);font-size:12.5px;line-height:1.6;background:var(--code-bg);border:1px solid var(--line);
+  border-radius:6px;padding:14px 16px;overflow-x:auto;margin:10px 0 18px;white-space:pre}
+pre.wrapit{white-space:pre-wrap;word-break:break-word}
+pre code{background:none;padding:0;font-size:inherit}
+.cond{color:var(--warn);background:var(--warn-soft);border-radius:3px;padding:0 3px}
+.var{color:var(--accent);font-weight:600}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0;max-width:none}
+.note p{margin:4px 0}
+figure{margin:20px 0 8px}
+.figbox{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto}
+.figbox svg{display:block;width:100%;min-width:760px;height:auto;color:var(--fg)}
+figcaption{font-size:13px;color:var(--muted);margin-top:8px;max-width:68ch}
+.lane{fill:var(--lane)}
+.box{fill:var(--surface);stroke:var(--line);stroke-width:1.2}
+.box.hot{fill:var(--accent-soft);stroke:var(--accent)}
+.store{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4}
+.t{fill:currentColor;font-family:var(--f-body);font-size:12px}
+.ts{fill:var(--muted);font-family:var(--f-body);font-size:11px}
+.tm{fill:currentColor;font-family:var(--f-mono);font-size:11px}
+.th{fill:currentColor;font-family:var(--f-body);font-size:13px;font-weight:700}
+.ta{fill:var(--accent);font-family:var(--f-body);font-size:11px}
+.edge{stroke:currentColor;stroke-width:1.3;fill:none}
+.edge.acc{stroke:var(--accent)}
+.edge.dash{stroke-dasharray:4 3}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.tbl{overflow-x:auto;margin:10px 0 18px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.04em}
+td code{white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:11px;font-family:var(--f-mono);padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.on{border-color:var(--accent);color:var(--accent)}
+.pill.off{border-color:var(--warn);color:var(--warn)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+nav.toc a{text-decoration:none}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.grid2>div{min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h3{margin-top:0}
+details{margin:10px 0}
+summary{cursor:pointer;font-weight:500}
+summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer{margin-top:60px;font-size:13px;color:var(--muted)}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">基于 Claude Code 2.1.304 的 macOS arm64 版本</div>
+  <h1>Claude Code 记忆管线</h1>
+  <p class="lede">记忆怎样写进去、怎样被想起、由谁整理。下文的提示词、工具定义和数字都摘自本机安装的 2.1.304 二进制原文，推断的地方单独标注。</p>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <a href="#flow">流程图</a><a href="#gates">触发条件</a><a href="#recall">召回</a><a href="#modes">两种存储模式</a>
+  <a href="#tools">记忆工具</a><a href="#prompts">子代理提示词</a><a href="#format">记忆文件格式</a><a href="#status">本机状态</a>
+</nav>
+
+<h2 id="flow">一张图看完整条管线</h2>
+<p>写入记忆有三个入口：主模型在对话中直接写；每轮结束时由后台 fork 出的提炼子代理补写；以及跨会话定期运行的整理子代理（autoDream，内部叫“做梦”）。三者写的都是同一个 <code>memory/</code> 目录。读取有两个时机：新会话开局时读入索引；之后每次用户提问，召回环节从全部记忆里挑出至多 5 条相关的，把正文注入当轮。</p>
+
+<figure>
+<div class="figbox">
+<svg viewBox="0 0 1080 780" role="img" aria-label="四条泳道：会话启动时把 CLAUDE.md 和 MEMORY.md 索引注入系统提示，主模型轮内直接读写 memory 目录；每轮结束后经过六道门槛 fork 提炼子代理写入 memory 目录并通知主会话；后台满足 24 小时和 5 个会话门槛后由 dream 子代理整理 memory 目录；每次用户提问时经 BM25 索引或侧路模型挑出至多 5 条记忆注入本轮。">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <!-- lanes -->
+  <rect class="lane" x="0" y="10" width="840" height="190" rx="8"/>
+  <rect class="lane" x="0" y="212" width="840" height="178" rx="8"/>
+  <rect class="lane" x="0" y="402" width="840" height="188" rx="8"/>
+  <text class="th" x="16" y="34">会话启动与轮内</text>
+  <text class="th" x="16" y="236">每轮结束：extractMemories</text>
+  <text class="ts" x="16" y="254">挂在 onTurnEnd 的后台任务上</text>
+  <text class="th" x="16" y="426">后台定期整理：autoDream</text>
+  <text class="ts" x="16" y="444">由后台维护任务定时检查</text>
+
+  <!-- store -->
+  <rect class="lane" x="0" y="602" width="840" height="168" rx="8"/>
+  <text class="th" x="16" y="626">每次用户提问：召回</text>
+  <text class="ts" x="16" y="644">selectRelevantMemories</text>
+  <rect class="store" x="860" y="10" width="210" height="760" rx="8"/>
+  <text class="th" x="965" y="40" text-anchor="middle">memory/ 目录</text>
+  <text class="tm" x="965" y="60" text-anchor="middle">~/.claude/projects/</text>
+  <text class="tm" x="965" y="75" text-anchor="middle">&lt;项目&gt;/memory/</text>
+  <rect class="box" x="880" y="100" width="170" height="40" rx="5"/>
+  <text class="tm" x="965" y="118" text-anchor="middle">MEMORY.md</text>
+  <text class="ts" x="965" y="132" text-anchor="middle">索引，一条一行</text>
+  <rect class="box" x="880" y="250" width="170" height="40" rx="5"/>
+  <text class="tm" x="965" y="268" text-anchor="middle">&lt;slug&gt;.md</text>
+  <text class="ts" x="965" y="282" text-anchor="middle">几十到上百个主题文件</text>
+  <rect class="box" x="880" y="440" width="170" height="40" rx="5"/>
+  <text class="tm" x="965" y="458" text-anchor="middle">team/</text>
+  <text class="ts" x="965" y="472" text-anchor="middle">团队共享（可选）</text>
+  <rect class="box" x="880" y="630" width="170" height="40" rx="5"/>
+  <text class="tm" x="965" y="648" text-anchor="middle">.bm25-index.json</text>
+  <text class="ts" x="965" y="662" text-anchor="middle">BM25 索引（启用时才有）</text>
+
+  <!-- lane D recall -->
+  <rect class="box" x="110" y="676" width="104" height="44" rx="5"/>
+  <text class="t" x="162" y="694" text-anchor="middle">用户提出</text>
+  <text class="ts" x="162" y="710" text-anchor="middle">新问题</text>
+  <rect class="box" x="260" y="634" width="200" height="44" rx="5"/>
+  <text class="t" x="360" y="652" text-anchor="middle">BM25 索引检索</text>
+  <text class="ts" x="360" y="668" text-anchor="middle">分词后打分，取前 5 条</text>
+  <rect class="box" x="260" y="718" width="200" height="44" rx="5"/>
+  <text class="t" x="360" y="736" text-anchor="middle">侧路模型挑选（默认）</text>
+  <text class="ts" x="360" y="752" text-anchor="middle">看文件名和描述，至多 5 条</text>
+  <rect class="box hot" x="520" y="676" width="150" height="44" rx="5"/>
+  <text class="t" x="595" y="694" text-anchor="middle">作为附件注入本轮</text>
+  <text class="ts" x="595" y="710" text-anchor="middle">主模型读到这几条正文</text>
+  <line class="edge" x1="214" y1="692" x2="258" y2="662" marker-end="url(#ah)"/>
+  <line class="edge" x1="214" y1="704" x2="258" y2="734" marker-end="url(#ah)"/>
+  <text class="ts" x="226" y="702" text-anchor="start" dx="-4">二选一</text>
+  <line class="edge" x1="460" y1="660" x2="518" y2="690" marker-end="url(#ah)"/>
+  <line class="edge" x1="460" y1="736" x2="518" y2="706" marker-end="url(#ah)"/>
+  <line class="edge dash" x1="878" y1="650" x2="462" y2="650" marker-end="url(#ah)"/>
+  <text class="ts" x="760" y="644" text-anchor="middle">读索引</text>
+  <line class="edge dash" x1="878" y1="742" x2="462" y2="742" marker-end="url(#ah)"/>
+  <text class="ts" x="760" y="736" text-anchor="middle">读文件名和 description</text>
+  <text class="ts" x="690" y="702">已召回过的不再重复</text>
+
+  <!-- lane A -->
+  <rect class="box" x="110" y="52" width="150" height="40" rx="5"/>
+  <text class="t" x="185" y="70" text-anchor="middle">CLAUDE.md 各层</text>
+  <text class="ts" x="185" y="84" text-anchor="middle">全局 / 项目 / 本地</text>
+  <rect class="box" x="110" y="118" width="150" height="40" rx="5"/>
+  <text class="t" x="185" y="136" text-anchor="middle">MEMORY.md 索引</text>
+  <text class="ts" x="185" y="150" text-anchor="middle">前 200 行，至多约 25KB</text>
+  <rect class="box" x="310" y="85" width="120" height="40" rx="5"/>
+  <text class="t" x="370" y="109" text-anchor="middle">系统提示</text>
+  <rect class="box hot" x="490" y="85" width="150" height="40" rx="5"/>
+  <text class="t" x="565" y="109" text-anchor="middle">主模型（主会话）</text>
+
+  <line class="edge" x1="260" y1="72" x2="308" y2="98" marker-end="url(#ah)"/>
+  <line class="edge" x1="260" y1="138" x2="308" y2="112" marker-end="url(#ah)"/>
+  <line class="edge" x1="430" y1="105" x2="488" y2="105" marker-end="url(#ah)"/>
+  <text class="ts" x="459" y="98" text-anchor="middle">开局注入</text>
+
+  <line class="edge acc" x1="640" y1="96" x2="878" y2="112" marker-end="url(#ah)"/>
+  <text class="ta" x="760" y="92" text-anchor="middle">轮内直接 Write / Edit</text>
+  <path class="edge" d="M878,275 L780,275 L780,135 L642,118" marker-end="url(#ah)"/>
+  <text class="ts" x="772" y="158" text-anchor="end">按需 Read 正文</text>
+  <path class="edge dash" d="M878,130 L840,130 L840,175 L185,175 L185,160" marker-end="url(#ah)"/>
+  <text class="ts" x="420" y="170" text-anchor="middle">开局只读索引</text>
+
+  <!-- lane B gates -->
+  <g>
+    <rect class="box" x="110" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="162" y="294" text-anchor="middle">自动记忆已开</text>
+    <text class="ts" x="162" y="310" text-anchor="middle">且灰度开关为真</text>
+    <rect class="box" x="228" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="280" y="294" text-anchor="middle">主会话这段</text>
+    <text class="ts" x="280" y="310" text-anchor="middle">没写过记忆</text>
+    <rect class="box" x="346" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="398" y="294" text-anchor="middle">用户发言</text>
+    <text class="ts" x="398" y="310" text-anchor="middle">至少 3 个词</text>
+    <rect class="box" x="464" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="516" y="294" text-anchor="middle">每 N 轮一次</text>
+    <text class="ts" x="516" y="310" text-anchor="middle">N 默认 1</text>
+    <rect class="box" x="582" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="634" y="294" text-anchor="middle">权限规则</text>
+    <text class="ts" x="634" y="310" text-anchor="middle">允许写记忆目录</text>
+    <rect class="box hot" x="700" y="276" width="104" height="44" rx="5"/>
+    <text class="t" x="752" y="294" text-anchor="middle">fork 提炼</text>
+    <text class="ts" x="752" y="310" text-anchor="middle">子代理</text>
+    <line class="edge" x1="214" y1="298" x2="226" y2="298" marker-end="url(#ah)"/>
+    <line class="edge" x1="332" y1="298" x2="344" y2="298" marker-end="url(#ah)"/>
+    <line class="edge" x1="450" y1="298" x2="462" y2="298" marker-end="url(#ah)"/>
+    <line class="edge" x1="568" y1="298" x2="580" y2="298" marker-end="url(#ah)"/>
+    <line class="edge" x1="686" y1="298" x2="698" y2="298" marker-end="url(#ah)"/>
+  </g>
+  <line class="edge acc" x1="804" y1="298" x2="878" y2="276" marker-end="url(#ah)"/>
+  <text class="ta" x="831" y="312" text-anchor="middle">新建/更新</text>
+  <path class="edge dash" d="M752,276 L752,214 L600,214 L600,127" marker-end="url(#ah)"/>
+  <text class="ts" x="676" y="208" text-anchor="middle">通知：已保存 N 条</text>
+  <text class="ts" x="110" y="346">任意一道不满足，这轮就跳过；上一次提炼还没跑完，就把这轮合并到它之后补跑。</text>
+  <text class="ts" x="110" y="364">子代理与主会话共用提示缓存，不写入转录；只能读、只能写记忆目录里的 .md。</text>
+
+  <!-- lane C gates -->
+  <g>
+    <rect class="box" x="110" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="162" y="484" text-anchor="middle">灰度开关</text>
+    <text class="ts" x="162" y="500" text-anchor="middle">+ autoDreamEnabled</text>
+    <rect class="box" x="228" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="280" y="484" text-anchor="middle">距上次整理</text>
+    <text class="ts" x="280" y="500" text-anchor="middle">至少 24 小时</text>
+    <rect class="box" x="346" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="398" y="484" text-anchor="middle">期间至少 5 个</text>
+    <text class="ts" x="398" y="500" text-anchor="middle">会话有改动</text>
+    <rect class="box" x="464" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="516" y="484" text-anchor="middle">扫描节流</text>
+    <text class="ts" x="516" y="500" text-anchor="middle">两次间隔 10 分钟</text>
+    <rect class="box" x="582" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="634" y="484" text-anchor="middle">权限规则</text>
+    <text class="ts" x="634" y="500" text-anchor="middle">再拿整理锁</text>
+    <rect class="box hot" x="700" y="466" width="104" height="44" rx="5"/>
+    <text class="t" x="752" y="484" text-anchor="middle">dream 子代理</text>
+    <text class="ts" x="752" y="500" text-anchor="middle">四阶段整理</text>
+    <line class="edge" x1="214" y1="488" x2="226" y2="488" marker-end="url(#ah)"/>
+    <line class="edge" x1="332" y1="488" x2="344" y2="488" marker-end="url(#ah)"/>
+    <line class="edge" x1="450" y1="488" x2="462" y2="488" marker-end="url(#ah)"/>
+    <line class="edge" x1="568" y1="488" x2="580" y2="488" marker-end="url(#ah)"/>
+    <line class="edge" x1="686" y1="488" x2="698" y2="488" marker-end="url(#ah)"/>
+  </g>
+  <line class="edge acc" x1="804" y1="488" x2="878" y2="462" marker-end="url(#ah)"/>
+  <text class="ta" x="831" y="502" text-anchor="middle">合并/删改</text>
+  <text class="ts" x="110" y="536">当前会话不计入那 5 个；拿不到锁说明别的会话正在整理，直接退出。</text>
+  <text class="ts" x="110" y="554">子代理会窄范围 grep 近期会话转录，合并重复、把相对日期改成绝对日期、删掉被推翻的事实，最后裁剪索引。</text>
+</svg>
+</div>
+<figcaption>蓝绿色实线表示写入记忆，虚线表示读取或通知。三条写入路径都落到同一个目录里；最下面一条是读取路径，每次提问时挑出相关记忆注入当轮。</figcaption>
+</figure>
+
+<h2 id="gates">每道门槛的来源</h2>
+<p>下表里以 <code>tengu_</code> 开头的都是服务端 GrowthBook 灰度开关，不是用户能改的设置。用户能改的只有 settings.json 里的两项，以及几个环境变量。</p>
+<div class="tbl"><table>
+<thead><tr><th>路径</th><th>条件</th><th>二进制里的判定</th></tr></thead>
+<tbody>
+<tr><td>全部</td><td>自动记忆总开关</td><td><code>autoMemoryEnabled</code>（settings）。关掉后既不读也不写记忆目录。目录可用 <code>autoMemoryDirectory</code> 改。</td></tr>
+<tr><td>开局</td><td>索引截断</td><td><code>MEMORY.md</code> 取 <span class="num">200</span> 行，上限 <span class="num">25,000</span> 字节（常量 <code>b$=200</code>、<code>Vle=25000</code>）</td></tr>
+<tr><td>提炼</td><td>灰度开关</td><td><code>tengu_passport_quail</code>，代码里默认值为 false</td></tr>
+<tr><td>提炼</td><td>主会话已写过就跳过</td><td>事件 <code>tengu_extract_memories_skipped_direct_write</code></td></tr>
+<tr><td>提炼</td><td>用户发言足够</td><td>本段至少一条用户消息不少于 <span class="num">3</span> 个词（中日文按 2 个字符算 1 个词）。不够就记 <code>skipped_no_prose</code></td></tr>
+<tr><td>提炼</td><td>节奏</td><td><code>tengu_bramble_lintel ?? 1</code>，即默认每轮都跑</td></tr>
+<tr><td>提炼</td><td>权限规则</td><td>如果某条 deny 或 ask 规则会挡住写记忆目录，就跳过，并提示“后台没法逐条问你”</td></tr>
+<tr><td>提炼</td><td>并发</td><td>正在跑时把这轮先存起来，结束后补跑一次（<code>tengu_extract_memories_coalesced</code>）</td></tr>
+<tr><td>整理</td><td>开关</td><td><code>tengu_onyx_plover</code> 的 enabled 或 available 必须为真，才会去看 <code>autoDreamEnabled</code>；没设这一项时用灰度默认值</td></tr>
+<tr><td>整理</td><td>时间与会话数</td><td><code>minHours: 24</code>、<code>minSessions: 5</code>，服务端可以覆盖；扫描节流 <span class="num">600,000</span> 毫秒</td></tr>
+<tr><td>整理</td><td>锁</td><td>拿不到锁就记 <code>tengu_auto_dream_skipped{reason:"lock"}</code></td></tr>
+</tbody></table></div>
+<div class="note"><p>云端远程会话还有一个托管变体：设置 <code>CLAUDE_CODE_POST_TURN_MEMORY</code> 环境变量后启用，走远程记忆服务器上的 <code>memory_*</code> 工具。它的配置里有 <code>every_n_turns</code>（默认 5）、<code>max_turns</code>（默认 4，上限 8）、<code>idle_flush_s</code>（默认 120 秒）。这些数字只属于托管变体，本地提炼不用它们。</p></div>
+
+<h2 id="recall">召回：每次提问挑出相关记忆</h2>
+<p>开局注入的只是 <code>MEMORY.md</code> 索引。之后用户每提一个问题，函数 <code>selectRelevantMemories</code> 会从全部主题文件里挑出至多 5 条，把正文作为附件注入当轮。前面已经召回过的文件不会再选。挑选有两条路，按一个运行参数二选一；控制这个参数的是哪个灰度开关，这次没有追到。整个过程不用 SQLite，也不用向量。</p>
+
+<div class="grid2">
+  <div class="card">
+    <h3>侧路模型挑选 <span class="pill on">默认</span></h3>
+    <p>把每个记忆文件的文件名和 description 列成清单，连同用户这次的问题，发给一个单独的模型调用，要求返回 JSON。</p>
+    <p>先用一个首选模型（具体是哪个这次没追到）；被拒绝时，最多再换两个价格不高于它的 Sonnet 模型。输出上限 512 token，被截断就当这次没选。</p>
+  </div>
+  <div class="card">
+    <h3>BM25 索引检索 <span class="pill off">灰度</span></h3>
+    <p>对记忆目录里的 .md 建倒排索引，用分词后的问题打分，过相关度下限后取前 5 条。不调用模型。</p>
+    <p>索引存成记忆目录下的 <code>.bm25-index.json</code>，每次查询前按文件大小、修改时间和内容哈希做增量同步。</p>
+  </div>
+</div>
+
+<h3>挑选模型的系统提示（原文）</h3>
+<pre class="wrapit"><code>You are selecting memories that will be useful to Claude Code as it processes a user's query. The first message lists the available memory files with their filenames and descriptions; subsequent messages each contain one user query.
+Return a list of filenames for the memories that will clearly be useful to Claude Code as it processes the user's query (up to 5). Only include memories that you are certain will be helpful based on their name and description.
+- If you are unsure if a memory will be useful in processing the user's query, then do not include it in your list. Be selective and discerning.
+- If there are no memories in the list that would clearly be useful, feel free to return an empty list.
+- Be especially conservative with user-profile and project-overview memories ([user], [project]). These describe the user's ongoing focus, not what every question is about. A profile saying "works on DB performance" is NOT relevant to a question that merely contains the word "performance" unless the question is actually about that DB work. Match on what the question IS ABOUT, not on surface keyword overlap with who the user is.
+- Do not re-select memories you already returned for an earlier query in this conversation.
+Reply with only a JSON object of the form {"selected_memories": ["&lt;filename&gt;", ...]}.</code></pre>
+<p>每次提问发出的用户消息是 <code>Select memories relevant to:\n<span class="var">{用户问题}</span></code>。同一会话里的历次挑选会作为对话历史一起带上，并打上提示缓存标记，所以第二次以后成本很低。输出格式用 JSON schema 约束：</p>
+<pre><code>{
+  "type": "object",
+  "properties": {
+    "selected_memories": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["selected_memories"],
+  "additionalProperties": false
+}</code></pre>
+
+<h3>BM25 打分参数</h3>
+<div class="tbl"><table>
+<thead><tr><th>项</th><th>值</th></tr></thead>
+<tbody>
+<tr><td>字段与权重</td><td class="num">文件名 3，frontmatter 3，Markdown 标题 2.5，正文 1</td></tr>
+<tr><td>k1</td><td class="num">1.2</td></tr>
+<tr><td>b（每个字段）</td><td class="num">0.75</td></tr>
+<tr><td>整词组命中加分</td><td class="num">0.5（问题里加引号的短语，以及连续多词）</td></tr>
+<tr><td>位置邻近加分</td><td class="num">0（未启用）</td></tr>
+<tr><td>候选数</td><td class="num">先取 5 + min(已召回数 + 10, 20) 条，过滤后保留前 5</td></tr>
+<tr><td>建索引范围</td><td class="num">记忆目录内的 .md，排除 MEMORY.md；最多 2000 个文件，单文件不超过 1MB；超出时保留最近修改的</td></tr>
+<tr><td>索引文件</td><td class="num">.bm25-index.json，格式版本 10，超过 64MB 不写盘</td></tr>
+<tr><td>查询长度</td><td class="num">超过 4096 字符时取开头 3072 和结尾 1024；查询词超过 64 个时按稀有度裁剪</td></tr>
+</tbody></table></div>
+
+<h3>分词规则</h3>
+<p>文档和查询用同一个分词器，按以下顺序处理：</p>
+<ol>
+  <li><code>[[链接名]]</code> 先去掉方括号，链接名当普通文本。</li>
+  <li>编程语言名改写：<code>C++</code> 变成 cpp，<code>C#</code> 变成 csharp，<code>F#</code> 变成 fsharp，<code>.NET</code> 变成 dotnet。</li>
+  <li>版本号保留原样，再额外加一个去掉点的写法，例如 <code>v1.2.3</code> 还会生成 <code>v123</code>。</li>
+  <li>中文、日文假名、韩文按连续片段处理：两个字以内整段作为一个词；更长的片段切成相邻两字一组的重叠片段，整段同时保留为复合词。例如“知识库”得到“知识库”“知识”“识库”。</li>
+  <li>单个汉字和紧挨着的字母或数字会拼成一个复合词，连续 3 位以上的数字单独成词。</li>
+  <li>全部做 NFKD 归一化、去掉变音符、转小写；纯英文词再做词干化。长度为 1 的词丢弃，除非整个查询只剩这种词。</li>
+</ol>
+
+<h2 id="modes">两种存储模式</h2>
+<p>同一个二进制里，记忆有两种读写方式，由函数 <code>Gs()</code> 决定用哪一种，结果是 <code>"files"</code> 或 <code>"tools"</code>。</p>
+<div class="grid2">
+  <div class="card">
+    <h3>files 模式 <span class="pill on">本机现在用的</span></h3>
+    <p>记忆就是磁盘上的 Markdown 文件。主模型用普通的 Read、Write、Edit 去读写，系统提示里有一段“Memory”规则告诉它怎么写。</p>
+    <p>本会话的工具列表里没有 <code>memory_*</code>，记忆规则也写着“用 Write 工具直接写”，可以确认是这个模式。</p>
+  </div>
+  <div class="card">
+    <h3>tools 模式 <span class="pill off">灰度</span></h3>
+    <p>记忆放在若干个“记忆仓库”里：个人仓库（personal）、项目仓库（project，团队共享），还可以接组织级仓库。模型通过 <code>memory_list</code>、<code>memory_read</code>、<code>memory_write</code> 三个工具访问。</p>
+    <p>开启条件之一是灰度开关 <code>tengu_linen_orbit</code>。写入带版本号做乐观锁，防止覆盖别人的改动。</p>
+  </div>
+</div>
+
+<h2 id="tools">记忆工具</h2>
+
+<h3>files 模式：主会话和子代理用的普通工具</h3>
+<p>主会话没有专门的记忆工具，靠 Read、Write、Edit 加系统提示里的规则完成读写。在 auto 权限模式下，写入记忆目录不需要用户确认。两个后台子代理的工具权限要窄得多：</p>
+<div class="tbl"><table>
+<thead><tr><th>工具</th><th>提炼子代理</th><th>dream 子代理</th></tr></thead>
+<tbody>
+<tr><td><code>Read</code> <code>Grep</code> <code>Glob</code></td><td>可用</td><td>可用</td></tr>
+<tr><td><code>Bash</code></td><td>只读命令（ls、find、cat、stat、wc、head、tail 等），外加 <code>rm -f</code> 删除记忆目录里的 .md 文件</td><td>同左；用 grep 检索会话转录</td></tr>
+<tr><td><code>Edit</code> <code>Write</code></td><td>只能改记忆目录里的路径</td><td>只能改记忆目录里的路径</td></tr>
+<tr><td>受保护子目录</td><td colspan="2"><code>.git</code>、<code>agents</code> 不能动</td></tr>
+<tr><td>MCP、Agent、可写 Bash</td><td colspan="2">全部拒绝</td></tr>
+</tbody></table></div>
+
+<h3>tools 模式：三个记忆仓库工具</h3>
+<p>下面的 JSON Schema 是从二进制里的 zod 定义还原的：<code>o()</code> 对应 string，<code>E()</code> 对应 number，<code>O()</code> 对应 boolean，<code>N([..])</code> 对应 enum，没标 optional 的字段都是必填。描述文字是原文，只把模板变量换成了真实工具名。</p>
+
+<details open>
+<summary><code>memory_list</code>：列出仓库，或列出某个仓库里的文档</summary>
+<pre class="wrapit"><code>// description
+List memory documents (optionally under a path prefix), sorted by path. Returns path, size, and last-updated time for each. Results are capped; use cursor to page through large stores, or narrow with path_prefix. Use memory_read for content. Pass store (a store's id) to list that store; call with no arguments to list the memory stores available in this session — their ids, a one-line description, whether each is writable or read-only, and the path of each store's index document.</code></pre>
+<pre><code>// input_schema
+{
+  "type": "object",
+  "properties": {
+    "store": {
+      "type": "string",
+      "description": "Id of the memory store to list. Omit to list the memory stores available in this session (id, description, writable or read-only, and the path of its index document)."
+    },
+    "path_prefix": {
+      "type": "string",
+      "description": "Optional directory prefix to list only documents under it (e.g. /feedback/). Matching is directory-aligned (/x is the same as /x/). Omit to list the whole store."
+    },
+    "cursor": {
+      "type": "string",
+      "description": "Path of the last entry from a previous call. Returns entries after this path."
+    }
+  }
+}
+
+// output_schema
+{
+  "type": "object",
+  "required": ["outcome"],
+  "properties": {
+    "outcome":    { "enum": ["ok", "refused", "failed"] },
+    "store_kind": { "enum": ["personal", "project"] },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+          "path":      { "type": "string" },
+          "bytes":     { "type": "number" },
+          "updatedAt": { "type": "string" }
+        }
+      }
+    },
+    "remaining": { "type": "number" },
+    "stores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "description", "writable", "index"],
+        "properties": {
+          "id":          { "type": "string" },
+          "description": { "type": "string" },
+          "writable":    { "type": "boolean" },
+          "index":       { "type": "string" }
+        }
+      }
+    },
+    "reason":  { "type": "string" },
+    "message": { "type": "string" }
+  }
+}</code></pre>
+</details>
+
+<details open>
+<summary><code>memory_read</code>：读一篇文档，同时拿到它的版本号</summary>
+<pre class="wrapit"><code>// description
+Read a memory document. Returns its content and last-updated time. store is the id of the memory store to read from (call memory_list with no arguments to see the stores available in this session).</code></pre>
+<pre><code>// input_schema
+{
+  "type": "object",
+  "required": ["store", "path"],
+  "properties": {
+    "store": {
+      "type": "string",
+      "description": "Id of the memory store to read from (call memory_list with no arguments to see the stores available in this session)."
+    },
+    "path": {
+      "type": "string",
+      "description": "Path of the memory document to read (e.g. /MEMORY.md)."
+    }
+  }
+}
+
+// output_schema
+{
+  "type": "object",
+  "required": ["outcome", "path"],
+  "properties": {
+    "outcome":    { "enum": ["ok", "not_found", "refused", "failed"] },
+    "path":       { "type": "string" },
+    "store_kind": { "enum": ["personal", "project"] },
+    "content":    { "type": "string" },
+    "updatedAt":  { "type": "string" },
+    "version":    { "type": "string" },
+    "reason":     { "type": "string" },
+    "message":    { "type": "string" }
+  }
+}</code></pre>
+</details>
+
+<details open>
+<summary><code>memory_write</code>：整篇覆盖写入，用 if_version 防止冲突</summary>
+<pre class="wrapit"><code>// description
+Create or update a memory document with full content, in the memory store named by store (call memory_list with no arguments to see the stores available in this session). Overwrites if the path already exists: content replaces the ENTIRE document — this is not an append or a patch. Include every existing line you intend to keep; any line you omit is deleted. Use this to save durable knowledge about the project and how to work in it — not transient task state. Always pass if_version: the version token from your most recent memory_read or memory_write of this path, or the literal word new (without quotes) for a file that does not yet exist. The listing shows paths but not version tokens, so for any file already there you must memory_read it first. Writes with if_version=new to an existing path are rejected so you can't overwrite content you haven't seen. Both the rejection and a version conflict return the current content (when it is within the read cap) so you can merge and retry; an oversized document's content is withheld and must be replaced wholesale. The result includes the new version token for follow-up writes. Never write secrets or credentials into a memory — project stores are shared with every collaborator, and such writes are refused in every store.</code></pre>
+<pre><code>// input_schema
+{
+  "type": "object",
+  "required": ["store", "path", "content", "if_version"],
+  "properties": {
+    "store": {
+      "type": "string",
+      "description": "Id of the memory store to write to (call memory_list with no arguments to see the stores available in this session)."
+    },
+    "path": {
+      "type": "string",
+      "description": "Path of the document to create or update (e.g. /feedback_testing.md)."
+    },
+    "content": {
+      "type": "string",
+      "description": "Full text content to write (UTF-8). Replaces the entire document — any line you omit is deleted. Line endings are normalized to LF, invisible/format characters are stripped, and other control characters are replaced with U+FFFD. Empty or whitespace-only content is rejected. Capped at 100KB per document."
+    },
+    "if_version": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Pass the 12-character version token from your most recent memory_read or memory_write of this file. For a file that does not yet exist (not shown in the listing), pass the literal word new (without quotes; an empty string is treated the same way). For any file already in the listing, memory_read it first to get its version token — the listing itself does not contain version tokens. Never invent a value."
+    }
+  }
+}
+
+// output_schema
+{
+  "type": "object",
+  "required": ["outcome", "path"],
+  "properties": {
+    "outcome":        { "enum": ["ok", "conflict", "missing", "refused", "failed"] },
+    "path":           { "type": "string" },
+    "store_kind":     { "enum": ["personal", "project"] },
+    "version":        { "type": "string" },
+    "bytes":          { "type": "number" },
+    "content":        { "type": "string" },
+    "op":             { "enum": ["created", "updated"] },
+    "currentVersion": { "type": "string" },
+    "currentContent": { "type": "string" },
+    "reason":         { "type": "string" },
+    "message":        { "type": "string" }
+  }
+}</code></pre>
+</details>
+<p>写入冲突时的流程是这样的：版本号对不上，或者对一个已存在的文件传了 <code>new</code>，都会返回 <code>conflict</code>，同时附上 <code>currentVersion</code> 和 <code>currentContent</code>。模型合并后再带新版本号重写。权限方面，auto 模式下写个人仓库会直接放行；写共享仓库要先经过分类器审核。</p>
+<p>托管变体的远程记忆服务器还多几个写工具：<code>memory_str_replace</code>、<code>memory_append</code>、<code>memory_delete</code>，另外有只读的 <code>memory_search</code>。它们的 schema 在服务端，客户端二进制里只有名字。</p>
+
+<h2 id="prompts">子代理提示词</h2>
+<p>两个子代理都是从主会话 fork 出来的，所以本身就带着主会话的系统提示，其中包括记忆类型和文件格式那一段。下面是它们额外收到的指令原文。<span class="var">蓝绿色</span>是运行时填入的值，<span class="cond">橙色</span>是满足条件才会拼进去的段落。</p>
+
+<h3>提炼子代理（extractMemories）</h3>
+<pre class="wrapit"><code>You are now acting as the memory extraction subagent. Analyze the most recent ~<span class="var">{N}</span> messages above and use them to update your persistent memory systems.
+
+Available tools: Read, Grep, Glob, read-only Bash (ls/find/cat/stat/wc/head/tail and similar), and Edit/Write for paths inside the memory directory only, and Bash rm of .md files inside the memory directory only (outside protected subdirectories like .git or agents; rm takes no flags except -f). All other tools — MCP, Agent, write-capable Bash, etc — will be denied.
+
+You have a limited turn budget. Edit requires a prior Read of the same file, so the efficient strategy is: turn 1 — issue all Read calls in parallel for every file you might update; turn 2 — issue all Write/Edit calls in parallel. Do not interleave reads and writes across multiple turns.
+
+You MUST only use content from the last ~<span class="var">{N}</span> messages to update your persistent memories. Do not waste any turns attempting to investigate or verify that content further — no grepping source files, no reading code to confirm a pattern exists, no git commands.<span class="cond">
+
+## Existing memory files
+Check this list before writing — update an existing file rather than creating a duplicate.</span>
+
+If nothing is worth saving, output only 'Nothing to save.' Do not explain why.
+
+If the user explicitly asks you to remember something, save it immediately as whichever type fits best. If they ask you to forget something, find and remove the relevant entry.
+
+Apply the memory types, <span class="cond">scope guidance, </span>what-not-to-save criteria, and frontmatter format from the Memory section of your system prompt — it is already in your context above.<span class="cond">
+
+Skip the project-skill upkeep step here: your writes are restricted to the memory directory, so record the correction as a feedback memory only.</span><span class="cond">
+
+The memory_list / memory_read / memory_write tools are unavailable here, so skip anything the scope guidance marks as shared with the project — the main conversation saves those; never file them in the personal directory instead. Save only what belongs in your personal memory directory.</span></code></pre>
+<p>运行参数：<code>querySource</code> 和 <code>forkLabel</code> 都是 <code>"extract_memories"</code>，<code>skipTranscript: true</code>，<code>skipCacheWrite: true</code>，复用主会话的提示缓存。“Existing memory files”段只在目录里已经有文件时出现；技能维护那段跟着灰度开关 <code>tengu_gorse_fathom</code> 走。写入成功后会通过 <code>enqueuePendingMemoryUpdate</code> 往主会话发一条通知，内容是“saved N memories”或“updated the memory index”，同时刷新主会话对这些文件的读取状态。</p>
+
+<h3>dream 子代理（autoDream）</h3>
+<pre class="wrapit"><code># Dream: Memory Consolidation
+You are performing a dream — a reflective pass over your memory files. Synthesize what you've learned recently into durable, well-organized memories so that future sessions can orient quickly.
+Memory directory: `<span class="var">{memoryDir}</span>`
+This directory already exists — write to it directly with the Write tool (do not run mkdir or check for its existence).
+Session transcripts: `<span class="var">{transcriptsDir}</span>` (large JSONL files — grep narrowly, don't read whole files)
+## Phase 1 — Orient
+- `ls` the memory directory to see what already exists
+- Read `MEMORY.md` to understand the current index
+- Skim existing topic files so you improve them rather than creating duplicates
+- If a `sessions/` subdirectory exists, review recent entries there
+## Phase 2 — Gather recent signal
+Look for new information worth persisting. Sources in rough priority order:
+1. **Existing memories that drifted** — facts that contradict something you see in the codebase now
+2. **Transcript search** — if you need specific context (e.g., "what was the error message from yesterday's build failure?"), grep the JSONL transcripts for narrow terms:
+   `grep -rn "&lt;narrow term&gt;" <span class="var">{transcriptsDir}</span>/ --include="*.jsonl" | tail -50`
+Don't exhaustively read transcripts. Look only for things you already suspect matter.
+## Phase 3 — Consolidate
+For each thing worth remembering, write or update a memory file at the top level of the memory directory. Use the memory file format and type conventions from your system prompt's auto-memory section — it's the source of truth for what to save, how to structure it, and what NOT to save.<span class="cond"> The memory_list / memory_read / memory_write tools are unavailable in a dream: consolidate only this memory directory, and leave anything that section marks as shared with the project where it is — never copy it into these files.</span>
+Focus on:
+- Merging new signal into existing topic files rather than creating near-duplicates
+- Converting relative dates ("yesterday", "last week") to absolute dates so they remain interpretable after time passes
+- Deleting contradicted facts — if today's investigation disproves an old memory, fix it at the source
+## Phase 4 — Prune and index
+Update `MEMORY.md` so it stays under 200 lines AND under ~25KB. It's an **index**, not a dump — each entry should be one line under ~150 characters: `- [Title](file.md) — one-line hook`. Never write memory content directly into it.
+- Remove pointers to memories that are now stale, wrong, or superseded
+- Demote verbose entries: if an index line is over ~200 chars, it's carrying content that belongs in the topic file — shorten the line, move the detail
+- Add pointers to newly important memories
+- Resolve contradictions — if two files disagree, fix the wrong one
+Return a brief summary of what you consolidated, updated, or pruned. If nothing changed (memories are already tight), say so.<span class="cond">
+## Additional context
+{附加段}</span>
+
+**Tool constraints for this run:** Shell access is restricted to read-only commands (`ls`, `find`, `grep`, `cat`, `stat`, `wc`, `head`, `tail`, and similar) plus deleting `.md` files inside the memory directory (outside protected subdirectories like `.git` or `agents`; `rm` takes no flags except `-f`). Anything else that writes, redirects to a file, or modifies state will be denied. Plan your exploration with this in mind.
+Sessions since last consolidation (<span class="var">{会话列表}</span>)</code></pre>
+
+<p>同一个模块里还定义了两段附加指令，看起来是按条件拼进上面的 “Additional context”。具体在什么条件下拼入属于推断，二进制里没看到拼接点。</p>
+<details>
+<summary>附加段一：团队记忆（存在 <code>team/</code> 子目录时）</summary>
+<pre class="wrapit"><code>## Team memory (`team/` subdirectory)
+
+The `team/` subdirectory holds memories shared across everyone working in this repo. Other teammates' Claude sessions write here too — treat it differently from your personal files:
+
+- **Phase 1:** `ls team/` and skim it alongside your personal files. A teammate may have already captured something you'd otherwise duplicate.
+- **Phase 3:** Merge near-duplicates *within* `team/` the same way you would personal memories. If a personal memory restates a team memory, delete the personal one.
+- **Phase 4 — be conservative pruning `team/`:**
+  - DO delete or fix a team memory that is clearly contradicted by the current code, or that a newer team memory marks as superseded.
+  - DO NOT delete a team memory just because you don't recognize it or it isn't relevant to *your* recent sessions — a teammate may rely on it.
+  - When unsure, leave it. A stale team memory costs little; deleting a teammate's load-bearing note costs a lot.
+
+Do not promote personal memories into `team/` during a dream — that's a deliberate choice the user makes via `/remember`, not something to do reflexively.</code></pre>
+</details>
+<details>
+<summary>附加段二：和 CLAUDE.md 对账</summary>
+<pre class="wrapit"><code>### Reconcile memories against CLAUDE.md
+Project CLAUDE.md instructions are loaded in your system prompt. For each memory that captures feedback or project conventions (the `feedback`/`project` types, where tagged), check whether it contradicts a CLAUDE.md instruction on the same topic:
+- **Memory is stale** — CLAUDE.md and the memory describe different procedures for the same task: CLAUDE.md is the maintained, checked-in source. Delete the memory, or rewrite it to agree if it carries context worth keeping (the *why* is still useful but the *how* is wrong).
+- **CLAUDE.md may be stale** — the memory is clearly dated after CLAUDE.md and explicitly corrects it: do NOT edit CLAUDE.md during a dream. Annotate the memory with "contradicts CLAUDE.md — verify which is current" and list it in your summary so the user can update CLAUDE.md.
+- **Not a conflict** — the memory adds detail CLAUDE.md doesn't cover, or narrows a CLAUDE.md rule with a stated reason. Leave it.
+A `feedback` memory's "Why: the user corrected me" framing is not evidence it's newer than CLAUDE.md — CLAUDE.md may have been updated since.</code></pre>
+</details>
+<p>dream 在任务列表里注册成后台任务（<code>type: "dream"</code>），状态会经过 starting、updating、completed 或 failed，也不写入转录。</p>
+
+<h2 id="format">记忆文件格式</h2>
+<h3>目录结构</h3>
+<pre><code>~/.claude/projects/&lt;把工作目录里的 / 换成 - 后的名字&gt;/
+├── 0a1b….jsonl                   # 会话转录，每个会话一个文件
+├── 3f9c….jsonl
+├── …                             # 本机这个项目有 96 个
+├── 94b5…/                        # 部分会话的附属目录（工具输出等）
+└── memory/
+    ├── MEMORY.md                 # 唯一的索引文件，开局注入；200 行 / 约 25KB 截断
+    ├── user-prefers-chinese.md   # 主题文件，一条事实一个文件
+    ├── no-coauthor-trailer.md
+    ├── wai-chat-wire.md
+    ├── …                         # 本机共 125 个 .md（含 MEMORY.md）
+    ├── .bm25-index.json          # 只在 BM25 召回启用时出现，本机没有
+    ├── team/                     # 可选：团队共享记忆，里面同样是多个 .md
+    └── sessions/                 # 可选：dream 会去看最近的条目</code></pre>
+<p>转录和主题文件都会随使用不断增多，一般有几十到上百个。整个目录里只有 <code>MEMORY.md</code> 一份，它为每个主题文件写一行指针。</p>
+
+<h3>主题文件</h3>
+<p>系统提示里要求的格式：</p>
+<pre><code>---
+name: &lt;short-kebab-case-slug&gt;
+description: &lt;one-line summary, used to decide relevance during recall&gt;
+metadata:
+  type: user | feedback | project | reference
+---
+
+&lt;the fact; for feedback/project, follow with **Why:** and **How to apply:** lines.
+ Link related memories with [[their-name]].&gt;</code></pre>
+<p>本机一个真实文件（<code>no-dot-separated-ui-copy.md</code>）的头部如下。<code>originSessionId</code> 出现在二进制的 frontmatter 字段表里，是写入时由程序自动补上的；<code>node_type</code> 和 <code>modified</code> 的来源这次没有确认。</p>
+<pre><code>---
+name: no-dot-separated-ui-copy
+description: "用户讨厌「xxx · xxx · xxx」间隔点拼词组的界面文案,一律写成完整的一句话"
+metadata:
+  node_type: memory
+  type: feedback
+  originSessionId: 480137b1-cad9-4df0-bd40-2f7ca6a5a59b
+  modified: 2026-10-24T09:32:25.491Z
+---
+
+界面文案(卡片标题、步骤行、设置页结果、通知气泡)不用 `·` 之类的间隔符拼词组,写成一句完整的中文 …
+
+**Why:** 2026-10-24 知识库提醒方案评审时用户明确说 …
+**How to apply:** 新写的 UI 文案直接按句子写 … 与 [[user-prefers-chinese]] 的极简原生品味一致。</code></pre>
+
+<h3>MEMORY.md 索引</h3>
+<pre><code># Memory Index
+
+- [Title](file.md) — one-line hook
+- [Plugin subsystem removed](plugin-subsystem-removed.md) — 2026-10-22 内核插件子系统整删…</code></pre>
+<p>规则：每条一行，最好不超过约 150 个字符，超过约 200 个字符就该把细节挪回主题文件；内容不能直接写进索引。整个文件控制在 200 行、约 25KB 以内。</p>
+
+<h3>四种类型</h3>
+<div class="tbl"><table>
+<thead><tr><th>type</th><th>存什么</th><th>什么时候存</th><th>正文结构</th></tr></thead>
+<tbody>
+<tr><td><code>user</code></td><td>用户的角色、目标、职责、知识背景</td><td>了解到用户的角色、偏好或知识背景时</td><td>自由</td></tr>
+<tr><td><code>feedback</code></td><td>用户对做事方式的指导，包括纠正，也包括被认可的做法</td><td>被纠正时，以及一个不明显的做法被确认有效时</td><td>先写规则，再写 <b>Why:</b> 和 <b>How to apply:</b></td></tr>
+<tr><td><code>project</code></td><td>代码和 git 里推不出来的进行中工作、目标、事故</td><td>知道了谁在做什么、为什么、截止何时；相对日期一律改成绝对日期</td><td>先写事实或决定，再写 <b>Why:</b> 和 <b>How to apply:</b></td></tr>
+<tr><td><code>reference</code></td><td>外部系统里信息在哪儿</td><td>得知某个外部资源和它的用途时</td><td>自由</td></tr>
+</tbody></table></div>
+
+<h3>不该存的</h3>
+<p>系统提示原文列了五类：代码模式、约定、架构、文件路径和项目结构；git 历史和谁改了什么；调试过程和修复做法；CLAUDE.md 里已经写了的；进行中的任务状态和当前对话上下文。用户明确要求存时，这些排除规则同样适用；这种情况下应该问用户这件事里有什么出乎意料或不明显的部分，只存那一部分。</p>
+<p>召回时的规则：记忆只代表写下那一刻的状态。提到具体文件、函数或开关的记忆，推荐之前要先确认它还存在；如果和现在看到的不一致，以现状为准，并更新或删除那条记忆。</p>
+
+<h2 id="status">本机状态</h2>
+<div class="tbl"><table>
+<thead><tr><th>项</th><th>状态</th></tr></thead>
+<tbody>
+<tr><td>存储模式</td><td><span class="pill on">files</span> 本会话的工具列表里没有 memory_* 工具</td></tr>
+<tr><td>主会话轮内写入</td><td><span class="pill on">在用</span> 目录里现有 125 个文件，索引 128 行</td></tr>
+<tr><td>召回</td><td><span class="pill on">侧路模型挑选</span> <code>~/.claude</code> 下找不到任何 <code>.bm25-index.json</code>，说明没走索引路径</td></tr>
+<tr><td>每轮提炼</td><td><span class="pill off">未确认</span> 取决于灰度开关 <code>tengu_passport_quail</code>，代码默认值为关</td></tr>
+<tr><td>autoDream</td><td><span class="pill off">未确认</span> settings.json 里没有设置 <code>autoDreamEnabled</code>；即使设了，<code>tengu_onyx_plover</code> 没开也不会运行</td></tr>
+</tbody></table></div>
+
+<footer>摘自 ~/.local/share/claude/versions/2.1.304 的字符串表，2026-11-02 整理。版本更新后提示词和门槛都可能变化。</footer>
+</div>

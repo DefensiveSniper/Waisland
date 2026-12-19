@@ -121,7 +121,6 @@ final class PathSlugTests: XCTestCase {
     }
 
     func testAssistantReplyStreamingWithPathSlugKeepsComposerInSyncAndRevertsCleanly() {
-        let dir = mkdir("sub-dir")
         let pdf = touch("sub-dir/report.pdf")
         let panel = RightPanelModel()
         let router = TranscriptLinkRouter(baseDirectories: [tempDir], panel: panel)

@@ -121,24 +121,68 @@ pub(crate) fn emit(ctx: Ctx<'_>, action: &str, x: f64, y: f64, click_count: u32,
     let _ = tx.send(body_json(ctx, action, x, y, click_count, window_id, false));
 }
 
-/// 一次已完成动作的「处理过程」上报:岛据此在折叠列表里合成一步(动作 + 目标 app +
-/// 元素标签 + 成败)。内置 `computer` 工具不产生 app-server 的 thread item(那是给客户端
-/// 注册的动态工具用的),所以 CU 的动作此前在岛上完全不可见——这条旁路补上,且**不动**
-/// app-server 事件协议(改那条要新增 EventMsg 变体并波及多个 crate 的穷尽 match)。
+#[derive(serde::Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum OverlayEvent<'a> {
+    Step {
+        thread: &'a str,
+        action: &'a str,
+        app: Option<&'a str>,
+        ok: bool,
+        label: Option<&'a str>,
+        cell: Option<&'a str>,
+    },
+    Cell {
+        thread: &'a str,
+        cell: &'a str,
+        call_id: &'a str,
+        description: Option<&'a str>,
+        source: &'a str,
+    },
+    CellEnd {
+        thread: &'a str,
+        cell: &'a str,
+        ok: bool,
+        output: Option<&'a str>,
+    },
+    Nested {
+        thread: &'a str,
+        cell: &'a str,
+        call_id: &'a str,
+        tool: &'a str,
+    },
+    Progress {
+        thread: &'a str,
+        cell: &'a str,
+        text: &'a str,
+    },
+    Status {
+        thread: &'a str,
+        text: &'a str,
+    },
+}
+
+fn send_event(event: OverlayEvent<'_>) {
+    if let Some(tx) = sender()
+        && let Ok(body) = serde_json::to_string(&event)
+    {
+        let _ = tx.send(body);
+    }
+}
+
 pub(crate) fn emit_step(ctx: Ctx<'_>, action: &str, ok: bool, label: Option<&str>) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "step",
-        "thread": ctx.thread,
-        "action": action,
-        "app": ctx.app,
-        "ok": ok,
-        "label": label,
-        "cell": ctx.cell,
+    send_event(OverlayEvent::Step {
+        thread: ctx.thread,
+        action,
+        app: ctx.app,
+        ok,
+        label,
+        cell: ctx.cell,
     });
-    let _ = tx.send(body.to_string());
 }
 
 /// cell 启动映射(kind=cell):把 cell_id 归属到发起它的 exec 工具调用(call_id),
@@ -150,78 +194,45 @@ pub(crate) fn emit_cell(
     description: Option<&str>,
     source: &str,
 ) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "cell",
-        "thread": thread,
-        "cell": cell,
-        "callId": call_id,
-        "description": description,
-        // 实时链没有别的地方能拿到 JS 原文(exec 不产出 thread item),详情窗靠它。
-        "source": source,
+    send_event(OverlayEvent::Cell {
+        thread,
+        cell,
+        call_id,
+        description,
+        source,
     });
-    let _ = tx.send(body.to_string());
 }
 
 /// cell 终态(kind=cellEnd):岛据此把父行从「进行中」落定并回填输出。实时链没有别的
 /// 终态信号 —— 外层 exec 不产出 thread item,输出也只能从这里带。
 pub(crate) fn emit_cell_end(thread: &str, cell: &str, ok: bool, output: Option<&str>) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "cellEnd",
-        "thread": thread,
-        "cell": cell,
-        "ok": ok,
-        "output": output,
+    send_event(OverlayEvent::CellEnd {
+        thread,
+        cell,
+        ok,
+        output,
     });
-    let _ = tx.send(body.to_string());
 }
 
 /// 嵌套调用归属(kind=nested):cell 内每次工具调用发一条,把该调用的 call_id 绑到 cell。
 /// 实时链只有嵌套调用会产出 thread item(外层 exec 不发 EventMsg),岛靠这条把子行挂到父行。
 pub(crate) fn emit_nested(thread: &str, cell: &str, call_id: &str, tool: &str) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "nested",
-        "thread": thread,
-        "cell": cell,
-        "callId": call_id,
-        "tool": tool,
+    send_event(OverlayEvent::Nested {
+        thread,
+        cell,
+        call_id,
+        tool,
     });
-    let _ = tx.send(body.to_string());
 }
 
 /// exec 程序自述进度(kind=progress):岛把它渲染成对应 exec 卡下的叙事行;不进模型上下文。
 pub(crate) fn emit_progress(thread: &str, cell: &str, text: &str) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "progress",
-        "thread": thread,
-        "cell": cell,
-        "text": text,
-    });
-    let _ = tx.send(body.to_string());
+    send_event(OverlayEvent::Progress { thread, cell, text });
 }
 
 /// 一句状态文字(kind=status):岛把它显示在会话的实时状态行上,不进模型上下文。
 pub(crate) fn emit_status(thread: &str, text: &str) {
-    let Some(tx) = sender() else {
-        return;
-    };
-    let body = serde_json::json!({
-        "kind": "status",
-        "thread": thread,
-        "text": text,
-    });
-    let _ = tx.send(body.to_string());
+    send_event(OverlayEvent::Status { thread, text });
 }
 
 /// 会话活跃心跳(fire-and-forget,无坐标):任何 computer 动作(含 get_app_state 等只读)
@@ -406,7 +417,58 @@ fn post_and_wait(t: &Target, body: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::OverlayEvent;
     use super::parse;
+
+    #[test]
+    fn overlay_wire_contract() {
+        let thread = "t";
+        let cell = "c";
+        let call_id = "a";
+        let events = [
+            OverlayEvent::Cell {
+                thread,
+                cell,
+                call_id,
+                description: None,
+                source: "run()",
+            },
+            OverlayEvent::Nested {
+                thread,
+                cell,
+                call_id: "b",
+                tool: "read",
+            },
+            OverlayEvent::Step {
+                thread,
+                cell: Some(cell),
+                action: "click",
+                app: None,
+                ok: false,
+                label: None,
+            },
+            OverlayEvent::Progress {
+                thread,
+                cell,
+                text: "working",
+            },
+            OverlayEvent::Status {
+                thread,
+                text: "ready",
+            },
+            OverlayEvent::CellEnd {
+                thread,
+                cell,
+                ok: true,
+                output: Some("done"),
+            },
+        ];
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../../Tests/Contracts/overlay.json"
+        ))
+        .unwrap();
+        assert_eq!(serde_json::to_value(events).unwrap(), fixture);
+    }
 
     #[test]
     fn parses_full_url() {

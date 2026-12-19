@@ -26,17 +26,18 @@ final class SessionCenter: ObservableObject {
 
     /// 等主会话空闲再投递的岛内通知(后台工作回执、知识库通知等),仅 `+Sessions` 扩展写。
     var pendingMainNotices: [String] = []
-    /// 只需要主会话的模型知道、不起轮的通知(见 `postToMainContext`)。
+    /// 只写入主会话历史的通知，等待线程空闲时投递。
+    var mainContextInFlight = false
+    var noticeRetryAt = Date.distantPast
     var pendingMainContext: [String] = []
     /// 在跑的与排队的侧聊收尾整理(后台分身,一次跑一条)。仅 `+SidechatMemory` 写。
     var runningWrapup: SidechatWrapup?
     var queuedWrapups: [SidechatWrapup] = []
-    /// 正在跑的定时任务:任务 id → 这次运行的会话(开跑时记,收尾时清)。仅 `+Jobs` 写。
+    var schedulingPaused = false
+    var isShuttingDown = false
     @Published var jobRuns: [String: ChatSession] = [:]
     /// 主窗口的确认弹窗(由 AppDelegate 接上)。关会话前有后台命令在跑时用它问一句。
     var requestConfirm: ((ConfirmRequest) -> Void)?
-    /// 回合结束时还有后台命令的任务运行:先不收会话,等命令跑完、报告那一轮结束再收(任务 id → 已交出的话与期限)
-    var deferredJobRuns: [String: (job: ScheduledJob, told: [String], deadline: Date)] = [:]
     /// 待投给主会话的知识库通知,以提案 id 为键:没投出去前同一条投稿的新状态原地替换。仅 `+Wiki` 写。
     /// `contextOnly` = 只是「已收下」:模型知道就行,不起轮。
     var pendingWikiNotices: [(id: String, line: String, lookup: Bool, contextOnly: Bool)] = []
@@ -173,7 +174,12 @@ final class SessionCenter: ObservableObject {
     /// transcript、草稿与附件均保留；没有活动 thread 时仅更新配置，下一轮再正常创建。
     /// 姿态由调用方先写进会话:主会话的同时回写设置页模板,侧聊的记在自己线程名下(`SessionPostures`)。
     func applyAgentSettings(to chat: ChatSession) {
-        guard !chat.isReconfiguring else { return }
+        guard !isShuttingDown, !chat.isReconfiguring else { return }
+        guard !chat.hasRunningBackgroundWork, chat.pendingKernelTurns.isEmpty else {
+            chat.pendingReconfiguration = true
+            return
+        }
+        chat.pendingReconfiguration = false
         if chat.isBusy { cancel(chat) }
         chat.activity = nil
         chat.dismissCards(.processRestarting)
@@ -190,12 +196,15 @@ final class SessionCenter: ObservableObject {
         chat.reconfigurationTask = Task { [weak self, chat, bridge] in
             do {
                 try await bridge.reconfigure(with: newConfig)
+                guard !Task.isCancelled else { return }
                 chat.isReconfiguring = false
                 chat.reconfigurationTask = nil
                 self?.continueAfterSettle(chat)
             } catch {
                 chat.isReconfiguring = false
                 chat.reconfigurationTask = nil
+                guard !Task.isCancelled else { return }
+                self?.continueAfterSettle(chat)
                 self?.noteSystem("⚠️ 切换 Provider/model 失败：\(String(describing: error))")
             }
         }
@@ -223,30 +232,25 @@ final class SessionCenter: ObservableObject {
         return ([.text(agentText)] + imagePaths.map { .localImage(path: $0) }, imagePaths, filePaths)
     }
 
-    /// 回答中发送:默认 `turn/steer` 插进当前轮(内核下一次模型请求前并入,轮尾也会补一次请求);
-    /// 等审批/提问、通知轮、内核拒绝时排到本轮之后。轮刚好结束(没活动轮)就直接当新一轮发。
-    func sendWhileBusy(text: String, attached: [Attachment], on chat: ChatSession) {
-        let queued = QueuedInput(text: text, attachments: attached)
-        let steerable = chat.pendingApproval == nil && chat.pendingUserInput == nil
-            && !chat.noticeTurn && !chat.isReconfiguring && chat.isBusy
-        guard steerable else {
-            enqueue(queued, on: chat)
-            return
+    /// 请求绑定发送时的回合。失败只交还草稿，用户决定是否再次发送。
+    func sendWhileBusy(text: String, attached: [Attachment], on chat: ChatSession,
+                       rejected: (() -> Void)? = nil) {
+        let generation = chat.turnGeneration
+        let restore = {
+            if let rejected { rejected() }
+            else { chat.unsentInputs.append(UnsentInput(text: text, attachments: attached)) }
         }
+        guard chat.canSteer else { restore(); return }
         let payload = agentPayload(text: text, attached: attached)
         Task { @MainActor in
+            guard chat.turnGeneration == generation, chat.canSteer else { restore(); return }
             do {
                 try await chat.agent.steer(inputItems: payload.input)
-                guard chat.isBusy else { throw SteerRefusal.noActiveTurn }   // 刚好结束:当新一轮发
+                guard chat.turnGeneration == generation, chat.isBusy else { restore(); return }
                 let agentText: String = { if case .text(let t) = payload.input[0] { return t } else { return text } }()
                 registerSteer(chat, agentText: agentText, text: text, attached: attached,
                               imagePaths: payload.imagePaths, filePaths: payload.filePaths)
-            } catch SteerRefusal.noActiveTurn where chat.isIdle {
-                runAgentTurn(on: chat, userBubble: text, agentInput: payload.input,
-                             imagePaths: payload.imagePaths, filePaths: payload.filePaths)
-            } catch {
-                enqueue(queued, on: chat)
-            }
+            } catch { restore() }
         }
     }
 
@@ -260,7 +264,7 @@ final class SessionCenter: ObservableObject {
             chat.transcript.insert(user, before: placeholder)
         } else {
             let current = chat.transcript.streamingReplyID.flatMap { id in chat.messages.first { $0.id == id } }
-            // 占位要显示「思考中…」:它只会被 applySteer 接成流式回复,或被 requeueUnappliedSteers 撤掉
+            // 占位要显示「思考中…」:它只会被 applySteer 接成流式回复,或被 restoreUnappliedSteers 撤掉
             let reply = ChatMessage(role: .assistant, text: "", feedbackIntent: text, isStreaming: true,
                                     threadID: current?.threadID, turnID: current?.turnID)
             chat.transcript.append(contentsOf: [user, reply])
@@ -282,47 +286,37 @@ final class SessionCenter: ObservableObject {
         return chat.steerReplyID
     }
 
-    /// 轮结束/被停时仍没被吸走的插话:撤掉它们的气泡与占位,按原顺序排到队首,下一轮照常发,不丢。
-    func requeueUnappliedSteers(_ chat: ChatSession) {
+    /// 轮结束/被停时仍没被吸走的插话:撤掉它们的气泡与占位,保留原文与附件供用户编辑。
+    func restoreUnappliedSteers(_ chat: ChatSession) {
         guard !chat.pendingSteers.isEmpty || chat.steerReplyID != nil else { return }
         var ids = chat.pendingSteers.map(\.userMessageID)
         if let placeholder = chat.steerReplyID { ids.append(placeholder) }
         chat.transcript.remove(ids: ids)
-        chat.queuedInputs.insert(contentsOf: chat.pendingSteers.map { QueuedInput(text: $0.text, attachments: $0.attachments) }, at: 0)
+        chat.unsentInputs.insert(contentsOf: chat.pendingSteers.map { UnsentInput(text: $0.text, attachments: $0.attachments) }, at: 0)
         chat.pendingSteers = []
         chat.steerReplyID = nil
     }
 
-    /// 用户排一条到本轮之后。用户又发话了,被停止留下的排队条随之恢复自动发送。
-    private func enqueue(_ input: QueuedInput, on chat: ChatSession) {
-        chat.queuedInputs.append(input)
-        chat.queueParked = false
-        if chat.isIdle { dispatchQueuedInput(chat) }
-    }
-
-    /// 会话歇下来之后接着做什么(回复、手动压缩、切上游结束后共用):先发用户排队的消息;
-    /// 没有的话主会话再跑岛自己攒着的通知。返回是否发出了排队消息。
     @discardableResult
-    func continueAfterSettle(_ chat: ChatSession, islandWork: Bool = true) -> Bool {
+    func continueAfterSettle(_ chat: ChatSession) -> Bool {
+        guard !isShuttingDown, !chat.isBusy, !chat.isReconfiguring else { return false }
+        if let stream = chat.pendingKernelTurns.first {
+            chat.pendingKernelTurns.removeFirst()
+            adoptKernelTurn(chat, stream: stream)
+            return true
+        }
+        guard chat.isIdle else { return false }
+        if chat.pendingReconfiguration, !chat.hasRunningBackgroundWork {
+            applyAgentSettings(to: chat)
+            return true
+        }
         if chat.role == .main, finishPendingMainRotation() { return true }
-        if dispatchQueuedInput(chat) { return true }
-        if islandWork, chat.role == .main { flushMainNotices() }
-        return false
+        if chat.role == .main { flushMainNotices() }
+        return chat.isBusy
     }
 
-    /// 轮结束后把排队的消息按顺序起轮:一次一条,下一条等这轮结束。被停止留下的排队条不自动发。
-    @discardableResult
-    func dispatchQueuedInput(_ chat: ChatSession) -> Bool {
-        guard chat.isIdle, !chat.queuedInputs.isEmpty, !chat.queueParked else { return false }
-        let next = chat.queuedInputs.removeFirst()
-        let payload = agentPayload(text: next.text, attached: next.attachments)
-        runAgentTurn(on: chat, userBubble: next.text, agentInput: payload.input,
-                     imagePaths: payload.imagePaths, filePaths: payload.filePaths)
-        return true
-    }
-
-    func removeQueued(_ item: QueuedInput, from chat: ChatSession) {
-        chat.queuedInputs.removeAll { $0.id == item.id }
+    func removeUnsent(_ item: UnsentInput, from chat: ChatSession) {
+        chat.unsentInputs.removeAll { $0.id == item.id }
     }
 
     // MARK: - 音效与通知
@@ -378,14 +372,9 @@ final class SessionCenter: ObservableObject {
 
     /// 停止指定会话的在飞 turn。
     func cancel(_ chat: ChatSession) {
+        if chat.jobRun?.outcome == .running { stopJob(chat); return }
         chat.turnGeneration &+= 1    // 先让旧 turn 尾部清理失效，再取消任务和共享缓冲
-        requeueUnappliedSteers(chat) // 没被吸走的插话回排队条(停止不自动发,用户接管了)
         let stoppedReplyID = chat.transcript.streamingReplyID
-        if let replyID = stoppedReplyID {
-            // 代际已翻,streamTask 尾部的收敛不会再跑;不在此收敛则树里留永转的圈。
-            finalizeSteps(chat, replyID)
-            chat.transcript.finishStreamingReply(id: replyID)
-        }
         chat.agent.interrupt()       // abort the server-side turn so background actions stop
         chat.streamTask?.cancel()
         chat.streamTask = nil
@@ -401,10 +390,12 @@ final class SessionCenter: ObservableObject {
         }
         if chat.activity == "压缩中…" { chat.activity = nil }
         let wasBusy = chat.isBusy
-        let ended = chat.endTurn()
-        releaseComputerLease(endedBy: chat)   // 中止 → 立刻收起虚拟光标 + 释放互斥闸
-        chat.dismissCards(.turnStopped)   // 本轮的审批卡、问答卡随轮作废;寄放的卡不代答
-        chat.queueParked = !chat.queuedInputs.isEmpty
+        let reason: ChatSession.EndReason = switch chat.jobRun?.outcome {
+        case .timeout: .timeout
+        case .interrupted: .interrupted
+        default: .stopped
+        }
+        let ended = settleTurn(chat, reply: stoppedReplyID, reason: reason)
         if chat.role == .bot {
             let text = chat.messages.last(where: { $0.role == .assistant })?.text ?? ""
             botTurnDidEnd(chat, reply: text, outcome: .aborted)
@@ -421,7 +412,8 @@ final class SessionCenter: ObservableObject {
                 dropEmptyReply(chat, stoppedReplyID)
             }
         }
-        ended.completion?(ChatSession.TurnText(), nil)   // 代际已翻,流尾不会再跑:被停的这一轮在此收尾,回调不带进下一轮
+        ended.completion?(ChatSession.TurnText(), "已停止")
+        if chat.role != .job, !chat.pendingKernelTurns.isEmpty { continueAfterSettle(chat) }
     }
 
     /// 申请 computer-use 闸:没人持有、本会话已持有、或持有者那一轮已结束 → 登记本会话并放行(返回 nil);

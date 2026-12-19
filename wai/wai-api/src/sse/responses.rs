@@ -13,6 +13,7 @@ use eventsource_stream::Eventsource;
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -97,8 +98,9 @@ struct Error {
 }
 
 #[derive(Debug, Deserialize)]
-#[allow(dead_code)]
 struct ResponseCompleted {
+    #[serde(default)]
+    output: Vec<Value>,
     id: String,
     #[serde(default)]
     usage: Option<ResponseCompletedUsage>,
@@ -151,6 +153,7 @@ pub struct ResponsesStreamEvent {
     metadata: Option<Value>,
     response: Option<Value>,
     item: Option<Value>,
+    output_index: Option<usize>,
     item_id: Option<String>,
     call_id: Option<String>,
     delta: Option<String>,
@@ -262,38 +265,128 @@ fn json_value_as_string(value: &Value) -> Option<String> {
     }
 }
 
-#[derive(Debug)]
-pub enum ResponsesEventError {
-    Api(ApiError),
+/// HTTP 和 WebSocket 共用单次生成的输出记录，避免完成快照重复执行工具。
+#[derive(Default)]
+pub(crate) struct ResponsesOutput {
+    seen: HashSet<(String, String)>,
+    warmup: bool,
 }
 
-impl ResponsesEventError {
-    pub fn into_api_error(self) -> ApiError {
-        match self {
-            Self::Api(error) => error,
+impl ResponsesOutput {
+    pub(crate) fn new(warmup: bool) -> Self {
+        Self {
+            warmup,
+            ..Default::default()
         }
+    }
+
+    fn finish_item(
+        &mut self,
+        item: Value,
+        index: Option<usize>,
+    ) -> Result<Option<ResponseEvent>, ApiError> {
+        let kind = item["type"].as_str().unwrap_or_default();
+        // 工具以 call_id 去重，网关可能只在完成快照中补齐条目 id。
+        let key = item["call_id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .or_else(|| item["id"].as_str().filter(|id| !id.is_empty()))
+            .map(|id| format!("id:{id}"))
+            .unwrap_or_else(|| format!("index:{}", index.unwrap_or(self.seen.len())));
+        let identity = (kind.to_owned(), key);
+        if self.seen.contains(&identity) {
+            return Ok(None);
+        }
+        let parsed = parse_output_item(item)?;
+        match &parsed {
+            ResponseItem::Message { content, .. } if !content.iter().any(|part| matches!(
+                part, wai_protocol::models::ContentItem::OutputText { text } if !text.trim().is_empty()
+            )) => return Ok(None),
+            ResponseItem::Other => return Ok(None),
+            _ => {}
+        }
+        self.seen.insert(identity);
+        Ok(Some(ResponseEvent::OutputItemDone(parsed)))
+    }
+
+    pub(crate) async fn dispatch(
+        &mut self,
+        event: ResponsesStreamEvent,
+        tx: &mpsc::Sender<Result<ResponseEvent, ApiError>>,
+    ) -> Result<bool, ApiError> {
+        let send = |event| async move {
+            tx.send(Ok(event))
+                .await
+                .map_err(|_| ApiError::Stream("response event consumer dropped".into()))
+        };
+        match event.kind.as_str() {
+            "response.output_item.done" => {
+                let item = event.item.ok_or_else(|| {
+                    ApiError::Stream("response.output_item.done missing item".into())
+                })?;
+                if let Some(done) = self.finish_item(item, event.output_index)? {
+                    send(done).await?;
+                }
+            }
+            "response.completed" => {
+                let response = event.response.ok_or_else(|| {
+                    ApiError::Stream("response.completed missing response".into())
+                })?;
+                let resp: ResponseCompleted = serde_json::from_value(response).map_err(|err| {
+                    ApiError::Stream(format!("failed to parse ResponseCompleted: {err}"))
+                })?;
+                for (index, item) in resp.output.into_iter().enumerate() {
+                    if let Some(done) = self.finish_item(item, Some(index))? {
+                        send(done).await?;
+                    }
+                }
+                if !self.warmup && self.seen.is_empty() {
+                    return Err(ApiError::Stream("模型这次没有返回任何内容".into()));
+                }
+                send(ResponseEvent::Completed {
+                    response_id: resp.id,
+                    token_usage: resp.usage.map(Into::into),
+                    end_turn: resp.end_turn,
+                })
+                .await?;
+                return Ok(true);
+            }
+            _ => {
+                if let Some(parsed) = process_responses_event(event)? {
+                    send(parsed).await?;
+                }
+            }
+        }
+        Ok(false)
     }
 }
 
-pub fn process_responses_event(
-    event: ResponsesStreamEvent,
-) -> std::result::Result<Option<ResponseEvent>, ResponsesEventError> {
-    match event.kind.as_str() {
-        "response.output_item.done" => {
-            if let Some(mut item_val) = event.item {
-                render_web_citations_in_output_item(&mut item_val);
-                if let Ok(item) = serde_json::from_value::<ResponseItem>(item_val) {
-                    return Ok(Some(ResponseEvent::OutputItemDone(item)));
-                }
-                debug!("failed to parse ResponseItem from output_item.done");
+fn parse_output_item(mut item: Value) -> Result<ResponseItem, ApiError> {
+    // 拒答沿用助手正文的展示和历史回放链路。
+    if item["type"] == "message"
+        && let Some(parts) = item["content"].as_array_mut()
+    {
+        for part in parts {
+            if part["type"] == "refusal" {
+                let text = part["refusal"].take();
+                *part = serde_json::json!({"type":"output_text","text":text});
             }
         }
-        "response.output_text.delta" => {
+    }
+    render_web_citations_in_output_item(&mut item);
+    serde_json::from_value(item)
+        .map_err(|err| ApiError::Stream(format!("invalid response output item: {err}")))
+}
+
+fn process_responses_event(event: ResponsesStreamEvent) -> Result<Option<ResponseEvent>, ApiError> {
+    match event.kind.as_str() {
+        "response.output_text.delta" | "response.refusal.delta" => {
             if let (Some(item_id), Some(delta)) = (event.item_id, event.delta) {
                 return Ok(Some(ResponseEvent::OutputTextDelta { item_id, delta }));
             }
-            return Err(ResponsesEventError::Api(ApiError::Stream(
-                "response.output_text.delta missing item_id or delta".into(),
+            return Err(ApiError::Stream(format!(
+                "{} missing item_id or delta",
+                event.kind
             )));
         }
         "response.custom_tool_call_input.delta" => {
@@ -306,6 +399,9 @@ pub fn process_responses_event(
                     delta,
                 }));
             }
+            return Err(ApiError::Stream(
+                "response.custom_tool_call_input.delta missing item_id or delta".into(),
+            ));
         }
         "response.reasoning_summary_text.delta" => {
             if let (Some(item_id), Some(delta), Some(summary_index)) =
@@ -317,10 +413,10 @@ pub fn process_responses_event(
                     summary_index,
                 }));
             }
-            return Err(ResponsesEventError::Api(ApiError::Stream(
+            return Err(ApiError::Stream(
                 "response.reasoning_summary_text.delta missing item_id, delta, or summary_index"
                     .into(),
-            )));
+            ));
         }
         "response.reasoning_text.delta" => {
             if let (Some(item_id), Some(delta), Some(content_index)) =
@@ -332,9 +428,9 @@ pub fn process_responses_event(
                     content_index,
                 }));
             }
-            return Err(ResponsesEventError::Api(ApiError::Stream(
+            return Err(ApiError::Stream(
                 "response.reasoning_text.delta missing item_id, delta, or content_index".into(),
-            )));
+            ));
         }
         "response.created" => {
             if event.response.is_some() {
@@ -349,12 +445,10 @@ pub fn process_responses_event(
                 {
                     response_error = api_error_from_sse_error(error);
                 }
-                return Err(ResponsesEventError::Api(response_error));
+                return Err(response_error);
             }
 
-            return Err(ResponsesEventError::Api(ApiError::Stream(
-                "response.failed event received".into(),
-            )));
+            return Err(ApiError::Stream("response.failed event received".into()));
         }
         // 网关可能以顶层 {"type":"error"} 报错(如 context_too_large)后关流；不映射会被误判成可重试断流
         "error" => {
@@ -365,7 +459,7 @@ pub fn process_responses_event(
                 plan_type: None,
                 resets_at: None,
             };
-            return Err(ResponsesEventError::Api(api_error_from_sse_error(error)));
+            return Err(api_error_from_sse_error(error));
         }
         "response.incomplete" => {
             let reason = event.response.as_ref().and_then(|response| {
@@ -376,33 +470,15 @@ pub fn process_responses_event(
             });
             let reason = reason.unwrap_or("unknown");
             let message = format!("Incomplete response returned, reason: {reason}");
-            return Err(ResponsesEventError::Api(ApiError::Stream(message)));
-        }
-        "response.completed" => {
-            if let Some(resp_val) = event.response {
-                match serde_json::from_value::<ResponseCompleted>(resp_val) {
-                    Ok(resp) => {
-                        return Ok(Some(ResponseEvent::Completed {
-                            response_id: resp.id,
-                            token_usage: resp.usage.map(Into::into),
-                            end_turn: resp.end_turn,
-                        }));
-                    }
-                    Err(err) => {
-                        let error = format!("failed to parse ResponseCompleted: {err}");
-                        debug!("{error}");
-                        return Err(ResponsesEventError::Api(ApiError::Stream(error)));
-                    }
-                }
-            }
+            return Err(ApiError::Stream(message));
         }
         "response.output_item.added" => {
-            if let Some(item_val) = event.item {
-                if let Ok(item) = serde_json::from_value::<ResponseItem>(item_val) {
-                    return Ok(Some(ResponseEvent::OutputItemAdded(item)));
-                }
-                debug!("failed to parse ResponseItem from output_item.added");
-            }
+            let item = event.item.ok_or_else(|| {
+                ApiError::Stream("response.output_item.added missing item".into())
+            })?;
+            return Ok(Some(ResponseEvent::OutputItemAdded(parse_output_item(
+                item,
+            )?)));
         }
         "response.reasoning_summary_part.added" => {
             if let (Some(item_id), Some(summary_index)) = (event.item_id, event.summary_index) {
@@ -411,9 +487,9 @@ pub fn process_responses_event(
                     summary_index,
                 }));
             }
-            return Err(ResponsesEventError::Api(ApiError::Stream(
+            return Err(ApiError::Stream(
                 "response.reasoning_summary_part.added missing item_id or summary_index".into(),
-            )));
+            ));
         }
         _ => {
             trace!("unhandled responses event: {}", event.kind);
@@ -614,7 +690,7 @@ pub async fn process_sse(
     telemetry: Option<Arc<dyn SseTelemetry>>,
 ) {
     let mut stream = stream.eventsource();
-    let mut response_error: Option<ApiError> = None;
+    let mut output = ResponsesOutput::default();
     let mut last_server_model: Option<String> = None;
 
     loop {
@@ -631,9 +707,7 @@ pub async fn process_sse(
                 return;
             }
             Ok(None) => {
-                let error = response_error.unwrap_or(ApiError::Stream(
-                    "stream closed before response.completed".into(),
-                ));
+                let error = ApiError::Stream("stream closed before response.completed".into());
                 let _ = tx_event.send(Err(error)).await;
                 return;
             }
@@ -650,8 +724,15 @@ pub async fn process_sse(
         let event: ResponsesStreamEvent = match serde_json::from_str(&sse.data) {
             Ok(event) => event,
             Err(e) => {
-                debug!("Failed to parse SSE event: {e}, data: {}", &sse.data);
-                continue;
+                if sse.data.trim().is_empty() || sse.data.trim() == "[DONE]" {
+                    continue;
+                }
+                let _ = tx_event
+                    .send(Err(ApiError::Stream(format!(
+                        "invalid Responses SSE event: {e}"
+                    ))))
+                    .await;
+                return;
             }
         };
         let model_verifications = event.model_verifications();
@@ -686,21 +767,14 @@ pub async fn process_sse(
             return;
         }
 
-        match process_responses_event(event) {
-            Ok(Some(event)) => {
-                let is_completed = matches!(event, ResponseEvent::Completed { .. });
-                if tx_event.send(Ok(event)).await.is_err() {
-                    return;
-                }
-                if is_completed {
-                    return;
-                }
-            }
-            Ok(None) => {}
+        match output.dispatch(event, &tx_event).await {
+            Ok(true) => return,
+            Ok(false) => {}
             Err(error) => {
-                response_error = Some(error.into_api_error());
+                let _ = tx_event.send(Err(error)).await;
+                return;
             }
-        };
+        }
     }
 }
 
@@ -1046,7 +1120,9 @@ mod tests {
         }))
         .expect("fixture should deserialize");
 
-        let processed = process_responses_event(event).expect("event should process");
+        let processed = ResponsesOutput::default()
+            .finish_item(event.item.expect("fixture item"), None)
+            .expect("event should process");
 
         assert_matches!(
             processed,
@@ -1121,6 +1197,96 @@ mod tests {
         );
     }
 
+    fn message(text: &str) -> Value {
+        json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]})
+    }
+
+    #[tokio::test]
+    async fn empty_generation_fails_but_websocket_warmup_can_finish() {
+        for output in [json!([]), json!([message("  ")])] {
+            let frame = json!({"type":"response.completed","response":{"id":"r","output":output}});
+            let body = format!("data: {frame}\n\n");
+            let events = collect_events(&[body.as_bytes()]).await;
+            assert_matches!(events.last(), Some(Err(ApiError::Stream(message))) if message.contains("没有返回"));
+        }
+        let (tx, mut rx) = mpsc::channel(1);
+        let mut output = ResponsesOutput::new(true);
+        let frame =
+            serde_json::from_value(json!({"type":"response.completed","response":{"id":"warm"}}))
+                .expect("warmup event");
+        assert!(
+            output
+                .dispatch(frame, &tx)
+                .await
+                .expect("warmup completion")
+        );
+        assert_matches!(rx.recv().await, Some(Ok(ResponseEvent::Completed { .. })));
+    }
+
+    #[tokio::test]
+    async fn completed_recovers_missing_items_without_repeating_calls() {
+        let call = json!({"type":"function_call","call_id":"call1","name":"demo","arguments":"{}"});
+        let mut repeated = call.clone();
+        repeated["id"] = json!("fc1");
+        let events = run_sse(vec![
+            json!({"type":"response.output_item.done","item":call}),
+            json!({"type":"response.completed","response":{"id":"r","output":[repeated,message("ok")]}}),
+        ]).await;
+        assert_matches!(&events[..], [
+            ResponseEvent::OutputItemDone(ResponseItem::FunctionCall { .. }),
+            ResponseEvent::OutputItemDone(ResponseItem::Message { content, .. }),
+            ResponseEvent::Completed { .. }
+        ] if content == &vec![ContentItem::OutputText { text: "ok".into() }]);
+    }
+
+    #[tokio::test]
+    async fn refusal_streams_and_finishes_as_assistant_text() {
+        let mut item = json!({"type":"message","role":"assistant","id":"m","content":[]});
+        let added = json!({"type":"response.output_item.added","item":item});
+        item["content"] = json!([{"type":"refusal","refusal":"拒答"}]);
+        let events = run_sse(vec![
+            added,
+            json!({"type":"response.refusal.delta","item_id":"m","delta":"拒答"}),
+            json!({"type":"response.refusal.done","item_id":"m","refusal":"拒答"}),
+            json!({"type":"response.output_item.done","item":item}),
+            json!({"type":"response.completed","response":{"id":"r","output":[item]}}),
+        ])
+        .await;
+        assert_matches!(&events[..], [
+            ResponseEvent::OutputItemAdded(_),
+            ResponseEvent::OutputTextDelta { item_id, delta },
+            ResponseEvent::OutputItemDone(ResponseItem::Message { content, .. }),
+            ResponseEvent::Completed { .. }
+        ] if item_id == "m" && delta == "拒答" && content == &vec![ContentItem::OutputText { text: "拒答".into() }]);
+    }
+
+    #[tokio::test]
+    async fn invalid_events_cannot_be_overridden_by_completed() {
+        for bad in [
+            "{".to_string(),
+            json!({"type":"response.output_text.delta","delta":"x"}).to_string(),
+            json!({"type":"response.custom_tool_call_input.delta","delta":"x"}).to_string(),
+            json!({"type":"response.output_item.done","item":{"type":"function_call"}}).to_string(),
+            json!({"type":"response.output_item.added","item":{"type":"message"}}).to_string(),
+        ] {
+            let end =
+                json!({"type":"response.completed","response":{"id":"r","output":[message("ok")]}});
+            let body = format!("data: {bad}\n\ndata: {end}\n\n");
+            let events = collect_events(&[body.as_bytes()]).await;
+            assert_matches!(&events[..], [Err(ApiError::Stream(_))]);
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_is_terminal_even_when_transport_remains_open() {
+        let event = json!({"type":"response.failed","response":{"error":{"code":"context_length_exceeded","message":"too long"}}});
+        let stream =
+            stream::iter([Ok(Bytes::from(format!("data: {event}\n\n")))]).chain(stream::pending());
+        let (tx, mut rx) = mpsc::channel(1);
+        process_sse(Box::pin(stream), tx, Duration::from_millis(100), None).await;
+        assert_matches!(rx.recv().await, Some(Err(ApiError::ContextWindowExceeded)));
+    }
+
     #[tokio::test]
     async fn parses_tool_call_input_deltas() {
         let events = run_sse(vec![
@@ -1137,7 +1303,7 @@ mod tests {
             }),
             json!({
                 "type": "response.completed",
-                "response": { "id": "resp1" }
+                "response": { "id": "resp1", "output":[{"type":"custom_tool_call","name":"demo","call_id":"call_1","input":"*** Begin"}] }
             }),
         ])
         .await;
@@ -1150,14 +1316,18 @@ mod tests {
                 delta,
             } if item_id == "ctc_1" && call_id == "call_1" && delta == "*** Begin"
         );
-        assert_matches!(&events[1], ResponseEvent::Completed { .. });
+        assert_matches!(
+            &events[1],
+            ResponseEvent::OutputItemDone(ResponseItem::CustomToolCall { .. })
+        );
+        assert_matches!(&events[2], ResponseEvent::Completed { .. });
     }
 
     #[tokio::test]
     async fn emits_completed_without_stream_end() {
         let completed = json!({
             "type": "response.completed",
-            "response": { "id": "resp1" }
+            "response": { "id": "resp1", "output":[message("hello")] }
         })
         .to_string();
 
@@ -1183,8 +1353,9 @@ mod tests {
         .await
         .expect("timed out collecting events");
 
-        assert_eq!(events.len(), 1);
-        match &events[0] {
+        assert_eq!(events.len(), 2);
+        assert_matches!(&events[0], Ok(ResponseEvent::OutputItemDone(_)));
+        match &events[1] {
             Ok(ResponseEvent::Completed {
                 response_id,
                 token_usage,
@@ -1313,10 +1484,6 @@ mod tests {
         fn is_output(ev: &ResponseEvent) -> bool {
             matches!(ev, ResponseEvent::OutputItemDone(_))
         }
-        fn is_completed(ev: &ResponseEvent) -> bool {
-            matches!(ev, ResponseEvent::Completed { .. })
-        }
-
         let completed = json!({
             "type": "response.completed",
             "response": {
@@ -1337,7 +1504,7 @@ mod tests {
                 name: "created",
                 event: json!({"type": "response.created", "response": {}}),
                 expect_first: is_created,
-                expected_len: 2,
+                expected_len: 3,
             },
             TestCase {
                 name: "output_item.done",
@@ -1357,13 +1524,16 @@ mod tests {
             TestCase {
                 name: "unknown",
                 event: json!({"type": "response.new_tool_event"}),
-                expect_first: is_completed,
-                expected_len: 1,
+                expect_first: is_output,
+                expected_len: 2,
             },
         ];
 
         for case in cases {
             let mut evs = vec![case.event];
+            if case.name != "output_item.done" {
+                evs.push(json!({"type":"response.output_item.done","item":message("hi")}));
+            }
             evs.push(completed.clone());
 
             let out = run_sse(evs).await;
@@ -1421,7 +1591,7 @@ mod tests {
         );
         let completed = json!({
             "type": "response.completed",
-            "response": { "id": "resp-1" }
+            "response": { "id": "resp-1", "output":[message("ok")] }
         });
         let sse = format!("event: response.completed\ndata: {completed}\n\n");
         let bytes = stream::iter(vec![Ok(Bytes::from(sse))]);
@@ -1462,6 +1632,7 @@ mod tests {
             json!({
                 "type": "response.completed",
                 "response": {
+                    "output":[message("ok")],
                     "id": "resp-1",
                     "model": CYBER_RESTRICTED_MODEL_FOR_TESTS
                 }
@@ -1469,10 +1640,10 @@ mod tests {
         ])
         .await;
 
-        assert_eq!(events.len(), 2);
+        assert_eq!(events.len(), 3);
         assert_matches!(&events[0], ResponseEvent::Created);
         assert_matches!(
-            &events[1],
+            &events[2],
             ResponseEvent::Completed {
                 response_id,
                 token_usage: None,
@@ -1496,20 +1667,21 @@ mod tests {
             json!({
                 "type": "response.completed",
                 "response": {
+                    "output":[message("ok")],
                     "id": "resp-1"
                 }
             }),
         ])
         .await;
 
-        assert_eq!(events.len(), 3);
+        assert_eq!(events.len(), 4);
         assert_matches!(
             &events[0],
             ResponseEvent::ServerModel(model) if model == CYBER_RESTRICTED_MODEL_FOR_TESTS
         );
         assert_matches!(&events[1], ResponseEvent::Created);
         assert_matches!(
-            &events[2],
+            &events[3],
             ResponseEvent::Completed {
                 response_id,
                 token_usage: None,
@@ -1532,6 +1704,7 @@ mod tests {
             json!({
                 "type": "response.completed",
                 "response": {
+                    "output":[message("ok")],
                     "id": "resp-1"
                 }
             }),
@@ -1544,7 +1717,7 @@ mod tests {
                 if verifications == &vec![ModelVerification::TrustedAccessForCyber]
         );
         assert_matches!(
-            &events[1],
+            &events[2],
             ResponseEvent::Completed {
                 response_id,
                 token_usage: None,
@@ -1567,6 +1740,7 @@ mod tests {
             json!({
                 "type": "response.completed",
                 "response": {
+                    "output":[message("ok")],
                     "id": "resp-1"
                 }
             }),
@@ -1579,7 +1753,7 @@ mod tests {
                 if result.metadata == json!({"presentation": "inline"})
         );
         assert_matches!(
-            &events[1],
+            &events[2],
             ResponseEvent::Completed {
                 response_id,
                 token_usage: None,

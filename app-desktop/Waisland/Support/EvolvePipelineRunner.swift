@@ -15,6 +15,7 @@ final class EvolvePipelineRunner: @unchecked Sendable {
     private var pending: [UUID: DispatchWorkItem] = [:]
     private var processes: [UUID: Process] = [:]
     private var generation: UInt64 = 0
+    private var shuttingDown = false
     /// 上一次单独起记忆抽取的时刻;从启动算起(启动那一轮学习管线末尾会抽一次)。
     private var lastExtractAt = Date()
     static let extractInterval: TimeInterval = 3600
@@ -62,8 +63,9 @@ final class EvolvePipelineRunner: @unchecked Sendable {
     }
 
     /// 取消排队任务并终止已登记进程；递增 generation 让竞态中的 spawn 自行回收。
-    func stopAll() {
+    func stopAll(permanent: Bool = false) {
         let snapshot = withLock { () -> ([DispatchWorkItem], [Process]) in
+            shuttingDown = shuttingDown || permanent
             generation &+= 1
             let work = Array(pending.values)
             let running = Array(processes.values)
@@ -72,7 +74,23 @@ final class EvolvePipelineRunner: @unchecked Sendable {
             return (work, running)
         }
         snapshot.0.forEach { $0.cancel() }
-        snapshot.1.filter(\.isRunning).forEach { $0.terminate() }
+        Self.stopProcesses(snapshot.1, wait: permanent)
+        if permanent { queue.sync {} }
+    }
+
+    /// 退出时并行通知独立脚本，共用一个等待期限。只处理本应用启动的进程。
+    static func stopProcesses(_ processes: [Process], wait: Bool) {
+        let active = processes.filter(\.isRunning)
+        for process in active { process.terminate() }
+        guard wait else { return }
+        let deadline = DispatchTime.now() + 1
+        for process in active where process.isRunning {
+            let exited = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in exited.signal() }
+            if process.isRunning, exited.wait(timeout: deadline) == .timedOut, process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
     }
 
     /// 创建受 generation 约束的可取消延迟任务。
@@ -91,7 +109,7 @@ final class EvolvePipelineRunner: @unchecked Sendable {
                         scheduledGeneration: scheduledGeneration)
         }
         let accepted = withLock { () -> Bool in
-            guard generation == scheduledGeneration else { return false }
+            guard !shuttingDown, generation == scheduledGeneration else { return false }
             pending[id] = item
             return true
         }
@@ -143,7 +161,7 @@ final class EvolvePipelineRunner: @unchecked Sendable {
                 processes[key] = process
                 return true
             }
-            if !registered, process.isRunning { process.terminate() }
+            if !registered { Self.stopProcesses([process], wait: withLock { shuttingDown }) }
         } catch {
             AppDelegate.logEK("evolve: 无法启动 pipeline: \(error)")
         }

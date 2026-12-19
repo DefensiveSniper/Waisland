@@ -96,7 +96,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// permission if needed so the user sees something.
     func sendTest() {
         requestAuthorization { [weak self] _ in
-            self?.post(title: "WAI", body: "这是一条测试通知 — 通知工作正常 ✅", force: true)
+            self?.post(title: "WAI", body: "这是一条测试通知 — 通知工作正常 ✅")
         }
     }
 
@@ -131,7 +131,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         return nil
     }
 
-    private func post(title: String, body: String, force: Bool = false, threadID: String? = nil,
+    private func post(title: String, body: String, threadID: String? = nil,
                       chimeKey: String? = nil) {
         guard let center else { return }
         let content = UNMutableNotificationContent()

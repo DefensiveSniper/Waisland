@@ -1,5 +1,7 @@
 # 主窗口问答卡：8bit 气泡不变，多题翻页，高度跟着内容，「其他」输入框带进出动效
 
+Status: implemented
+
 ## Problem
 
 - 主窗口和岛共用 `UserInputBanner`，题目区最高 160pt，超出要在里面滚。主窗口宽，一题三个选项就把「其他（自定义回答）」挤到看不见。
@@ -9,10 +11,10 @@
 
 ## Decision
 
-- **主窗口单独一张卡**（`DesktopAskCard`，`Views/Desktop/DesktopAskCard.swift`）。
+- **主窗口单独一张卡**（`DesktopAskCardNSView`）。
   - 样子沿用岛上的 8bit 精灵报讯体裁：精灵和标题在窗外，内容装进带像素尾巴的灰阶像素窗。单选、选项行、输入框、按钮都是像素形状，字号与岛上一致。
-  - 气泡在这个文件里用公开的像素零件拼（`PixelWindowShape`、`PixelSpeechTail`、`MarkdownTableStyle` 的颜色），不依赖岛上 `DecisionCards.swift` 里的 `SpeechCard`。在 HEAD 里 `SpeechCard` 是私有的。
-- **岛上不动**，仍用 `UserInputBanner`。
+  - AppKit 的 `PixelSpeechBubbleNSView` 绘制气泡与尾巴，选项行使用 `PixelRadioNSView`，分隔线使用 `PixelDashLineNSView`。
+- 桌面 `DesktopAskCardNSView` 与岛上 `UserInputBannerNSView` 各自持有 `UserInputDraft`。切换到预设选项时保留自定义草稿。提交时原样传递预设值，自定义文本去掉首尾空白，全部题目有答案才可提交。
 - **多题翻页**（只有一题时没有这些）：
   - 一页一题。标题行右边显示「n / N」（等宽 10 号）。
   - 气泡顶上一排直角进度条，高 3：当前这题白 80%，答过的绿，没答的白 10%（悬停 18%）。点哪一段就跳到哪一题。

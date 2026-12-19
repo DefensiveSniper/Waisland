@@ -9,7 +9,11 @@ extension SessionCenter {
 
     /// 内核自己起的一轮。不出用户气泡,回复照常流式、响铃、留报错卡。
     func adoptKernelTurn(_ chat: ChatSession, stream: AsyncStream<AgentEvent>) {
-        guard !chat.isBusy, !chat.isReconfiguring else { return }
+        guard !isShuttingDown else { return }
+        guard !chat.isBusy, !chat.isReconfiguring else {
+            chat.pendingKernelTurns.append(stream)
+            return
+        }
         // 定时任务的会话:这一轮结束后看还有没有后台命令,没有了就把这次运行收掉
         let completion: ChatSession.TurnCompletion? = chat.role == .job
             ? { [weak self, weak chat] text, error in
@@ -21,31 +25,25 @@ extension SessionCenter {
                      adopting: stream, completion: completion)
     }
 
-    /// 推迟中的任务运行,最后一条后台命令也结束了:报告会叫醒一轮的,由那一轮收尾;
-    /// 模型早已看到结果(没有报告)时,过一会儿还没起轮就直接收。
-    private func settleDeferredJob(_ chat: ChatSession) {
-        Task { @MainActor [weak self, weak chat] in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard let self, let chat, !chat.isBusy, chat.backgroundCommands.isEmpty else { return }
-            self.deferredJobTurnEnded(chat, told: [], error: nil)
-        }
-    }
-
-    /// 界面上停一条后台命令:内核停掉进程,结束时给模型报 `stopped`。
     func stopBackgroundCommand(_ chat: ChatSession, stepID: String) {
-        guard let step = chat.messages.lazy.flatMap(\.steps).first(where: { $0.id == stepID && $0.state == .background }),
-              let processID = step.processID,
-              let bridge = chat.agent as? AppServerBridge else { return }
-        backgroundTasks.markStoppedByUser(stepID)
-        Task { try? await bridge.stopBackgroundTerminal(processID: processID) }
+        stopBackgroundTask(BackgroundTaskStore.key(stepID, in: chat))
     }
 
-    /// 「后台任务」面板上停一条:发起它的那一轮可能还没结束,所以不看步骤状态,按登记的会话与进程编号停。
+    /// 两个停止入口共用请求登记。退出状态始终由内核结束事件确认。
     func stopBackgroundTask(_ id: String) {
         guard let (chat, processID) = backgroundTasks.owner(of: id),
-              let bridge = chat.agent as? AppServerBridge else { return }
-        backgroundTasks.markStoppedByUser(id)
-        Task { try? await bridge.stopBackgroundTerminal(processID: processID) }
+              let bridge = chat.agent as? AppServerBridge, let thread = chat.threadID,
+              backgroundTasks.requestStop(id) else { return }
+        Task {
+            do {
+                try await bridge.stopBackgroundTerminal(processID: processID, thread: thread)
+                try await Task.sleep(for: .seconds(12))
+                if backgroundTasks.stopFailed(id) { noteSystem("尚未收到命令退出事件，可再次请求停止") }
+            }
+            catch {
+                if backgroundTasks.stopFailed(id) { noteSystem("停止后台命令失败：\(error.localizedDescription)") }
+            }
+        }
     }
 
     /// 转到后台的命令结束了:按 id 找回它原来那一步,换上结束快照(退出码、输出、耗时)。
@@ -53,7 +51,7 @@ extension SessionCenter {
     @discardableResult
     func backgroundCommandEnded(_ chat: ChatSession, step: AgentStep) -> Bool {
         chat.backgroundCommands.remove(step.id)
-        if chat.role == .job, chat.backgroundCommands.isEmpty { settleDeferredJob(chat) }
+        if chat.role == .job { deferredJobTurnEnded(chat, told: [], error: nil) }
         guard let message = chat.messages.last(where: { $0.steps.contains { $0.id == step.id } }) else { return false }
         return chat.transcript.updateMessage(id: message.id) { m in
             guard let index = m.steps.firstIndex(where: { $0.id == step.id }) else { return false }
@@ -109,6 +107,6 @@ extension SessionCenter {
 
     /// 所有会话里还在后台跑的命令数(退出 App 前确认用)。
     var backgroundCommandTotal: Int {
-        (chatSessions + Array(botCluster.chats.values)).reduce(0) { $0 + $1.backgroundCommands.count }
+        (chatSessions + Array(botCluster.chats.values) + Array(jobRuns.values)).reduce(0) { $0 + $1.backgroundCommands.count }
     }
 }

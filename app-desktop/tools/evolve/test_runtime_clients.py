@@ -156,6 +156,7 @@ class RuntimeClientTests(unittest.TestCase):
 
         overrides = ast_mod.text_only_overrides()
         for expected in (
+            'island_lane="text_only"',
             "features.code_mode_only=false",
             "features.personality=false",
             "features.memories=false",

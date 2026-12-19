@@ -23,7 +23,7 @@ extension SessionCenter {
     func rotateMainIfIdle(now: Date = Date()) {
         guard DisplayWake.isAwake else { return }   // 合盖时的短暂唤醒里不发请求,开盖后下一分钟再换
         let main = mainChat
-        guard main.isIdle, !main.isReconfiguring, !main.isDormant, !main.hasRunningBackgroundWork else { return }
+        guard !schedulingPaused, !mainContextInFlight, main.isIdle, !main.isDormant, !main.hasRunningBackgroundWork else { return }
         if finishPendingMainRotation() { return }
         // 交接还没被一轮收下:等用户开口(或下一条通知轮)带过去,不再换线程
         if MainThreadHistory.pendingHandoff != nil { deliverMainHandoff(); return }
@@ -46,13 +46,14 @@ extension SessionCenter {
         }
     }
 
-    /// 收尾轮歇下来时调(排在用户排队的消息之前):换线程并投交接,排队的消息等交接这一轮结束后发到新线程。
+    /// 收尾轮结束后重新检查线程和后台工作，交接在下次起轮时注入。
     /// 返回是否起了新的一轮。
     func finishPendingMainRotation() -> Bool {
         let main = mainChat
         guard let rotation = main.pendingRotation else { return false }
+        guard !schedulingPaused, !mainContextInFlight, main.isIdle, !main.hasRunningBackgroundWork, main.pendingKernelTurns.isEmpty else { return false }
         main.pendingRotation = nil
-        guard main.isIdle, main.threadID == rotation.thread else { return false }
+        guard main.threadID == rotation.thread else { return false }
         finishMainRotation(from: rotation.thread, handoff: rotation.handoff)
         return main.isBusy
     }

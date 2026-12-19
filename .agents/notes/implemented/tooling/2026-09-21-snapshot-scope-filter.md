@@ -1,5 +1,7 @@
 # 离屏快照按名过滤
 
+Status: implemented
+
 ## Problem
 
 `WAI_SNAPSHOT_DIR` 一跑就是全量四十余张图、约 56 秒，每张都要起离屏窗口再跑 0.4–0.7s

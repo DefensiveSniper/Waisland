@@ -46,7 +46,7 @@ import daily  # noqa: E402  同目录:E1 侧记 + P1-B 每日回顾(daily 不回
 # 多源读取层(sources.py,从本模块拆出控行数):路径常量/三源 reader/合并,名字原样
 # re-export——外部(测试/工具)继续用 rollup.EVENTS / rollup.read_events 等不感知拆分。
 from sources import (  # noqa: E402,F401
-    COMPUTER_EVENTS_DIR, COMPUTER_VERBS, EVENTS, FRAMES_DIR, SKY,
+    COMPUTER_VERBS, EVENTS, FRAMES_DIR, SKY,
     SPEECH_EVENTS, include_computer_events, include_speech_events, parse_ts,
     read_computer_events, read_events, read_skysight_events, read_speech_events,
 )

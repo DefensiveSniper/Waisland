@@ -44,11 +44,12 @@ enum TerminalTools {
     static func call(_ name: String, _ args: [String: Any], island: IslandViewModel?,
                      caller: ChatSession?) async -> EventKitService.Outcome? {
         guard name.hasPrefix("terminal_") else { return nil }
+        guard let caller, caller.role == .main || caller.role == .side || caller.role == .research else { return .fail("当前会话不能操作终端。") }
         guard let panel else { return .fail("主窗口还没就绪,稍后再试。") }
         prune(panel)
         defer { syncCwdSnapshot(panel) }
         do {
-            return .done(try await run(name, args, panel: panel, caller: caller ?? island?.mainChat))
+            return .done(try await run(name, args, panel: panel, caller: caller))
         } catch {
             return .fail(error.localizedDescription)
         }

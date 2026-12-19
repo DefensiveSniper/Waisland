@@ -682,7 +682,7 @@ private final class FileBreadcrumbNSView: FlippedNSView {
     }
 }
 
-private final class BreadcrumbSegmentButton: FlippedNSView {
+private final class BreadcrumbSegmentButton: HoverTrackingNSView {
     let segment: FileBreadcrumbNSView.Segment
     let disabled: Bool
     let action: () -> Void
@@ -690,7 +690,6 @@ private final class BreadcrumbSegmentButton: FlippedNSView {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private let tooltipToken = UUID()
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -743,12 +742,6 @@ private final class BreadcrumbSegmentButton: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateBg()
@@ -862,7 +855,7 @@ private final class FileModeToggleNSView: FlippedNSView {
     }
 }
 
-private final class ModeSegmentButton: FlippedNSView {
+private final class ModeSegmentButton: HoverTrackingNSView {
     let mode: FileTabSession.Mode
     var action: (() -> Void)?
     var isSelected = false {
@@ -871,7 +864,6 @@ private final class ModeSegmentButton: FlippedNSView {
 
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -917,12 +909,6 @@ private final class ModeSegmentButton: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hovering, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hovering = false
             updateAppearance()

@@ -101,8 +101,8 @@ final class SharedAppServerDaemonTests: XCTestCase {
 
         let bridgeA = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
         let bridgeB = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
-        bridgeA.setSessionKey("sess-a", lane: "main")
-        bridgeB.setSessionKey("sess-b", lane: "side")
+        bridgeA.setSessionKey("sess-a", role: .main)
+        bridgeB.setSessionKey("sess-b", role: .side)
 
         async let replyA = collectReply(bridgeA, message: "hello A")
         async let replyB = collectReply(bridgeB, message: "hello B")
@@ -172,8 +172,8 @@ final class SharedAppServerDaemonTests: XCTestCase {
 
         let bridgeA = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
         let bridgeB = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
-        bridgeA.setSessionKey("sess-a", lane: "main")
-        bridgeB.setSessionKey("sess-b", lane: "side")
+        bridgeA.setSessionKey("sess-a", role: .main)
+        bridgeB.setSessionKey("sess-b", role: .side)
         defer {
             if let token = bridgeB.beginShutdown() {
                 AppServerBridge.awaitShutdown(token, grace: 5)
@@ -315,6 +315,14 @@ final class SharedAppServerDaemonTests: XCTestCase {
 
     /// 父回合已结束但派生的子智能体仍在跑时，环境变更不得重启守护进程；子回合结束后才生效。
     func testEnvChangeWaitsForActiveChildSubagentTurnBeforeRestarting() async throws {
+        try await checkDeferredRestart(command: false)
+    }
+
+    func testEnvChangeWaitsForBackgroundCommandAfterTurnEnd() async throws {
+        try await checkDeferredRestart(command: true)
+    }
+
+    private func checkDeferredRestart(command: Bool) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("wai-shared-child-env-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -355,7 +363,14 @@ final class SharedAppServerDaemonTests: XCTestCase {
             *'"method":"turn\\/start"'*)
               tid=$(printf '%s\\n' "$line" | sed -nE 's/.*"threadId":"([^"]+)".*/\\1/p')
               printf '{"id":%s,"result":{"turn":{"id":"T-%s"}}}\\n' "$id" "$id"
-              if printf '%s' "$line" | grep -q 'spawn-child'; then
+              if printf '%s' "$line" | grep -q 'spawn-command'; then
+                printf '{"method":"item/started","params":{"threadId":"%s","turnId":"T-%s","item":{"type":"commandExecution","id":"bg","processId":"31","command":"sleep 1","status":"inProgress"}}}\\n' "$tid" "$id"
+                printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"T-%s"}}}\\n' "$tid" "$id"
+                (
+                  while [ -f "\(childGate.path)" ]; do sleep 0.05; done
+                  printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"T-%s","item":{"type":"commandExecution","id":"bg","processId":"31","command":"sleep 1","status":"completed","exitCode":0}}}\\n' "$tid" "$id"
+                ) &
+              elif printf '%s' "$line" | grep -q 'spawn-child'; then
                 printf '{"method":"item/started","params":{"threadId":"%s","turnId":"T-%s","item":{"type":"collabAgentToolCall","id":"c-1","tool":"spawnAgent","status":"inProgress","receiverThreadIds":["child-1"]}}}\\n' "$tid" "$id"
                 printf '{"method":"thread/started","params":{"thread":{"id":"child-1","parentThreadId":"%s"}}}\\n' "$tid"
                 printf '{"method":"turn/started","params":{"threadId":"child-1","turn":{"id":"CT-1"}}}\\n'
@@ -389,7 +404,7 @@ final class SharedAppServerDaemonTests: XCTestCase {
         }
 
         // A 派生 child-1 后父回合结束，但 child-1 仍在跑。
-        _ = await collectReply(bridgeA, message: "spawn-child")
+        _ = await collectReply(bridgeA, message: command ? "spawn-command" : "spawn-child")
         XCTAssertTrue(bridgeA.hasActiveTurn, "父回合结束但子智能体仍在跑时，bridgeA 仍应视为忙碌")
 
         // 此时改进程级开关并尝试延迟重启与新会话 attach，均不得重启守护进程。
@@ -478,8 +493,8 @@ final class SharedAppServerDaemonTests: XCTestCase {
 
         let mainBridge = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
         let sideBridge = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
-        mainBridge.setSessionKey("main-key", lane: "main")
-        sideBridge.setSessionKey("side-key", lane: "side")
+        mainBridge.setSessionKey("main-key", role: .main)
+        sideBridge.setSessionKey("side-key", role: .side)
         defer {
             sideBridge.shutdown()
             if let token = mainBridge.beginShutdown() { AppServerBridge.awaitShutdown(token, grace: 5) }
@@ -699,8 +714,8 @@ final class SharedAppServerDaemonTests: XCTestCase {
 
         let mainBridge = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
         let sideBridge = AppServerBridge(config: TestAppServer.config(binaryURL: script, root: root))
-        mainBridge.setSessionKey("main-key", lane: "main")
-        sideBridge.setSessionKey("side-key", lane: "side")
+        mainBridge.setSessionKey("main-key", role: .main)
+        sideBridge.setSessionKey("side-key", role: .side)
         defer {
             try? FileManager.default.removeItem(at: pauseGate)
             sideBridge.shutdown()
@@ -1032,7 +1047,7 @@ final class SharedAppServerDaemonTests: XCTestCase {
                     sys.stdout.write(json.dumps({
                         "id": 777,
                         "method": "item/commandExecution/requestApproval",
-                        "params": {"threadId": tid, "command": "echo hi"},
+                        "params": {"threadId": tid, "turnId": f"T-{req_id}", "itemId": "cmd", "command": "echo hi"},
                     }) + "\\n")
                     sys.stdout.flush()
                     continue

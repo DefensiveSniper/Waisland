@@ -223,7 +223,7 @@ final class ReceiptSlotNSView: FlippedNSView {
 
 /// 纯 AppKit 叠牌视图：同一组卡片，收起时顶牌在上、两道牌边在下，展开时铺成一列。点任意一处开合。
 @MainActor
-final class ReceiptDeckNSView: FlippedNSView {
+final class ReceiptDeckNSView: HoverTrackingNSView {
     private var receipts: [CardReceipt] = []
     private var motion: ReceiptDeckMotion?
     private var onToggle: (() -> Void)?
@@ -232,7 +232,6 @@ final class ReceiptDeckNSView: FlippedNSView {
     private let countCapsule = DeckCountCapsuleNSView()
     private var hoverDeck = false
     private var hoverCard: Int?
-    private var tracking: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -346,12 +345,6 @@ final class ReceiptDeckNSView: FlippedNSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
         if hoverDeck, WaiHoverGate.isSuppressed || !isPointerInsideHit {
             hoverDeck = false
             applyDeckLayout(animated: false)
@@ -379,12 +372,11 @@ final class ReceiptDeckNSView: FlippedNSView {
 }
 
 @MainActor
-private final class DeckCardWrapperNSView: FlippedNSView {
+private final class DeckCardWrapperNSView: HoverTrackingNSView {
     private let card = CardReceiptNSView()
     private let highlightLayer = CALayer()
     private let dimLayer = CALayer()
     private var onHover: ((Bool) -> Void)?
-    private var tracking: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -448,16 +440,6 @@ private final class DeckCardWrapperNSView: FlippedNSView {
         highlightLayer.frame = bounds
         dimLayer.frame = bounds
         CATransaction.commit()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {

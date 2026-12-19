@@ -41,8 +41,6 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
     nonisolated(unsafe) private var screenFlushWork: DispatchWorkItem?
     private var fontObserver: Any?
     private var tornDown = false
-    private var commandFinishWaiters: [CheckedContinuation<TerminalRecorder.CommandRecord?, Never>] = []
-    private var screenActivityWaiters: [CheckedContinuation<Void, Never>] = []
     private let logRoot: URL
 
     /// WAI 写进输入行、还没回车的各段;回车前要连起来看是不是提权命令
@@ -96,7 +94,7 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
         screenFlushWork?.cancel()
     }
 
-    static func preview(title: String = "终端", sampleOutput: String) -> TerminalSession {
+    static func preview(sampleOutput: String) -> TerminalSession {
         TerminalSession(
             tabID: UUID(),
             sessionLabel: "s0",
@@ -173,15 +171,12 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
             self.logHandle?.appendCommand(record)
             self.onStateChange?()
         }
-        recorder.onCommandFinish = { [weak self] record in
+        recorder.onCommandFinish = { [weak self] in
             guard let self else { return }
             self.isRunningCommand = self.recorder.isCommandRunning
             self.userTouchedLine = false
             self.flushScreen(sync: false)
             self.updateStateAndIndex()
-            let waiters = self.commandFinishWaiters
-            self.commandFinishWaiters.removeAll()
-            for cont in waiters { cont.resume(returning: record) }
         }
     }
 
@@ -320,36 +315,6 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
         return kind == UInt8(ascii: "[") && "Rcntyu".utf8.contains(last) || data.elementsEqual([0x1B, 0x5B, 0x49]) || data.elementsEqual([0x1B, 0x5B, 0x4F])
     }
 
-    /// 供 `terminal_run` 等待命令完成(收到 D)、进程退出或超时。
-    func waitForCommandCompletion(timeoutSeconds: TimeInterval) async -> TerminalRecorder.CommandRecord? {
-        if !recorder.isCommandRunning || isExited {
-            return lastCommand
-        }
-        return await withCheckedContinuation { continuation in
-            commandFinishWaiters.append(continuation)
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(max(0.05, timeoutSeconds) * 1_000_000_000))
-                guard let self, !self.commandFinishWaiters.isEmpty else { return }
-                let waiters = self.commandFinishWaiters
-                self.commandFinishWaiters.removeAll()
-                for cont in waiters { cont.resume(returning: nil) }
-            }
-        }
-    }
-
-    func waitForOutputActivity(timeoutSeconds: TimeInterval) async {
-        await withCheckedContinuation { continuation in
-            screenActivityWaiters.append(continuation)
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(max(0.05, timeoutSeconds) * 1_000_000_000))
-                guard let self, !self.screenActivityWaiters.isEmpty else { return }
-                let waiters = self.screenActivityWaiters
-                self.screenActivityWaiters.removeAll()
-                for cont in waiters { cont.resume() }
-            }
-        }
-    }
-
     var isBusy: Bool {
         guard !isExited, let process, process.running else { return false }
         if recorder.isCommandRunning { return true }
@@ -480,12 +445,6 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
 
         recorder.finishInterrupted(exitCode: nil)
         let pid = activePID()
-        let waiters = commandFinishWaiters
-        commandFinishWaiters.removeAll()
-        for cont in waiters { cont.resume(returning: nil) }
-        let activity = screenActivityWaiters
-        screenActivityWaiters.removeAll()
-        for cont in activity { cont.resume() }
 
         if pid > 1 {
             terminateProcessGroup(pid: pid, synchronousWait: synchronous)
@@ -583,11 +542,6 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
                 updateStateAndIndex()
                 onStateChange?()
             }
-            if !screenActivityWaiters.isEmpty {
-                let waiters = screenActivityWaiters
-                screenActivityWaiters.removeAll()
-                for cont in waiters { cont.resume() }
-            }
             scheduleScreenFlush()
         }
     }
@@ -603,12 +557,6 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
             flushScreen(sync: false)
             updateStateAndIndex()
             onStateChange?()
-            let waiters = commandFinishWaiters
-            commandFinishWaiters.removeAll()
-            for cont in waiters { cont.resume(returning: lastCommand) }
-            let activity = screenActivityWaiters
-            screenActivityWaiters.removeAll()
-            for cont in activity { cont.resume() }
         }
     }
 

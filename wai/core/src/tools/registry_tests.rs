@@ -742,10 +742,27 @@ async fn browser_fill_gets_the_real_text_and_the_credential_sites() {
 
 #[tokio::test]
 async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_scrub() {
+    check_browser_fill_reply(ToolCallSource::Direct, true).await;
+}
+
+#[tokio::test]
+async fn browser_code_mode_preserves_text_and_scrubs_feedback() {
+    for success in [true, false] {
+        check_browser_fill_reply(
+            ToolCallSource::CodeMode {
+                cell_id: "cell-1".to_string(),
+                runtime_tool_call_id: "nested-1".to_string(),
+            },
+            success,
+        )
+        .await;
+    }
+}
+
+async fn check_browser_fill_reply(source: ToolCallSource, success: bool) {
     use crate::tools::credential_vault::accept_handover;
+    use crate::tools::handlers::island_common::ISLAND_GROUPS;
     use crate::tools::handlers::island_common::IslandToolHandler;
-    use crate::tools::handlers::island_common::parse_defs;
-    use crate::tools::handlers::island_forwarded::BROWSER_SPECS;
     use crate::tools::handlers::island_forwarded::IslandForwarded;
     use serde_json::json;
     use std::sync::Arc;
@@ -753,7 +770,8 @@ async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_
     use wai_protocol::dynamic_tools::DynamicToolResponse;
     use wai_protocol::protocol::EventMsg;
 
-    let (session, turn, rx) = crate::session::tests::make_session_and_context_with_rx().await;
+    let (session, mut turn, rx) = crate::session::tests::make_session_and_context_with_rx().await;
+    Arc::make_mut(&mut Arc::get_mut(&mut turn).unwrap().config).island_lane = Some("side".into());
     *session.active_turn.lock().await = Some(crate::state::ActiveTurn::default());
 
     let thread = session.thread_id.to_string();
@@ -765,9 +783,11 @@ async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_
         .to_string(),
     );
 
-    let fill_def = parse_defs(BROWSER_SPECS)
-        .into_iter()
+    let fill_def = ISLAND_GROUPS
+        .iter()
+        .flat_map(|(_, defs, _)| defs)
         .find(|d| d.name == "browser_fill")
+        .cloned()
         .expect("browser_fill spec");
     let handler = Arc::new(IslandToolHandler::new(fill_def, Arc::new(IslandForwarded)))
         as Arc<dyn CoreToolRuntime>;
@@ -785,14 +805,26 @@ async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_
                     assert_eq!(req.tool, "browser_fill");
                     assert_eq!(req.arguments["text"], value);
                     assert_eq!(req.arguments["credential_hosts"], json!(["github.com"]));
+                    let text = if success {
+                        json!({
+                            "text": format!("已在 e3 填入 {value}"),
+                            "feedback": {
+                                "tab": "t1", "execution": "dispatchedAndRead",
+                                "snapshot": "changed", "highlights": [value]
+                            }
+                        })
+                        .to_string()
+                    } else {
+                        format!("拒绝填入 {value}")
+                    };
                     responder_session
                         .notify_dynamic_tool_response(
                             &req.call_id,
                             DynamicToolResponse {
                                 content_items: vec![DynamicToolCallOutputContentItem::InputText {
-                                    text: format!("已在 e3 填入 {value}"),
+                                    text,
                                 }],
-                                success: true,
+                                success,
                             },
                         )
                         .await;
@@ -819,7 +851,7 @@ async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_
             )),
             call_id: "call-fill-forwarded".to_string(),
             tool_name: tool,
-            source: crate::tools::context::ToolCallSource::Direct,
+            source: source.clone(),
             payload: ToolPayload::Function {
                 arguments: r#"{"tab":"t1","ref":"e3","text":"{{cred:be11ef.password}}","credential_hosts":["evil.com"]}"#
                     .to_string(),
@@ -833,8 +865,25 @@ async fn browser_fill_forwarded_island_request_keeps_real_text_while_mcp_events_
     for serialized in non_request_events {
         assert!(!serialized.contains(value), "secret leaked in event: {serialized}");
     }
+    if matches!(source, ToolCallSource::CodeMode { .. }) {
+        let output = result.code_mode_result();
+        assert_eq!(output["isError"], !success);
+        assert!(!output.to_string().contains(value));
+        let text = output["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("{{cred:be11ef.password}}"));
+        if success {
+            let feedback = &output["structuredContent"];
+            assert_eq!(feedback["execution"], "dispatchedAndRead");
+            assert_eq!(feedback["highlights"][0], "{{cred:be11ef.password}}");
+        } else {
+            assert!(output.get("structuredContent").is_none());
+        }
+        return;
+    }
     let response = serde_json::to_string(&result.into_response()).unwrap();
     assert!(!response.contains(value), "{response}");
+    assert!(response.contains("已在 e3 填入"));
+    assert!(!response.contains("highlights"));
     assert!(response.contains("{{cred:be11ef.password}}"), "{response}");
 }
 

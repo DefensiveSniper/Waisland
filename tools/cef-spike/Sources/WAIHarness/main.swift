@@ -3,6 +3,7 @@
 // 按编号点击、填写前核对输入框所在框与顶层页面的网址、关浏览器不碰宿主窗口、干净退出。
 // 每一步输出一行 `@@<步骤> <json>`;测试页要先起在 127.0.0.1:18761 与 localhost:18762。
 import AppKit
+import Combine
 import SwiftUI
 import CEFBridge
 import Security
@@ -29,9 +30,22 @@ final class Tab: NSObject, WAICEFBrowserDelegate {
         cdp.sendRaw = { [weak self] json in self?.browser?.sendDevTools(json) ?? false }
     }
 
-    nonisolated func cefBrowserDidCreate(_ browser: WAICEFBrowser) {}
+    nonisolated func cefBrowserDidCreate(_ browser: WAICEFBrowser) {
+        Task { @MainActor in
+            cdp.page.didAttach()
+            do {
+                try await cdp.startPage()
+                cdp.page.didSubscribe()
+            } catch {
+                cdp.page.startupFailed(error.localizedDescription)
+                emit("page.start", ["ok": false, "error": error.localizedDescription])
+            }
+        }
+    }
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, addressChanged url: String) {
-        MainActor.assumeIsolated { self.url = url }
+        MainActor.assumeIsolated {
+            self.url = url
+        }
     }
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, titleChanged title: String) {}
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, loadingChanged isLoading: Bool, canGoBack: Bool,
@@ -39,6 +53,7 @@ final class Tab: NSObject, WAICEFBrowserDelegate {
         MainActor.assumeIsolated { self.loading = isLoading }
     }
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, loadFailed url: String, code: Int32, text: String) {
+        MainActor.assumeIsolated { _ = cdp.page.failed(url: url, message: text) }
         emit("loadFailed", ["url": url, "code": code, "text": text])
     }
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, devToolsMessage json: Data) {
@@ -53,6 +68,7 @@ final class Tab: NSObject, WAICEFBrowserDelegate {
     }
     nonisolated func cefBrowserDidClose(_ browser: WAICEFBrowser) {
         MainActor.assumeIsolated {
+            cdp.failAll("标签已关闭")
             closed = true
             onClose?()
         }
@@ -93,7 +109,11 @@ func run(cache: String) async {
     let delegateBefore = NSApp.delegate.map { ObjectIdentifier($0) }
     let menuBefore = NSApp.mainMenu.map { ObjectIdentifier($0) }
     let config = WAICEFRuntimeConfig()
-    config.rootCachePath = cache
+    // 反馈实验会重置站点偏好，只使用本次进程专属的临时缓存。
+    let rounds = ProcessInfo.processInfo.environment["WAI_FEEDBACK_ROUNDS"].flatMap(Int.init)
+    let origin = ProcessInfo.processInfo.environment["WAI_FEEDBACK_ORIGIN"]
+    let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    config.rootCachePath = rounds == nil && origin == nil ? cache : scratch.path
     config.keychainService = "WAIHarness Safe Storage"
     config.keychainAccount = "WAIHarness"
     config.locale = "zh-CN"
@@ -103,6 +123,18 @@ func run(cache: String) async {
                    "delegateSame": NSApp.delegate.map { ObjectIdentifier($0) } == delegateBefore,
                    "mainMenuSame": NSApp.mainMenu.map { ObjectIdentifier($0) } == menuBefore])
     guard started else { exit(2) }
+
+    if origin != nil || rounds != nil {
+        let ok: Bool
+        if let origin { ok = await checkFeedback(origin: origin) }
+        else if let rounds, rounds > 0 { ok = await runFeedbackBenchmark(rounds: rounds) }
+        else { ok = false }
+        WAICEFRuntime.shutdown(withDeadline: 3) {
+            try? FileManager.default.removeItem(at: scratch)
+            exit(ok ? 0 : 1)
+        }
+        return
+    }
 
     // WAI_HARNESS_READ=<网址>:打开真实网页,看 browser_text / browser_snapshot 拿到了什么,并查页面结构(框、shadow DOM、正文在哪)
     if let target = ProcessInfo.processInfo.environment["WAI_HARNESS_READ"] {
@@ -237,17 +269,15 @@ func run(cache: String) async {
     }
 
     // WAI_HARNESS_REPLY=1:网页「回复」那一侧——选区经隔离世界的回报口报上来(不开 Runtime 域)、
-    // 页面自己的脚本看不到回报口、DevTools 点选元素不把点击落到网页上、退出点选后正常点击照旧
+    // 页面自己的脚本看不到回报口、点选元素与框选区域、退出点选后正常点击照旧
     if ProcessInfo.processInfo.environment["WAI_HARNESS_REPLY"] != nil {
         let t = Tab()
         t.browser = WAICEFBrowser(url: "about:blank", delegate: t)
         _ = await waitUntil(5) { t.browser.isCreated }
         let watcher = PageReplyWatcher(cdp: t.cdp)
         var selections: [PageReplyWatcher.Selection?] = []
-        var picked: [PageReplyWatcher.Element] = []
         var moved = 0
         watcher.onSelection = { selections.append($0) }
-        watcher.onPicked = { picked.append($0) }
         watcher.onMoved = { moved += 1 }
         t.browser.loadURL("http://127.0.0.1:18761/main.html")
         _ = await waitUntil(10) { t.url.contains("main.html") && !t.loading }
@@ -346,19 +376,28 @@ func run(cache: String) async {
         await mouse("mousePressed", 700, 500, buttons: 1)
         await mouse("mouseReleased", 700, 500)
         await sleep(0.2)
-        // DevTools 点选:点按钮,网页不该收到这次点击
-        do {
-            try await watcher.startPicking()
-            await mouse("mouseMoved", 120, 60)
-            await sleep(0.2)
-            await mouse("mousePressed", 120, 60, buttons: 1)
-            await mouse("mouseReleased", 120, 60)
-            let gotPick = await waitUntil(3) { !picked.isEmpty }
+        // 滚动后按视口坐标命中按钮，截取同一块区域。
+        _ = await eval("document.body.style.height='3000px'; scrollTo(0,30)")
+        await sleep(0.1)
+        if let hit = await watcher.hit(at: CGPoint(x: 120, y: 30)),
+           let picked = await watcher.describe(hit.node) {
+            let host = t.browser.hostView
+            var resized = false
+            let token = NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification)
+                .sink { note in
+                    guard let view = note.object as? NSView, view.isDescendant(of: host) else { return }
+                    resized = true
+                    emit("captureResize", ["view": String(describing: type(of: view)), "frame": "\(view.frame)"])
+                }
+            let png = await watcher.capture(hit.rect, in: host.bounds.size)
+            token.cancel()
+            let size = png.flatMap { NSImage(data: $0)?.size }
             let label = await eval("document.getElementById('btn').textContent") as? String ?? ""
-            var box: CGRect?
-            if let first = picked.first { box = await watcher.rect(of: first.backendNodeId) }
-            emit("replyPick", ["ok": gotPick, "label": picked.first?.label ?? "", "text": picked.first?.text ?? "",
-                               "rect": box.map { "\($0)" } ?? "", "buttonText": label])
+            emit("replyPick", ["ok": picked.label.contains("Main Button") && hit.rect.minY == 10 && size != nil && !resized,
+                               "label": picked.label, "rect": "\(hit.rect)", "buttonText": label,
+                               "capture": size.map { "\($0)" } ?? ""])
+            _ = await eval("scrollTo(0,0)")
+            await sleep(0.1)
             // 点选刚结束就拖选
             await mouse("mouseMoved", 262, 50)
             await mouse("mousePressed", 262, 50, buttons: 1)
@@ -375,8 +414,8 @@ func run(cache: String) async {
             await sleep(0.3)
             let after = await eval("document.getElementById('btn').textContent") as? String ?? ""
             emit("replyAfterPick", ["ok": after.contains("clicked 2"), "buttonText": after])
-        } catch {
-            emit("replyPick", ["ok": false, "error": error.localizedDescription])
+        } else {
+            emit("replyPick", ["ok": false])
         }
         // 点选之后、换页之前再拖选一次
         selections.removeAll()
@@ -575,6 +614,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 
+WAICEFRuntime.loadFramework()
 let app = WAICEFApplication.shared
 app.setActivationPolicy(.accessory)
 SecKeychainSetUserInteractionAllowed(false)   // 试验不弹钥匙串框:要弹框的读取直接失败

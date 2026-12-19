@@ -76,92 +76,19 @@ impl<T: HttpTransport> ModelsClient<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::AuthProvider;
-    use crate::provider::RetryConfig;
-    use async_trait::async_trait;
-    use wai_client::Request;
-    use wai_client::Response;
-    use wai_client::StreamResponse;
-    use wai_client::TransportError;
+    use crate::endpoint::test_support::CapturingTransport;
+    use crate::endpoint::test_support::DummyAuth;
+    use crate::endpoint::test_support::provider;
     use http::HeaderMap;
-    use http::StatusCode;
     use pretty_assertions::assert_eq;
     use serde_json::json;
     use std::sync::Arc;
-    use std::sync::Mutex;
-    use std::time::Duration;
-
-    #[derive(Clone)]
-    struct CapturingTransport {
-        last_request: Arc<Mutex<Option<Request>>>,
-        body: Arc<ModelsResponse>,
-        etag: Option<String>,
-    }
-
-    impl Default for CapturingTransport {
-        fn default() -> Self {
-            Self {
-                last_request: Arc::new(Mutex::new(None)),
-                body: Arc::new(ModelsResponse { models: Vec::new() }),
-                etag: None,
-            }
-        }
-    }
-
-    #[async_trait]
-    impl HttpTransport for CapturingTransport {
-        async fn execute(&self, req: Request) -> Result<Response, TransportError> {
-            *self.last_request.lock().unwrap() = Some(req);
-            let body = serde_json::to_vec(&*self.body).unwrap();
-            let mut headers = HeaderMap::new();
-            if let Some(etag) = &self.etag {
-                headers.insert(ETAG, etag.parse().unwrap());
-            }
-            Ok(Response {
-                status: StatusCode::OK,
-                headers,
-                body: body.into(),
-            })
-        }
-
-        async fn stream(&self, _req: Request) -> Result<StreamResponse, TransportError> {
-            Err(TransportError::Build("stream should not run".to_string()))
-        }
-    }
-
-    #[derive(Clone, Default)]
-    struct DummyAuth;
-
-    impl AuthProvider for DummyAuth {
-        fn add_auth_headers(&self, _headers: &mut HeaderMap) {}
-    }
-
-    fn provider(base_url: &str) -> Provider {
-        Provider {
-            name: "test".to_string(),
-            base_url: base_url.to_string(),
-            query_params: None,
-            headers: HeaderMap::new(),
-            retry: RetryConfig {
-                max_attempts: 1,
-                base_delay: Duration::from_millis(1),
-                retry_429: false,
-                retry_5xx: true,
-                retry_transport: true,
-            },
-            stream_idle_timeout: Duration::from_secs(1),
-        }
-    }
 
     #[tokio::test]
     async fn appends_client_version_query() {
         let response = ModelsResponse { models: Vec::new() };
 
-        let transport = CapturingTransport {
-            last_request: Arc::new(Mutex::new(None)),
-            body: Arc::new(response),
-            etag: None,
-        };
+        let transport = CapturingTransport::new(serde_json::to_vec(&response).unwrap());
 
         let client = ModelsClient::new(
             transport.clone(),
@@ -176,14 +103,7 @@ mod tests {
 
         assert_eq!(models.len(), 0);
 
-        let url = transport
-            .last_request
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .url
-            .clone();
+        let url = transport.captured_request().url;
         assert_eq!(
             url,
             "https://example.com/api/codex/models?client_version=0.99.0"
@@ -221,11 +141,7 @@ mod tests {
             ],
         };
 
-        let transport = CapturingTransport {
-            last_request: Arc::new(Mutex::new(None)),
-            body: Arc::new(response),
-            etag: None,
-        };
+        let transport = CapturingTransport::new(serde_json::to_vec(&response).unwrap());
 
         let client = ModelsClient::new(
             transport,
@@ -248,11 +164,8 @@ mod tests {
     async fn list_models_includes_etag() {
         let response = ModelsResponse { models: Vec::new() };
 
-        let transport = CapturingTransport {
-            last_request: Arc::new(Mutex::new(None)),
-            body: Arc::new(response),
-            etag: Some("\"abc\"".to_string()),
-        };
+        let mut transport = CapturingTransport::new(serde_json::to_vec(&response).unwrap());
+        transport.headers.insert(ETAG, "\"abc\"".parse().unwrap());
 
         let client = ModelsClient::new(
             transport,

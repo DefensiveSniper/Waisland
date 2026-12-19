@@ -53,10 +53,11 @@ struct LiveRun: Identifiable, Equatable, Codable {
         return outcome == .running && activity != .waiting && now.timeIntervalSince(lastProgressAt) >= limit
     }
 
-    var place: String { "在主会话上跑" }
+    var place: String { "在任务会话中执行" }
 
-    static func jobKey(jobID: String, startedAt: Date) -> String {
-        "job:\(jobID)@\(Int(startedAt.timeIntervalSince1970))"
+    static func jobKey(jobID: String, startedAt: Date, runID: UUID? = nil) -> String {
+        let suffix = runID.map { "#\($0.uuidString)" } ?? ""
+        return "job:\(jobID)@\(Int(startedAt.timeIntervalSince1970))\(suffix)"
     }
 
     /// 卡片第二行:在哪里跑、第几步、正在做什么

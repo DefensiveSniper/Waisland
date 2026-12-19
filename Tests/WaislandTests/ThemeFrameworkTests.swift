@@ -31,6 +31,16 @@ final class ThemeFrameworkTests: XCTestCase {
             .appendingPathComponent("app-desktop/Resources/Themes", isDirectory: true)
     }
 
+    func testSlotLevelRoundTripsAsManifestData() throws {
+        for level in ["off", "subtle", "full"] {
+            let data = Data(#"{"kind":"image","level":"\#(level)"}"#.utf8)
+            let slot = try JSONDecoder().decode(ThemeSlotSpec.self, from: data)
+            XCTAssertEqual(slot.level?.rawValue, level)
+            let encoded = try JSONEncoder().encode(slot)
+            XCTAssertEqual(try JSONDecoder().decode(ThemeSlotSpec.self, from: encoded), slot)
+        }
+    }
+
     func testBuiltInChristmasSleighManifestDecodesAndLoadsAssets() throws {
         let bundled = repoThemesRoot()
         let userDir = tempRoot.appendingPathComponent("user-empty", isDirectory: true)
@@ -43,6 +53,7 @@ final class ThemeFrameworkTests: XCTestCase {
         )
 
         XCTAssertEqual(store.active.id, ResolvedTheme.defaultID)
+        XCTAssertTrue(store.active.slots.isEmpty)
         XCTAssertTrue(store.available.contains { $0.id == "christmas-sleigh" })
 
         store.select("christmas-sleigh")
@@ -50,8 +61,6 @@ final class ThemeFrameworkTests: XCTestCase {
         XCTAssertEqual(theme.id, "christmas-sleigh")
         XCTAssertEqual(theme.name, "圣诞")
         XCTAssertFalse(theme.isDefault)
-        XCTAssertEqual(store.ornamentLevel, .full)
-        XCTAssertTrue(store.isOrnamentActive(for: .full))
         XCTAssertNotNil(theme.aboutIconURL)
         XCTAssertNotNil(store.aboutIconImage(for: "christmas-sleigh"))
         XCTAssertEqual(theme.copy.islandIdleGreeting, "Merry WAI")
@@ -236,6 +245,27 @@ final class ThemeFrameworkTests: XCTestCase {
         XCTAssertEqual(accum.clampedBackHeight, 28)
         XCTAssertEqual(accum.clampedLedgeHeight, 14)
         XCTAssertEqual(accum.clampedLedgeLip, 6)
+    }
+
+    func testTaskDockSheenIsIndependentPerCard() throws {
+        let first = TaskDockChrome()
+        let second = TaskDockChrome()
+        let layer = CALayer()
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 76)
+        first.install(on: layer)
+        second.install(on: CALayer())
+        first.layout(in: bounds)
+        first.restartSheen(in: bounds)
+        let host = try XCTUnwrap(layer.sublayers?.first)
+        XCTAssertEqual(host.frame, bounds)
+        XCTAssertEqual(host.sublayers?.map { $0.frame.width }, [180, 140])
+        XCTAssertTrue(first.isSheenAnimating)
+        XCTAssertFalse(second.isSheenAnimating)
+        second.restartSheen(in: bounds)
+        first.stopSheen()
+        XCTAssertFalse(first.isSheenAnimating)
+        XCTAssertTrue(second.isSheenAnimating)
+        second.stopSheen()
     }
 
     func testAmbientBurstStartsHiddenOnColdLaunch() {

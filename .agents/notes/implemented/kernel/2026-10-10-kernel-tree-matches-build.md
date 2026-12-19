@@ -1,5 +1,7 @@
 # 内核源码树与实际编译、装载面对齐
 
+Status: implemented
+
 ## Problem
 
 `wai/` 里曾有一批文件和声明不参与任何编译或装载：模块树之外的源文件、没有 `include_str!`
@@ -43,6 +45,17 @@
 MCP 进程内传输的入口，属于暂无消费者的通用机制。`wai-api` 的 `probe_handshake` 随
 Responses-over-WebSocket 一并保留。`GuardianReviewSessionManager::trunk_rollout_path` 标为 `#[cfg(test)]`。
 
+## 裁剪边界
+
+判断一个 crate 是否可移除，需要核对出货二进制的 normal/build 依赖、测试与示例的 dev 依赖、协议导出和跨语言调用。修改成员时同步核对工作区依赖、锁文件和配置 Schema。共用构建目录比较两个工作树时，要先确认产物对应的源码版本。
+
+- 单文件读取和分层配置共用 `wai_config::parse_mcp_servers` 解析 MCP 服务。配置来源和分层规则仍由调用方决定。
+- 实时审查事件共用 `wai_core::review_format::render_review_output_text` 生成展示文本。历史事件回放保留协议层的转换规则。
+- app-server 的 v2 测试在套件内共用模拟提供商配置和内存线程存储清理逻辑，存储标识按测试隔离。
+- 独立库的范围见[内核抽取与编译范围](2026-12-15-memory-extraction-and-kernel-scope.md)。test-binary-support、utils/cargo-bin 由测试使用。Responses WebSocket 是内核能力，桌面提供商的线程开关单独管理。
+- WAI 的模型身份来自用户选定的提供商。保留网关鉴权和协议错误的处理边界，避免引入独立云账户登录、反馈上传或默认遥测出口。analytics 的本地事实由学习管线消费。
+- 内置技能的安装目录与扫描目录必须使用同一个 WAI 数据根。验证安装要看 WAI 实际能否发现技能，在其他工具的主目录写入成功不足以证明安装完成。
+
 ## Alternatives considered
 
 - **保持现状**：最有力的理由是零风险，且与上游的 diff 更小。不采用的原因是 fork 已深度分叉，
@@ -57,6 +70,5 @@ Responses-over-WebSocket 一并保留。`GuardianReviewSessionManager::trunk_rol
 ## Consequences
 
 - `cargo check --workspace` 零警告；`--all-targets` 通过。
-- `[workspace.dependencies]` 里的 `wai-agent-graph-store`、`wai-utils-sleep-inhibitor`、
-  `wai-app-server` 以及 `openssl-sys`、`icu_provider` 属于有意保留。
+- `[workspace.dependencies]` 里的 `wai-app-server` 以及 `openssl-sys`、`icu_provider` 属于有意保留。
 - 已落地的 SQL 迁移与旧配置键的忽略垫片不在此范围。

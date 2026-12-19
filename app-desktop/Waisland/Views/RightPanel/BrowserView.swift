@@ -36,6 +36,7 @@ final class BrowserSession: NSObject, ObservableObject {
     /// 右键「回复」发往哪个界面
     weak var replySurface: SurfaceState?
     let isPopup: Bool
+    var agentInput = false
 
     /// 浏览器本体;第一次显示或 WAI 要用时才建(那时才起内核)。建好后视图要挂进面板,所以要发布。
     @Published private(set) var browser: WAICEFBrowser?
@@ -60,6 +61,7 @@ final class BrowserSession: NSObject, ObservableObject {
         browser = popup
         isLoading = true
         if let url, url != RightPanelTab.blankPage {
+            cdp.page.requested(url.absoluteString)
             requestedURL = url
             address = BrowserAddress.displayString(for: url)
         }
@@ -97,33 +99,58 @@ final class BrowserSession: NSObject, ObservableObject {
                 return
             }
         }
-        guard let browser else {
-            initialURL = url   // 内核还没起:等 startIfNeeded 再加载
+        if url != RightPanelTab.blankPage { cdp.page.requested(url.absoluteString) }
+        // 先建立事件订阅，再让 CEF 发出首次请求。
+        guard let browser, cdp.page.subscribed || cdp.page.startupError != nil else {
+            initialURL = url
             return
         }
+        initialURL = nil
         browser.loadURL(url.absoluteString)
     }
 
     func submitAddress() {
-        guard let parsed = BrowserAddress.parse(address) else {
-            notice = "认不出这个地址，请输入网址或本地路径"
+        agentInput = false
+        guard let url = BrowserAddress.addressBarURL(address) else {
+            notice = "请输入搜索词、有效网址或本地路径"
             return
         }
-        load(parsed.url)
+        load(url)
     }
 
     func startDownload(_ url: URL) { browser?.startDownload(url.absoluteString) }
 
-    func goBack() { browser?.goBack() }
-    func goForward() { browser?.goForward() }
+    func goBack() {
+        guard canGoBack else { return }
+        notice = nil
+        cdp.page.requested()
+        browser?.goBack()
+    }
+
+    func goForward() {
+        guard canGoForward else { return }
+        notice = nil
+        cdp.page.requested()
+        browser?.goForward()
+    }
+
+    func reload() {
+        guard currentURL != nil else {
+            if let requestedURL { load(requestedURL) }
+            else { notice = "当前标签没有可重新加载的网址" }
+            return
+        }
+        notice = nil
+        cdp.page.requested(currentURL?.absoluteString)
+        browser?.reload()
+    }
 
     func reloadOrStop() {
+        agentInput = false
         if isLoading {
             browser?.stopLoad()
-        } else if currentURL != nil {
-            browser?.reload()
-        } else if let requestedURL {
-            load(requestedURL)
+        } else {
+            reload()
         }
     }
 
@@ -183,7 +210,33 @@ final class BrowserSession: NSObject, ObservableObject {
 extension BrowserSession: WAICEFBrowserDelegate {
     nonisolated func cefBrowserDidCreate(_ browser: WAICEFBrowser) {
         MainActor.assumeIsolated {
-            _ = Task { await reply.watcher?.install() }
+            cdp.page.didAttach()
+            browser.hostView.onUserInput = { [weak self] in self?.agentInput = false }
+            startFeedback(browser)
+        }
+    }
+
+    func retryFeedbackIfNeeded() {
+        guard let browser, cdp.page.startupError != nil, !tornDown else { return }
+        cdp.page.retryStartup()
+        startFeedback(browser)
+    }
+
+    private func startFeedback(_ browser: WAICEFBrowser) {
+        Task { @MainActor in
+            do {
+                try await cdp.startPage()
+                cdp.page.didSubscribe()
+            } catch {
+                cdp.page.startupFailed(error.localizedDescription)
+            }
+            guard !tornDown else { return }
+            // 自动化订阅失败须唤醒工具，用户仍能通过地址栏浏览网页。
+            if let url = initialURL {
+                initialURL = nil
+                browser.loadURL(url.absoluteString)
+            }
+            if cdp.page.subscribed { await reply.watcher?.install() }
         }
     }
 
@@ -222,12 +275,17 @@ extension BrowserSession: WAICEFBrowserDelegate {
 
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, loadFailed url: String, code: Int32, text: String) {
         MainActor.assumeIsolated {
-            notice = BrowserSession.describeLoadError(code: Int(code), text: text)
+            let error = BrowserSession.describeLoadError(code: Int(code), text: text)
+            if cdp.page.failed(url: url, message: error) || cdp.page.startupError != nil { notice = error }
         }
     }
 
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, devToolsMessage json: Data) {
-        MainActor.assumeIsolated { cdp.handle(json) }
+        MainActor.assumeIsolated {
+            let previous = cdp.page.loadError
+            cdp.handle(json)
+            if let error = cdp.page.loadError, previous != error { notice = error }
+        }
     }
 
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, downloadUpdated download: WAICEFDownload) {
@@ -288,6 +346,9 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
     private let reloadBtn: WaiIconButton
     private let addressContainer = BrowserAddressBoxView()
     private let addressField = BrowserAddressField()
+    private let addressIcon = NSImageView()
+    private let suggestions = BrowserSuggestionPanel(frame: .zero)
+    private var outsideClick: Any?
     private let externalBtn: WaiIconButton
     private let pickBtn: WaiIconButton
     private let historyBtn: WaiIconButton
@@ -310,13 +371,19 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         forwardBtn = WaiIconButton(symbol: "chevron.right", help: "前进", pointSize: 15, side: side)
         reloadBtn = WaiIconButton(symbol: "arrow.clockwise", help: "刷新", pointSize: 15, side: side)
         externalBtn = WaiIconButton(symbol: "arrow.up.right.square", help: "在默认浏览器中打开", pointSize: 15.5, side: side)
-        pickBtn = WaiIconButton(symbol: "cursorarrow.rays", help: "选取元素", pointSize: 16, side: side)
+        pickBtn = WaiIconButton(symbol: "cursorarrow.rays", help: "点击选取元素或拖动框选区域", pointSize: 16, side: side)
         historyBtn = WaiIconButton(symbol: "clock.arrow.circlepath", help: "历史记录", pointSize: 15, side: side)
         downloadsBtn = WaiIconButton(symbol: "arrow.down.circle", help: "下载", pointSize: 15, side: side)
         super.init(frame: .zero)
 
-        backBtn.action = { [weak session] in session?.goBack() }
-        forwardBtn.action = { [weak session] in session?.goForward() }
+        backBtn.action = { [weak session] in
+            session?.agentInput = false
+            session?.goBack()
+        }
+        forwardBtn.action = { [weak session] in
+            session?.agentInput = false
+            session?.goForward()
+        }
         reloadBtn.action = { [weak session] in session?.reloadOrStop() }
         externalBtn.action = { [weak session] in session?.openInDefaultBrowser() }
         pickBtn.action = { [weak session] in session?.reply.togglePicking() }
@@ -327,14 +394,12 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         clipsToBounds = true
         addressContainer.wantsLayer = true
         addressContainer.clipsToBounds = true
-        addressContainer.layer?.cornerRadius = 7
-        addressContainer.layer?.cornerCurve = .continuous
-        addressContainer.layer?.backgroundColor = RightPanelNSInk.fieldFill.cgColor
-        addressContainer.layer?.borderWidth = 1
-        addressContainer.layer?.borderColor = RightPanelNSInk.fieldBorder.cgColor
+        addressContainer.layer?.cornerRadius = side / 2
         addressContainer.targetField = addressField
+        addressIcon.imageScaling = .scaleProportionallyDown
+        addressIcon.contentTintColor = RightPanelNSInk.icon
+        addressContainer.addSubview(addressIcon)
 
-        addressField.stringValue = session.address
         addressField.isEditable = true
         addressField.isSelectable = true
         addressField.isBordered = false
@@ -345,15 +410,22 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         addressField.lineBreakMode = .byClipping
         addressField.cell?.isScrollable = true
         addressField.cell?.wraps = false
-        addressField.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        addressField.font = .systemFont(ofSize: 13)
         addressField.textColor = RightPanelNSInk.text
-        addressField.placeholderAttributedString = NSAttributedString(string: "网址或本地路径", attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
-            .foregroundColor: NSColor.placeholderTextColor,
-        ])
-        addressField.setAccessibilityLabel("网址或本地路径")
+        addressField.placeholderString = "Google 搜索或输入网址"
+        addressField.setAccessibilityLabel("Google 搜索、网址或本地路径")
         addressField.delegate = self
-        addressField.onFocus = { [weak session] in session?.isEditingAddress = true }
+        addressField.onFocus = { [weak self] in
+            self?.session.isEditingAddress = true
+            self?.syncAddress()
+        }
+        suggestions.onLayoutChanged = { [weak self] in self?.needsLayout = true }
+        suggestions.onChoose = { [weak self] url in
+            guard let self else { return }
+            session.agentInput = false
+            session.load(url)
+            finishAddressSubmission()
+        }
         addressContainer.addSubview(addressField)
 
         toolbar.addSubview(backBtn)
@@ -372,6 +444,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
             let overlay = PageReplyOverlayNSView(reply: session.reply,
                                                  source: { [weak session] in session?.replySource ?? "" },
                                                  surface: surface)
+            overlay.picker?.webHost = cefHostContainer
             stageContainer.addSubview(overlay)
             replyOverlay = overlay
         }
@@ -381,6 +454,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         addSubview(toolbarDivider)
         addSubview(stageContainer)
         addSubview(footerView)
+        addSubview(suggestions)
 
         session.replySurface = surface
         session.startIfNeeded()
@@ -389,6 +463,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         }
 
         bindSession()
+        syncAddress()
         syncAll()
     }
 
@@ -396,6 +471,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func panelTabWillHide() {
+        dismissSuggestions()
         session.reply.viewHidden()
         replyOverlay?.pauseForHide()
         if session.browser?.hostView.superview === cefHostContainer {
@@ -417,6 +493,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
     }
 
     deinit {
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
         let host = cefHostContainer
         let ses = session
         Task { @MainActor in
@@ -427,13 +504,14 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
     }
 
     private func bindSession() {
-        session.$address.receive(on: DispatchQueue.main).sink { [weak self] text in
-            guard let self else { return }
-            let editor = self.addressField.currentEditor() as? NSTextView
-            if self.addressField.stringValue != text, editor?.hasMarkedText() != true {
-                self.addressField.stringValue = text
-            }
+        session.$address.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.syncAddress()
         }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
+            .sink { [weak self] note in
+                guard let self, note.object as? NSWindow === self.window else { return }
+                self.dismissSuggestions()
+            }.store(in: &cancellables)
 
         session.$currentURL.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.syncAll() }.store(in: &cancellables)
         session.$canGoBack.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.syncToolbar() }.store(in: &cancellables)
@@ -471,7 +549,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         externalBtn.isEnabled = session.displayedURL != nil
         pickBtn.isEnabled = session.currentURL != nil || session.isPopup
         pickBtn.isActive = session.reply.picking
-        pickBtn.helpText = session.reply.picking ? "退出选取" : "选取元素"
+        pickBtn.helpText = session.reply.picking ? "退出选取" : "点击选取元素或拖动框选区域"
     }
 
     private func syncFooter() {
@@ -525,7 +603,11 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         let addrW = max(40, rightX - x)
         addressContainer.frame = NSRect(x: x, y: cy, width: addrW, height: side)
         let fieldH = min(side, addressField.fittedHeight)
-        addressField.frame = NSRect(x: 10, y: floor((side - fieldH) / 2), width: max(0, addrW - 20), height: fieldH)
+        addressIcon.isHidden = addrW < 90
+        addressIcon.frame = NSRect(x: 10, y: floor((side - 15) / 2), width: 15, height: 15)
+        let inset: CGFloat = addressIcon.isHidden ? 10 : 32
+        addressField.frame = NSRect(x: inset, y: floor((side - fieldH) / 2), width: max(0, addrW - inset - 11), height: fieldH)
+        suggestions.place(below: addressContainer.frame, in: bounds)
 
         toolbarDivider.frame = NSRect(x: 0, y: tbH, width: w, height: 1)
 
@@ -545,24 +627,73 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         }
     }
 
-    // MARK: NSTextFieldDelegate
+    // MARK: 地址栏
+
+    private func syncAddress() {
+        let editing = session.isEditingAddress
+        let url = session.displayedURL
+        let symbol = editing || url == nil ? "magnifyingglass" : (url?.isFileURL == true ? "doc" : "globe")
+        addressIcon.image = waiSymbolImage(symbol, pointSize: 13, weight: .medium)
+        addressContainer.layer?.backgroundColor = (editing ? DeskNSInk.sidebar : RightPanelNSInk.fieldFill).cgColor
+        addressContainer.layer?.borderWidth = editing ? 1.5 : 0
+        addressContainer.layer?.borderColor = WaiNSInk.running.cgColor
+        guard (addressField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        var text = session.address
+        if !editing, let url, url.absoluteString == text, text.hasPrefix("https://"), url.user == nil {
+            text.removeFirst("https://".count)
+            if url.path == "/", url.query == nil, url.fragment == nil, text.hasSuffix("/") { text.removeLast() }
+        }
+        if addressField.stringValue != text { addressField.stringValue = text }
+    }
+
+    private func dismissSuggestions() {
+        suggestions.dismiss()
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        outsideClick = nil
+    }
 
     func controlTextDidChange(_ obj: Notification) {
         session.address = addressField.stringValue
+        guard let editor = addressField.currentEditor() as? NSTextView, !editor.hasMarkedText(),
+              !session.address.isEmpty else { dismissSuggestions(); return }
+        suggestions.update(session.address, history: BrowserHistory.shared.entries)
+        // 工具栏按钮不一定改变第一响应者，点击地址栏与候选框以外的位置也要撤销请求。
+        guard outsideClick == nil else { return }
+        outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            let point = convert(event.locationInWindow, from: nil)
+            if event.window !== window || (!addressContainer.frame.contains(point) &&
+                (suggestions.isHidden || !suggestions.frame.contains(point))) {
+                dismissSuggestions()
+            }
+            return event
+        }
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
+        dismissSuggestions()
         session.isEditingAddress = false
+        syncAddress()
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        if textView.hasMarkedText() { return false }
-        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
-        session.submitAddress()
+    private func finishAddressSubmission() {
+        dismissSuggestions()
         if session.notice == nil {
             session.isEditingAddress = false
             addressField.window?.makeFirstResponder(nil)
         }
+        syncAddress()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if textView.hasMarkedText() { return false }
+        if suggestions.handle(selector) {
+            if selector == #selector(NSResponder.cancelOperation(_:)) { dismissSuggestions() }
+            return true
+        }
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        session.submitAddress()
+        finishAddressSubmission()
         return true
     }
 }
@@ -579,7 +710,7 @@ private final class BrowserAddressBoxView: FlippedNSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let targetField, let window else { return }
-        if window.firstResponder !== targetField.currentEditor() {
+        if targetField.currentEditor() == nil {
             window.makeFirstResponder(targetField)
         }
     }
@@ -598,16 +729,15 @@ private final class BrowserAddressField: NSTextField {
     }
 
     override func becomeFirstResponder() -> Bool {
-        let ok = super.becomeFirstResponder()
-        if ok { onFocus?() }
-        return ok
+        onFocus?()
+        return super.becomeFirstResponder()
     }
 }
 
 private final class BrowserBlankPlaceholderNSView: FlippedNSView {
     private let watermarkView = ThemeSlotNSView(slotID: .rightPanelEmptyAndTabs)
     private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "在上方输入网址或本地文件路径，回车打开")
+    private let label = NSTextField(labelWithString: "在上方用 Google 搜索，或打开网址和本地文件")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

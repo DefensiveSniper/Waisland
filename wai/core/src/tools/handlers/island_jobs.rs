@@ -30,8 +30,7 @@ use super::island_common::IslandGroup;
 use super::island_common::IslandResult;
 use super::island_common::wai_home;
 use super::island_spaces;
-
-pub(crate) const SPECS: &str = include_str!("island_specs/jobs.json");
+use super::island_policy::Role;
 
 /// 间隔上限:一年。
 const MAX_INTERVAL_MINUTES: i64 = 525_600;
@@ -282,6 +281,34 @@ impl JobSchedule {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JobModel {
+    model: String,
+    effort: String,
+    wire_api: String,
+    #[serde(rename = "providerID", skip_serializing_if = "Option::is_none")]
+    provider_id: Option<uuid::Uuid>,
+    #[serde(rename = "baseURL")]
+    base_url: String,
+}
+
+#[derive(Deserialize)]
+struct JobModels {
+    created: JobModel,
+    selected: Option<JobModel>,
+}
+
+// 桌面端按调用会话解析网关和协议，工具参数只允许指定模型名。
+async fn job_models(caller: &Caller, tool: &str, raw: &JsonValue) -> Result<JobModels, String> {
+    let model = match raw.get("model") {
+        None => "",
+        Some(value) => value.as_str().ok_or("model 必须是字符串")?.trim(),
+    };
+    let reply = caller.forward(tool, &json!({"model": model})).await?;
+    serde_json::from_str(&reply).map_err(|_| "无法读取调用会话的模型配置".into())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ScheduledJob {
     pub(crate) id: String,
@@ -290,6 +317,8 @@ pub(crate) struct ScheduledJob {
     pub(crate) constraints: JobConstraints,
     pub(crate) prompt: String,
     pub(crate) scratch: String,
+    created_model: Option<JobModel>,
+    selected_model: Option<JobModel>,
     pub(crate) enabled: bool,
     /// ISO 8601(UTC,不带小数秒)
     pub(crate) schedule_updated_at: Option<String>,
@@ -297,6 +326,7 @@ pub(crate) struct ScheduledJob {
     pub(crate) last_run_at: Option<String>,
     pub(crate) completed_at: Option<String>,
     pub(crate) last_result: Option<String>,
+    last_run: Option<JsonValue>,
     /// 绑定的空间编号:任务轮写这个空间的 `data/`(岛在运行时往提示词前补空间目录与约定)。空串不写进文件。
     pub(crate) space: String,
     /// 上报:true = 跑出结果交给主会话转告;false = 只记在首页。缺省 true,为 true 时不写进文件。
@@ -314,6 +344,8 @@ struct RawScheduledJob {
     prompt: String,
     #[serde(default)]
     scratch: String,
+    created_model: Option<JobModel>,
+    selected_model: Option<JobModel>,
     #[serde(default = "enabled_by_default")]
     enabled: bool,
     #[serde(default)]
@@ -326,6 +358,8 @@ struct RawScheduledJob {
     completed_at: Option<String>,
     #[serde(default)]
     last_result: Option<String>,
+    #[serde(default)]
+    last_run: Option<JsonValue>,
     #[serde(default)]
     space: String,
     #[serde(default = "enabled_by_default")]
@@ -342,6 +376,10 @@ struct WireScheduledJob<'a> {
     constraints: &'a JobConstraints,
     prompt: &'a str,
     scratch: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created_model: &'a Option<JobModel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selected_model: &'a Option<JobModel>,
     enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     schedule_updated_at: &'a Option<String>,
@@ -353,6 +391,8 @@ struct WireScheduledJob<'a> {
     completed_at: &'a Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_result: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_run: &'a Option<JsonValue>,
     #[serde(skip_serializing_if = "str::is_empty")]
     space: &'a str,
     #[serde(skip_serializing_if = "is_true")]
@@ -381,12 +421,15 @@ impl<'de> Deserialize<'de> for ScheduledJob {
             constraints,
             prompt: raw.prompt,
             scratch: raw.scratch,
+            created_model: raw.created_model,
+            selected_model: raw.selected_model,
             enabled: raw.enabled,
             schedule_updated_at: raw.schedule_updated_at,
             last_scheduled_run_at: raw.last_scheduled_run_at,
             last_run_at: raw.last_run_at,
             completed_at: raw.completed_at,
             last_result: raw.last_result,
+            last_run: raw.last_run,
             space: raw.space,
             report: raw.report,
         })
@@ -402,12 +445,15 @@ impl Serialize for ScheduledJob {
             constraints: &self.constraints,
             prompt: &self.prompt,
             scratch: &self.scratch,
+            created_model: &self.created_model,
+            selected_model: &self.selected_model,
             enabled: self.enabled,
             schedule_updated_at: &self.schedule_updated_at,
             last_scheduled_run_at: &self.last_scheduled_run_at,
             last_run_at: &self.last_run_at,
             completed_at: &self.completed_at,
             last_result: &self.last_result,
+            last_run: &self.last_run,
             space: &self.space,
             report: &self.report,
         }
@@ -1110,20 +1156,36 @@ impl JobStore {
         })
     }
 
-    /// 删掉绑定到某个空间的全部任务,返回删掉的那些。
-    pub(crate) fn remove_bound_to(&self, space: &str) -> Vec<ScheduledJob> {
+    /// 持有调度文件锁直到空间移入废纸篓，避免检查后又启动绑定任务。
+    pub(crate) fn remove_space(
+        &self,
+        space: &str,
+        trash: impl FnOnce() -> Result<String, String>,
+    ) -> Result<(String, Vec<ScheduledJob>), String> {
         self.locked(|| {
             let (jobs, unparseable) = match self.load_state() {
                 LoadState::Loaded { jobs, unparseable } => (jobs, unparseable),
-                LoadState::Missing | LoadState::Corrupted(_) => return Vec::new(),
+                LoadState::Missing => return Ok((trash()?, Vec::new())),
+                LoadState::Corrupted(msg) => return Err(msg),
             };
             let (removed, kept): (Vec<_>, Vec<_>) =
                 jobs.into_iter().partition(|j| j.space == space);
-            if !removed.is_empty() {
-                let _ = self.write_snapshot(&kept, &unparseable);
+            for job in &removed {
+                Self::ensure_inactive(job)?;
             }
-            removed
+            let dest = trash()?;
+            if !removed.is_empty() {
+                self.write_snapshot(&kept, &unparseable)?;
+            }
+            Ok((dest, removed))
         })
+    }
+
+    fn ensure_inactive(job: &ScheduledJob) -> Result<(), String> {
+        if job.last_run.as_ref().is_some_and(|run| run["status"] == "running") {
+            return Err(format!("请先停止正在运行的任务「{}」", job.title));
+        }
+        Ok(())
     }
 
     fn remove_checked(&self, id: &str) -> Result<bool, String> {
@@ -1137,6 +1199,9 @@ impl JobStore {
                     ));
                 }
             };
+            for job in jobs.iter().filter(|job| job.id == id) {
+                Self::ensure_inactive(job)?;
+            }
             let before = jobs.len() + unparseable.len();
             jobs.retain(|j| j.id != id);
             unparseable.retain(|b| b.id() != Some(id));
@@ -1203,10 +1268,25 @@ impl IslandJobs {
 impl IslandGroup for IslandJobs {
     async fn call(&self, name: &str, args: &JsonValue, caller: &Caller) -> IslandResult {
         let a = Args(args);
+        let own = if caller.role == Some(Role::Job) {
+            let id = caller.job_id().ok_or("当前线程未绑定定时任务")?;
+            match name {
+                "jobs_list" => {}
+                "jobs_update"
+                    if a.raw_str("id").as_deref() == Some(id) && args["scratch"].is_string() =>
+                {
+                    check_keys(args, &["id", "scratch"], name)?;
+                }
+                _ => return Err("任务轮只能查询自身或更新自己的 scratch".into()),
+            }
+            Some(id)
+        } else {
+            None
+        };
         match name {
-            "jobs_list" => self.list(),
-            "jobs_add" => self.add(&a, args),
-            "jobs_update" => self.update(&a, args),
+            "jobs_list" => self.list(own),
+            "jobs_add" => self.add(&a, args, caller).await,
+            "jobs_update" => self.update(&a, args, caller).await,
             "jobs_remove" => self.remove(&a),
             // 要让主会话起一轮,只有岛能做。
             "jobs_run" => caller.forward(name, args).await,
@@ -1420,7 +1500,7 @@ fn parse_i32_array(val: Option<&JsonValue>, field: &str) -> Result<Vec<i32>, Str
 }
 
 impl IslandJobs {
-    fn list(&self) -> IslandResult {
+    fn list(&self, own: Option<&str>) -> IslandResult {
         let (jobs, broken) = match self.store.load_state() {
             LoadState::Missing => (Vec::new(), Vec::new()),
             LoadState::Loaded { jobs, unparseable } => (jobs, unparseable),
@@ -1431,6 +1511,7 @@ impl IslandJobs {
         let now = Local::now();
         let mut rows: Vec<JsonValue> = jobs
             .into_iter()
+            .filter(|job| own.is_none_or(|id| job.id == id))
             .map(|job| {
                 let next_run = job
                     .next_fire_local(now)
@@ -1459,17 +1540,25 @@ impl IslandJobs {
                 if let Some(t) = job.completed_at {
                     row["completed_at"] = json!(t);
                 }
+                if let Some(run) = job.last_run {
+                    row["last_run"] = run;
+                }
                 if let Some(r) = job.last_result {
                     row["last_result"] = json!(r);
                 }
                 if !job.space.is_empty() {
                     row["space"] = json!(job.space);
                 }
+                if let Some(model) = job.selected_model.as_ref().or(job.created_model.as_ref()) {
+                    row["model"] = json!(model.model);
+                    row["effort"] = json!(model.effort);
+                    row["wire_api"] = json!(model.wire_api);
+                }
                 row["report"] = json!(job.report);
                 sort_keys(row)
             })
             .collect();
-        rows.extend(broken.iter().map(|b| {
+        rows.extend(broken.iter().filter(|_| own.is_none()).map(|b| {
             json!({
                 "id": b.id(),
                 "title": b.raw.get("title"),
@@ -1479,7 +1568,7 @@ impl IslandJobs {
         Ok(serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_string()))
     }
 
-    fn add(&self, a: &Args<'_>, raw: &JsonValue) -> IslandResult {
+    async fn add(&self, a: &Args<'_>, raw: &JsonValue, caller: &Caller) -> IslandResult {
         let (Some(title), Some(prompt)) = (a.str("title"), a.str("prompt")) else {
             return Err("title / prompt 不能为空。".to_string());
         };
@@ -1492,6 +1581,7 @@ impl IslandJobs {
                 "schedule",
                 "constraints",
                 "space",
+                "model",
                 "report",
             ],
             "jobs_add",
@@ -1510,6 +1600,7 @@ impl IslandJobs {
             Some(id) => self.checked_space(&id)?,
             None => String::new(),
         };
+        let models = job_models(caller, "jobs_add", raw).await?;
         let now_iso = now_utc_iso();
         let job = ScheduledJob {
             id: slug(&title),
@@ -1518,12 +1609,15 @@ impl IslandJobs {
             constraints,
             prompt,
             scratch: String::new(),
+            created_model: Some(models.created),
+            selected_model: models.selected,
             enabled: true,
             schedule_updated_at: Some(now_iso),
             last_scheduled_run_at: None,
             last_run_at: None,
             completed_at: None,
             last_result: None,
+            last_run: None,
             space,
             report: a.bool("report").unwrap_or(true),
         };
@@ -1546,7 +1640,7 @@ impl IslandJobs {
         ))
     }
 
-    fn update(&self, a: &Args<'_>, raw: &JsonValue) -> IslandResult {
+    async fn update(&self, a: &Args<'_>, raw: &JsonValue, caller: &Caller) -> IslandResult {
         let Some(id) = a.raw_str("id").filter(|s| !s.is_empty()) else {
             return Err("缺 id。".to_string());
         };
@@ -1564,6 +1658,7 @@ impl IslandJobs {
                 "scratch",
                 "enabled",
                 "space",
+                "model",
                 "report",
             ],
             "jobs_update",
@@ -1608,7 +1703,23 @@ impl IslandJobs {
         };
 
         let now_iso = now_utc_iso();
+        let selection = if raw.get("model").is_some() {
+            Some(job_models(caller, "jobs_update", raw).await?.selected)
+        } else {
+            None
+        };
         let ok = self.store.update_checked(&id, |job| {
+            if let Some(mut selected) = selection {
+                // 只换模型时沿用任务的协议和强度，避免改用编辑会话的配置。
+                if let (Some(next), Some(current)) = (
+                    selected.as_mut(),
+                    job.selected_model.as_ref().or(job.created_model.as_ref()),
+                ) {
+                    next.wire_api.clone_from(&current.wire_api);
+                    next.effort.clone_from(&current.effort);
+                }
+                job.selected_model = selected;
+            }
             let now = Local::now();
             let before = job.clone();
             if let Some(t) = a.str("title") {

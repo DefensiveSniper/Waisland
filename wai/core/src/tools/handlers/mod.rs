@@ -10,6 +10,7 @@ pub(crate) mod island_forwarded;
 pub(crate) mod island_jobs;
 pub(crate) mod island_memory;
 pub(crate) mod island_notify;
+pub(crate) mod island_policy;
 pub(crate) mod island_session_memory;
 pub(crate) mod island_skills;
 pub(crate) mod extension_tools;

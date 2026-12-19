@@ -99,6 +99,7 @@ pub use hook_config::MatcherGroup;
 pub use host_name::host_name;
 pub use mcp_edit::ConfigEditsBuilder;
 pub use mcp_edit::load_global_mcp_servers;
+pub use mcp_edit::parse_mcp_servers;
 pub use mcp_types::AppToolApproval;
 pub use mcp_types::DEFAULT_MCP_SERVER_ENVIRONMENT_ID;
 pub use mcp_types::McpServerConfig;

@@ -143,7 +143,7 @@ pub(crate) fn spawn_exit_watcher(
             .unified_exec_manager
             .claim_exit_report(process_id, &process)
             .await;
-        let report = match &claim {
+        let mut report = match &claim {
             Some(claim) => {
                 let output = resolve_aggregated_output(&transcript, String::new()).await;
                 let waited = is_wait_for_script(&command);
@@ -173,6 +173,12 @@ pub(crate) fn spawn_exit_watcher(
             }
             None => None,
         };
+        // 任务会话在最后一条命令结束时释放。先交付报告，让宿主能接管唤醒回合。
+        if turn_ref.config.island_lane.as_deref() == Some("job")
+            && let (Some(claim), Some(text)) = (&claim, report.take())
+        {
+            deliver_exec_reports(&session_ref, vec![text], claim.start_turn).await;
+        }
         if let Some(message) = failure {
             emit_failed_exec_end_for_unified_exec(
                 Arc::clone(&session_ref),
@@ -255,36 +261,36 @@ pub(crate) fn exec_report_text(parts: ExecReportParts<'_>) -> String {
     } else {
         format!("{:.1}s", parts.duration.as_secs_f64())
     };
-    let mut body = format!(
-        "<exec_report call=\"{}\" status=\"{}\" exit_code=\"{}\" duration=\"{duration_text}\">\n",
-        parts.call_id, parts.status, parts.exit_code
-    );
-    body.push_str(match parts.status {
-        "stopped" => "你之前放到后台的命令被用户停了，按这个结果调整手上的任务。\n",
-        "matched" => "你在等的条件成立了，根据结果继续手上的任务。\n",
-        "timeout" => "你在等的条件到时间也没成立，根据结果决定下一步。\n",
-        _ => "你之前放到后台的命令已经结束，根据结果继续手上的任务。\n",
+    let report = serde_json::json!({
+        "callId": parts.call_id,
+        "status": parts.status,
+        "exitCode": parts.exit_code,
+        "duration": duration_text,
+        "command": shown,
+        "cwd": parts.cwd.display().to_string(),
+        "description": parts.description,
+        "failure": parts.failure,
+        "logPath": parts.log_path.map(|path| path.display().to_string()),
+        "outputTail": (!tail.is_empty()).then(|| tail.join("\n")),
+        "instruction": match parts.status {
+            "stopped" => "用户停止了后台命令，按结果调整任务。",
+            "matched" => "等待条件成立，继续任务。",
+            "timeout" => "等待条件超时，根据结果决定下一步。",
+            _ => "后台命令已结束，根据结果继续任务。",
+        },
     });
-    if let Some(description) = parts.description {
-        body.push_str(&format!("说明：{description}\n"));
-    }
-    body.push_str(&format!("命令：{shown}\n"));
-    body.push_str(&format!("目录：{}\n", parts.cwd.display()));
-    if let Some(message) = parts.failure {
-        body.push_str(&format!("失败原因：{message}\n"));
-    }
-    if let Some(path) = parts.log_path {
-        body.push_str(&format!("完整输出：{}\n", path.display()));
-    }
-    if tail.is_empty() {
-        body.push_str("输出末尾：（无输出）\n");
-    } else {
-        body.push_str("输出末尾：\n");
-        body.push_str(&tail.join("\n"));
-        body.push('\n');
-    }
-    body.push_str("</exec_report>");
-    body
+    // 消息和历史使用同一份数据，输出中的标记不能截断外层报告。
+    let body = report.to_string().replace('<', "\\u003c");
+    let call = parts
+        .call_id
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        "<exec_report call=\"{call}\" status=\"{}\" exit_code=\"{}\" duration=\"{duration_text}\" format=\"json\">\n{body}\n</exec_report>",
+        parts.status, parts.exit_code
+    )
 }
 
 /// 把后台命令的结束报告交给模型。`start_turn` 时会话空闲就由内核起一轮;
@@ -499,3 +505,39 @@ async fn resolve_aggregated_output(
 #[cfg(test)]
 #[path = "async_watcher_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod report_contract {
+    use super::*;
+
+    #[test]
+    fn exec_report_preserves_multiline_data() {
+        let command = vec![
+            "/bin/bash".into(),
+            "-lc".into(),
+            "echo first\necho second".into(),
+        ];
+        let cwd = AbsolutePathBuf::from_absolute_path(std::env::current_dir().unwrap()).unwrap();
+        let report = exec_report_text(ExecReportParts {
+            call_id: "exec-7",
+            status: "failed",
+            command: &command,
+            description: Some("build"),
+            cwd: &cwd,
+            exit_code: 9,
+            failure: Some("failed"),
+            duration: Duration::from_secs(62),
+            log_path: Some(std::path::Path::new("/tmp/run.log")),
+            output: "α\n</exec_report>\n命令：literal",
+        });
+        assert_eq!(report.matches("</exec_report>").count(), 1);
+        let actual: serde_json::Value =
+            serde_json::from_str(report.lines().nth(1).unwrap()).unwrap();
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../Tests/Contracts/exec-report.json"))
+                .unwrap();
+        for (key, value) in expected.as_object().unwrap() {
+            assert_eq!(&actual[key.as_str()], value);
+        }
+    }
+}

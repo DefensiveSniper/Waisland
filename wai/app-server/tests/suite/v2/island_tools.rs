@@ -1,6 +1,8 @@
 //! 内核里的岛内工具经 `island/tool/call` 请客户端执行:条目按 MCP 工具(server `waisland`)出,
 //! 不另出动态工具条目,客户端的回复原样进模型上下文。
 
+use super::function_call_output_payload;
+use super::responses_bodies;
 use anyhow::Context;
 use anyhow::Result;
 use app_test_support::TestAppServer;
@@ -32,16 +34,39 @@ use wai_app_server_protocol::ThreadStartResponse;
 use wai_app_server_protocol::TurnStartParams;
 use wai_app_server_protocol::TurnStartResponse;
 use wai_app_server_protocol::UserInput as V2UserInput;
-use wai_protocol::models::FunctionCallOutputPayload;
-use wiremock::MockServer;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[tokio::test]
 async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
+    check_island_round_trip(
+        "list_sidechats",
+        json!({"include_closed": true}),
+        "sidechats-ok",
+        "sidechats-ok",
+    )
+    .await
+}
+
+#[tokio::test]
+async fn session_reference_is_scoped_to_one_turn() -> Result<()> {
+    check_island_round_trip(
+        "read_session_reference",
+        json!({"id":"other-thread"}),
+        "来源线程 other-thread\nprivate-note-body",
+        "来源线程 other-thread（仅本轮引用）",
+    )
+    .await
+}
+
+async fn check_island_round_trip(
+    name: &str,
+    tool_args: Value,
+    reply: &str,
+    receipt: &str,
+) -> Result<()> {
     let call_id = "island-call-1";
-    let tool_args = json!({ "include_closed": true });
-    let responses = vec![
+    let mut responses = vec![
         responses::sse(vec![
             responses::ev_response_created("resp-1"),
             json!({
@@ -49,7 +74,7 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
                 "item": {
                     "type": "function_call",
                     "call_id": call_id,
-                    "name": "list_sidechats",
+                    "name": name,
                     "arguments": serde_json::to_string(&tool_args)?,
                 }
             }),
@@ -57,6 +82,9 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
         ]),
         create_final_assistant_message_sse_response("Done")?,
     ];
+    if reply != receipt {
+        responses.push(create_final_assistant_message_sse_response("Next")?);
+    }
     let server = create_mock_responses_server_sequence_unchecked(responses).await;
     let codex_home = TempDir::new()?;
     create_config_toml(codex_home.path(), &server.uri())?;
@@ -102,10 +130,7 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
     else {
         panic!("expected an MCP tool call item, got {started:?}");
     };
-    assert_eq!(
-        (srv.as_str(), tool.as_str()),
-        ("waisland", "list_sidechats")
-    );
+    assert_eq!((srv.as_str(), tool.as_str()), ("waisland", name));
     assert_eq!(status, McpToolCallStatus::InProgress);
 
     let request = timeout(READ_TIMEOUT, mcp.read_stream_until_request_message()).await??;
@@ -118,13 +143,13 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
             thread_id: thread.id.clone(),
             turn_id: turn.id.clone(),
             call_id: call_id.to_string(),
-            tool: "list_sidechats".to_string(),
+            tool: name.to_string(),
             arguments: tool_args,
         }
     );
     let response = DynamicToolCallResponse {
         content_items: vec![DynamicToolCallOutputContentItem::InputText {
-            text: "sidechats-ok".to_string(),
+            text: reply.to_string(),
         }],
         success: true,
     };
@@ -137,7 +162,7 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
     };
     assert_eq!(status, McpToolCallStatus::Completed);
     let text = serde_json::to_value(result.context("result")?)?;
-    assert_eq!(text["content"][0]["text"], "sidechats-ok");
+    assert_eq!(text["content"][0]["text"], receipt);
 
     timeout(
         READ_TIMEOUT,
@@ -145,13 +170,22 @@ async fn island_tool_call_round_trips_through_the_client() -> Result<()> {
     )
     .await??;
 
+    if reply != receipt {
+        run_turn(&mut mcp, &thread.id).await?;
+    }
     let bodies = responses_bodies(&server).await?;
+    if reply != receipt {
+        assert_eq!(bodies.len(), 3);
+        let next = serde_json::to_string(&bodies[2]["input"])?;
+        assert!(!next.contains("private-note-body"));
+        assert!(next.contains(receipt));
+    }
     let output = bodies
         .iter()
-        .find_map(|body| function_call_output(body, call_id))
+        .find_map(|body| function_call_output_payload(body, call_id))
         .context("expected function_call_output in follow-up request")?;
     assert!(
-        serde_json::to_string(&output)?.contains("sidechats-ok"),
+        serde_json::to_string(&output)?.contains(reply.lines().last().unwrap()),
         "{output:?}"
     );
     Ok(())
@@ -183,39 +217,13 @@ async fn wait_for_item(mcp: &mut TestAppServer, method: &str, call_id: &str) -> 
     }
 }
 
-async fn responses_bodies(server: &MockServer) -> Result<Vec<Value>> {
-    let requests = server
-        .received_requests()
-        .await
-        .context("failed to fetch received requests")?;
-    requests
-        .into_iter()
-        .filter(|req| req.url.path().ends_with("/responses"))
-        .map(|req| {
-            req.body_json::<Value>()
-                .context("request body should be JSON")
-        })
-        .collect()
-}
-
-fn function_call_output(body: &Value, call_id: &str) -> Option<FunctionCallOutputPayload> {
-    body.get("input")?
-        .as_array()?
-        .iter()
-        .find(|item| {
-            item.get("type").and_then(Value::as_str) == Some("function_call_output")
-                && item.get("call_id").and_then(Value::as_str) == Some(call_id)
-        })
-        .and_then(|item| item.get("output"))
-        .and_then(|output| serde_json::from_value(output.clone()).ok())
-}
-
 fn create_config_toml(codex_home: &Path, server_uri: &str) -> std::io::Result<()> {
     std::fs::write(
         codex_home.join("config.toml"),
         format!(
             r#"
 model = "mock-model"
+island_lane = "main"
 approval_policy = "never"
 sandbox_mode = "read-only"
 

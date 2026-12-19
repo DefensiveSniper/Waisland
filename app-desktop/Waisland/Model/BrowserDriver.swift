@@ -10,18 +10,24 @@ final class CDPChannel {
 
     /// 把一条 JSON 交给浏览器;浏览器还没建好时返回 false。
     var sendRaw: (String) -> Bool = { _ in false }
+    let page = BrowserPageState()
     private var nextID = 0
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private var listeners: [UUID: (String, String?, [String: Any]) -> Void] = [:]
 
     func call(_ method: String, _ params: [String: Any] = [:], session: String? = nil,
-              timeout: TimeInterval = 15) async throws -> [String: Any] {
+              timeout: TimeInterval = 15, interruptOnChange: Bool = false) async throws -> [String: Any] {
         nextID += 1
         let id = nextID
         var message: [String: Any] = ["id": id, "method": method, "params": params]
         if let session { message["sessionId"] = session }
         let data = try JSONSerialization.data(withJSONObject: message)
         let json = String(decoding: data, as: UTF8.self)
+        // 导航或弹窗到达即可结束渲染等待，迟到的 CDP 回包按已完成请求丢弃。
+        if interruptOnChange {
+            page.interruptRender = { [weak self] in self?.pending.removeValue(forKey: id)?.resume(returning: [:]) }
+        }
+        defer { if interruptOnChange { page.interruptRender = nil } }
         return try await withCheckedThrowingContinuation { continuation in
             pending[id] = continuation
             guard sendRaw(json) else {
@@ -49,6 +55,7 @@ final class CDPChannel {
         guard let method = object["method"] as? String else { return }
         let params = object["params"] as? [String: Any] ?? [:]
         let session = object["sessionId"] as? String
+        if session == nil { page.handle(method, params) }
         for listener in listeners.values { listener(method, session, params) }
     }
 
@@ -61,6 +68,7 @@ final class CDPChannel {
 
     /// 浏览器关了:还在等的调用全部失败返回。
     func failAll(_ message: String) {
+        page.close()
         let waiting = pending
         pending.removeAll()
         for continuation in waiting.values { continuation.resume(throwing: Failure(message: message)) }
@@ -93,12 +101,14 @@ final class BrowserDriver {
         let backendNodeId: Int
     }
 
-    private let cdp: CDPChannel
+    let cdp: CDPChannel
     /// 填进过这个标签的凭证真值:快照与正文里一律遮成圆点(内核也会把输出里的原文换回占位符,这里先遮一道)。
     var sensitiveValues: Set<String> = []
     private var prepared = false
     /// 跨域框的 session:frameId(= 目标 id) → sessionId
     private var frameSessions: [String: String] = [:]
+    private var snapshotDocument: Int?
+    private var history = BrowserSnapshotHistory()
     private var refs: [String: Ref] = [:]
 
     init(cdp: CDPChannel) {
@@ -111,7 +121,6 @@ final class BrowserDriver {
             self?.onEvent(method, params)
         }
         try await autoAttach(session: nil)
-        _ = try? await cdp.call("Page.enable")
         prepared = true
     }
 
@@ -140,20 +149,36 @@ final class BrowserDriver {
 
     /// 无障碍树压成一行一个元素:`- 角色 "名字" [ref=e12]`,可操作的带编号。超长截断。
     func snapshot(maxChars: Int = 16000) async throws -> String {
+        try await snapshotReport(maxChars: maxChars, caller: nil).text
+    }
+
+    func snapshotReport(maxChars: Int, caller: UUID?) async throws
+        -> (text: String, state: BrowserSnapshotHistory.State, highlights: [String]) {
         try await prepare()
+        let document = cdp.page.document
+        snapshotDocument = nil
         refs.removeAll()
         var lines: [String] = []
         var counter = 0
         try await render(session: nil, depth: 0, owners: [], lines: &lines, counter: &counter)
+        guard document == cdp.page.document else { throw Failure(message: "读取期间页面已切换，请重新取快照") }
+        snapshotDocument = document
+        var used = 0
         var out = ""
+        var truncated = false
         for (index, line) in lines.enumerated() {
-            if out.count + line.count + 1 > maxChars {
+            used += line.count + 1
+            if used > maxChars {
+                truncated = true
                 out += "[后面还有 \(lines.count - index) 行没列出;要找的元素不在上面时,先滚动或读正文]\n"
                 break
             }
             out += line + "\n"
         }
-        return out.isEmpty ? "(页面是空的)\n" : out
+        if out.isEmpty { out = "(页面是空的)\n" }
+        guard let caller else { return (out, .initial, []) }
+        let change = history.compare(lines, caller: caller, document: document, complete: !truncated && cdp.page.readable)
+        return (out, change.state, change.highlights)
     }
 
     private static let interactiveRoles: Set<String> = [
@@ -267,10 +292,10 @@ final class BrowserDriver {
                 // 链接与媒体带上地址:不点开也知道链到哪、图和视频在哪
                 let kind = role.lowercased()
                 if let url = Self.property(node, "url"), url.hasPrefix("http"), Self.urlRoles.contains(kind) {
-                    line += " url=\"\(Self.clip(Self.shortURL(url), 100))\""
+                    line += " url=\"\(Self.clip(mask(Self.shortURL(url)), 100))\""
                 } else if Self.mediaRoles.contains(kind), let backend,
                           let url = await mediaSource(backend, session: session) {
-                    line += " url=\"\(Self.clip(Self.shortURL(url), 100))\""
+                    line += " url=\"\(Self.clip(mask(Self.shortURL(url)), 100))\""
                 }
                 line += Self.states(node)
                 let focusable = Self.property(node, "focusable") == "true"
@@ -332,7 +357,7 @@ final class BrowserDriver {
 
     private func ref(_ id: String) throws -> Ref {
         let key = id.hasPrefix("@") ? String(id.dropFirst()) : id
-        guard let ref = refs[key] ?? refs["e" + key] else {
+        guard snapshotDocument == cdp.page.document, let ref = refs[key] ?? refs["e" + key] else {
             throw Failure(message: "没有编号 \(id):页面可能变了,先重新取一次快照")
         }
         return ref
@@ -363,6 +388,7 @@ final class BrowserDriver {
 
     func click(_ id: String) async throws -> String {
         let target = try ref(id)
+        try await cdp.page.prepareClick()
         let (x, y) = try await center(of: target)
         for (type, extra) in [("mouseMoved", [String: Any]()),
                               ("mousePressed", ["button": "left", "clickCount": 1]),
@@ -594,7 +620,7 @@ final class BrowserDriver {
         let x = ((viewport["clientWidth"] as? Double) ?? 800) / 2
         let y = ((viewport["clientHeight"] as? Double) ?? 600) / 2
         _ = try await cdp.call("Input.dispatchMouseEvent", ["type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy])
-        return "已滚动 \(Int(dy)) 像素"
+        return "已发送滚动输入（\(dy) 像素）"
     }
 
     /// 页面的可见文字,超长截断;末尾列出图片、视频、音频的地址。

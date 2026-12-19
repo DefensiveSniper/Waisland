@@ -348,6 +348,36 @@ private final class ApprovalCommandBoxNSView: FlippedNSView {
     }
 }
 
+/// 每张问答卡独立保留草稿，切换预设选项时保留自定义文本。
+struct UserInputDraft {
+    static let customOption = "\u{E010}custom"
+    var selections: [String: String] = [:]
+    var texts: [String: String] = [:]
+
+    func isCustom(_ question: UserInputQuestion) -> Bool {
+        selections[question.id] == Self.customOption
+    }
+
+    private func answer(_ question: UserInputQuestion) -> String? {
+        if let selected = selections[question.id], selected != Self.customOption { return selected }
+        let text = (texts[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    func answered(_ question: UserInputQuestion) -> Bool {
+        answer(question) != nil
+    }
+
+    func answers(for questions: [UserInputQuestion]) -> [String: [String]]? {
+        var result: [String: [String]] = [:]
+        for question in questions {
+            guard let value = answer(question) else { return nil }
+            result[question.id] = [value]
+        }
+        return result
+    }
+}
+
 /// 岛上问答卡纯 AppKit 实现：全部题目纵向滚动（上限 160pt），末位固定「其他」自定义输入。
 @MainActor
 final class UserInputBannerNSView: FlippedNSView {
@@ -357,12 +387,10 @@ final class UserInputBannerNSView: FlippedNSView {
     var onSubmit: ([String: [String]]) -> Void
     var onHeightInvalidated: (() -> Void)?
 
-    private static let customOption = "\u{E010}custom"
     private static let headerHeight: CGFloat = 20
     private static let maxScrollHeight: CGFloat = 160
 
-    private var selections: [String: String] = [:]
-    private var texts: [String: String] = [:]
+    private var draft = UserInputDraft()
 
     private let spriteView = PixelSpriteStaticNSView(tint: WaiNSInk.standby, size: 20)
     private let titleLabel = NSTextField(labelWithString: "")
@@ -455,16 +483,7 @@ final class UserInputBannerNSView: FlippedNSView {
         return super.performKeyEquivalent(with: event)
     }
 
-    private func isCustom(_ q: UserInputQuestion) -> Bool { selections[q.id] == Self.customOption }
-    private func trimmedText(_ id: String) -> String {
-        (texts[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    private var allAnswered: Bool {
-        request.questions.allSatisfy { q in
-            if isCustom(q) { return !trimmedText(q.id).isEmpty }
-            return selections[q.id] != nil || !trimmedText(q.id).isEmpty
-        }
-    }
+    private var allAnswered: Bool { request.questions.allSatisfy(draft.answered) }
 
     private func rebuildQuestions() {
         docView.subviews.forEach { $0.removeFromSuperview() }
@@ -498,7 +517,7 @@ final class UserInputBannerNSView: FlippedNSView {
             } else {
                 for opt in q.options {
                     let row = AskOptionRowNSView(label: opt.label, description: opt.description,
-                                                 picked: selections[q.id] == opt.label) { [weak self] in
+                                                 picked: draft.selections[q.id] == opt.label) { [weak self] in
                         self?.pick(q, opt.label)
                     }
                     docView.addSubview(row)
@@ -506,12 +525,12 @@ final class UserInputBannerNSView: FlippedNSView {
                 }
                 let custom = AskOptionRowNSView(label: "其他（自定义回答）",
                                                 description: "预设都不合适时，自己写一句",
-                                                picked: isCustom(q)) { [weak self] in
-                    self?.pick(q, Self.customOption)
+                                                picked: draft.isCustom(q)) { [weak self] in
+                    self?.pick(q, UserInputDraft.customOption)
                 }
                 docView.addSubview(custom)
                 opts.append(custom)
-                if isCustom(q) {
+                if draft.isCustom(q) {
                     let f = makeInput(for: q, placeholder: "写下你的回答…")
                     docView.addSubview(f)
                     input = f
@@ -525,9 +544,9 @@ final class UserInputBannerNSView: FlippedNSView {
     }
 
     private func makeInput(for q: UserInputQuestion, placeholder: String) -> PixelInputNSView {
-        let f = PixelInputNSView(placeholder: placeholder, secret: q.isSecret, initialText: texts[q.id] ?? "")
+        let f = PixelInputNSView(placeholder: placeholder, secret: q.isSecret, initialText: draft.texts[q.id] ?? "")
         f.onChange = { [weak self] val in
-            self?.texts[q.id] = val
+            self?.draft.texts[q.id] = val
             self?.syncSubmitEnabled()
         }
         f.onCommandReturn = { [weak self] in self?.submit() }
@@ -535,9 +554,9 @@ final class UserInputBannerNSView: FlippedNSView {
     }
 
     private func pick(_ q: UserInputQuestion, _ value: String) {
-        let wasCustom = isCustom(q)
-        selections[q.id] = value
-        let nowCustom = isCustom(q)
+        let wasCustom = draft.isCustom(q)
+        draft.selections[q.id] = value
+        let nowCustom = draft.isCustom(q)
         if wasCustom != nowCustom {
             rebuildQuestions()
             onHeightInvalidated?()
@@ -558,16 +577,7 @@ final class UserInputBannerNSView: FlippedNSView {
     }
 
     private func submit() {
-        guard allAnswered else { return }
-        var answers: [String: [String]] = [:]
-        for q in request.questions {
-            if let sel = selections[q.id], sel != Self.customOption {
-                answers[q.id] = [sel]
-            } else {
-                let t = trimmedText(q.id)
-                if !t.isEmpty { answers[q.id] = [t] }
-            }
-        }
+        guard let answers = draft.answers(for: request.questions) else { return }
         onSubmit(answers)
     }
 

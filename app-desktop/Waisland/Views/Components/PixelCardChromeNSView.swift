@@ -51,7 +51,7 @@ protocol SessionPendingCardView: AnyObject {
 // MARK: - 像素路径与点阵基元
 
 extension CGPath {
-    /// 与 `PixelWindowShape` 逐点一致的阶梯像素角矩形（翻转坐标系）。
+    /// 阶梯像素角矩形（翻转坐标系）。
     static func pixelWindow(in r: CGRect, step: CGFloat = 4, stairs: Int = 2) -> CGPath {
         let s = step
         let n = max(1, stairs)
@@ -124,7 +124,7 @@ final class PixelSpriteStaticNSView: FlippedNSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let themeSprite: ResolvedThemeSprite? = {
-            guard ThemeStore.shared.isOrnamentActive(for: .subtle),
+            guard !ThemeStore.shared.active.isDefault,
                   let sprite = ThemeStore.shared.active.sprites,
                   min(bounds.width, bounds.height) >= sprite.minDisplaySize else { return nil }
             return sprite
@@ -214,7 +214,7 @@ final class PixelSpeechBubbleNSView: FlippedNSView {
     }
 }
 
-/// 像素虚线（横），对应 `PixelDashLine`。
+/// 像素虚线（横）。
 final class PixelDashLineNSView: FlippedNSView {
     var block: CGFloat
     var gap: CGFloat
@@ -247,7 +247,7 @@ final class PixelDashLineNSView: FlippedNSView {
     }
 }
 
-/// 像素虚线（纵），对应 `PixelDashRail`。
+/// 像素虚线（纵）。
 final class PixelDashRailNSView: FlippedNSView {
     var block: CGFloat
     var gap: CGFloat
@@ -278,7 +278,7 @@ final class PixelDashRailNSView: FlippedNSView {
     }
 }
 
-/// 7×7 像素单选点，对应 `PixelRadio`。
+/// 7×7 像素单选点。
 final class PixelRadioNSView: FlippedNSView {
     private static let ringPts: [(Int, Int)] = parse([
         ".#####.", "#.....#", "#.....#", "#.....#", "#.....#", "#.....#", ".#####.",
@@ -331,7 +331,7 @@ final class PixelRadioNSView: FlippedNSView {
     }
 }
 
-/// 7×4 像素箭头（收起/展开），对应 `PixelChevron`。
+/// 7×4 像素箭头（收起/展开）。
 final class PixelChevronNSView: FlippedNSView {
     private static let downPts = parse(["#.....#", ".#...#.", "..#.#..", "...#..."])
     private static let upPts = parse(["...#...", "..#.#..", ".#...#.", "#.....#"])
@@ -372,14 +372,13 @@ final class PixelChevronNSView: FlippedNSView {
 
 /// 卡片收起/展开的 18×18 像素箭头钮，对应 `CardToggleButton`。
 @MainActor
-final class PixelCardToggleButtonNSView: FlippedNSView {
+final class PixelCardToggleButtonNSView: HoverTrackingNSView {
     var isUp: Bool {
         didSet { chevron.isUp = isUp }
     }
     var action: (() -> Void)?
 
     private let chevron: PixelChevronNSView
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -422,16 +421,6 @@ final class PixelCardToggleButtonNSView: FlippedNSView {
         addCursorRect(bounds, cursor: .arrow)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
     override func mouseEntered(with event: NSEvent) {
         NSCursor.arrow.set()
         hovering = true
@@ -465,7 +454,7 @@ final class PixelCardToggleButtonNSView: FlippedNSView {
 
 /// 像素角或圆角实色/半透动作按钮（审批/问答/凭证共用）。
 @MainActor
-final class PixelCardButtonNSView: FlippedNSView {
+final class PixelCardButtonNSView: HoverTrackingNSView {
     enum Style {
         case quiet
         case plain(restAlpha: CGFloat, hoverAlpha: CGFloat)
@@ -506,7 +495,6 @@ final class PixelCardButtonNSView: FlippedNSView {
     var action: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
-    private var tracking: NSTrackingArea?
     private var hovering = false
     private var pressed = false
 
@@ -606,16 +594,6 @@ final class PixelCardButtonNSView: FlippedNSView {
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -780,7 +758,7 @@ final class PixelInputNSView: FlippedNSView, NSTextFieldDelegate {
 // MARK: - 框式输入框（CredentialCard 等价 BoxField / BoxSecretField）
 
 @MainActor
-final class BoxInputNSView: FlippedNSView, NSTextFieldDelegate {
+final class BoxInputNSView: HoverTrackingNSView, NSTextFieldDelegate {
     static let defaultHeight: CGFloat = 28
 
     var text: String {
@@ -807,7 +785,6 @@ final class BoxInputNSView: FlippedNSView, NSTextFieldDelegate {
     private let plainField = NSTextField(frame: .zero)
     private var secureField: NSSecureTextField?
     private var eyeButton: WaiIconButton?
-    private var tracking: NSTrackingArea?
 
     private var activeField: NSTextField {
         if isSecretField, !revealed, let s = secureField { return s }
@@ -918,16 +895,6 @@ final class BoxInputNSView: FlippedNSView, NSTextFieldDelegate {
         plainField.frame = fieldFrame
         secureField?.frame = fieldFrame
         eyeButton?.frame = NSRect(x: bounds.width - 25, y: floor((bounds.height - 20) / 2), width: 20, height: 20)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }

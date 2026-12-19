@@ -138,7 +138,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="eyebrow">WAI 架构 被动观察到主动开口</div>
     <h1>观察信号漏斗</h1>
     <p>屏幕上发生的事,从传感器写下的原始事件,经十分钟摘要沉淀成 NOTE,再过历史闸和一轮研判,只有少数作为简报交给主会话。说不说、怎么说,由主会话结合和你的对话自己决定。这一轮它只能看,任何改动都要等你回话。</p>
-    <div class="stamp">按代码核对,基准提交 <code>c0b7454</code>,2026 年 11 月 12 日。图中节点可点开,看代码位置。</div>
+    <div class="stamp">2026 年 12 月 15 日更新。图中节点可点开,看代码位置。</div>
     <div class="facts">
       <div class="fact"><b>10 分钟</b><span>摘要节拍(可调 10 到 60)</span></div>
       <div class="fact"><b>约 3 条</b><span>每天进候选的 NOTE(52 天中位数)</span></div>
@@ -175,7 +175,7 @@ footer { font-size: 12.5px; color: var(--muted); }
           <tr><td>二、历史闸</td><td><code>signals.py</code>,不调模型<div class="refs">signals.py:338</div></td><td>以前出现过什么、各自什么结局</td><td>去掉重复和过时的,给剩下的附上相似旧 NOTE</td></tr>
           <tr><td>三、研判</td><td>后台模型一轮,没有任何可调用的工具<div class="refs">signals.py:388</div></td><td>未来 14 天日历、未完成提醒、挂起的事、画像、过往结局</td><td>每条一个裁决,交付的附简报,写进 <code>signals.jsonl</code></td></tr>
           <tr><td>四、投递</td><td>岛,确定性代码<div class="refs">SessionCenter+Signals.swift:23</div></td><td>主会话是否空闲、静默时段、当天已投几条</td><td>一条不上屏的信号轮</td></tr>
-          <tr><td>决定</td><td>主会话<div class="refs">AppServerBridge.swift:379</div></td><td>和你的全部对话,加只读工具</td><td>用 <code>tell_user</code> 说一两句,或者不调它而沉默</td></tr>
+          <tr><td>决定</td><td>主会话<div class="refs">AppServerBridge+Configuration.swift:127</div></td><td>和你的全部对话,加只读工具</td><td>用 <code>tell_user</code> 说一两句,或者不调它而沉默</td></tr>
         </tbody>
       </table>
     </div>
@@ -196,18 +196,18 @@ footer { font-size: 12.5px; color: var(--muted); }
       </div>
       <div class="bound">
         <h3>信号轮写不了也发不出</h3>
-        <p>内核侧:这一轮带 <code>readOnlyTools</code>,没有只读标注的 MCP 与岛内工具在一切自动放行之前被拒,本轮不挂联网搜索和生图。岛侧:姿态压到只读档,审批与征询自动拒绝,你在这一轮里发的话排队到下一轮。</p>
-        <div class="refs">mcp_tool_call.rs:1166 spec_plan.rs:270 AppServerBridge.swift:2343</div>
+        <p>内核侧:这一轮带 <code>readOnlyTools</code>,没有只读标注的 MCP 与岛内工具在一切自动放行之前被拒,本轮不挂联网搜索和生图。岛侧:姿态压到只读档,审批与征询自动拒绝,用户输入保留在输入框中，等待主动发送。</p>
+        <div class="refs">mcp_tool_call.rs:1166 spec_plan.rs:270 AppServerBridge+Configuration.swift:313</div>
       </div>
       <div class="bound">
         <h3>写入等你回话</h3>
         <p>信号轮之后的下一轮自动恢复你的权限档位。加日程、建提醒、发消息,都在你回话之后的正常一轮里做。简报自带一句声明,随它一直留在上下文里,约束之后的定时任务轮和通知轮。</p>
-        <div class="refs">AppServerBridge.swift:2390 AppServerBridge.swift:542</div>
+        <div class="refs">AppServerBridge+Configuration.swift:347 AppServerBridge+Configuration.swift:183</div>
       </div>
       <div class="bound">
         <h3>不会被记成你说的话</h3>
         <p>简报走开发者消息,内核记忆抽取不读开发者消息;信号轮的输入位只有一句以 <code>&lt;</code> 开头的固定文字,学习管线读用户原话时按这个前缀丢掉。</p>
-        <div class="refs">AppServerBridge.swift:2381 score.py:336</div>
+        <div class="refs">AppServerBridge+Configuration.swift:183 score.py:336</div>
       </div>
     </div>
   </section>
@@ -324,11 +324,11 @@ footer { font-size: 12.5px; color: var(--muted); }
       what: ["signals.py 结束后按 island.signalSeq 水位读 briefed 的增量,同 id 原地替换。", "开关开、主动性不是「关」、主会话空闲、不在静默时段、今天不满 3 条、离上一条满 30 分钟,才投。", "排在知识库等通知轮之后;过了过期时刻还没投出的记 expired。"],
       refs: ["ObservationSignals.swift:115", "SessionCenter+Signals.swift:23", "SessionCenter+Sessions.swift:76"] },
     { id: "d2", x: 340, y: 670, kind: "kernel", label: "信号轮", sub: "readOnlyTools",
-      what: ["岛预备信号,只认输入开头带同一 id 的那一轮,别的输入先到就作废。", "turn/start 带 readOnlyTools 与只读姿态;简报作为 observed_signal 开发者消息进上下文。", "内核拒绝没有只读标注的 MCP 与岛内工具,本轮不挂联网搜索和生图;这个字段只对这一轮生效。", "岛自动拒绝审批与征询,你的插话排队到下一轮。"],
-      refs: ["AppServerBridge.swift:538", "AppServerBridge.swift:2294", "AppServerBridge.swift:2343", "turn_processor.rs:379", "mcp_tool_call.rs:1166", "spec_plan.rs:270"] },
+      what: ["岛预备信号,只认输入开头带同一 id 的那一轮,别的输入先到就作废。", "turn/start 带 readOnlyTools 与只读姿态;简报作为 observed_signal 开发者消息进上下文。", "内核拒绝没有只读标注的 MCP 与岛内工具,本轮不挂联网搜索和生图;这个字段只对这一轮生效。", "岛自动拒绝审批与征询,用户输入保留为草稿。"],
+      refs: ["AppServerBridge.swift:262", "AppServerBridge.swift:604", "AppServerBridge+Configuration.swift:313", "turn_processor.rs:379", "mcp_tool_call.rs:1166", "spec_plan.rs:270"] },
     { id: "d3", x: 112, y: 670, kind: "main", label: "主会话", sub: "结合对话判断",
       what: ["路由说明里写明:收到 observed_signal 时只能查看;值得说就用 tell_user 一两句说清发生了什么、能帮什么,已经知道或不值得打扰就直接结束。这一轮写的正文你看不到。", "tell_user 是只读工具,这一轮照样能调,不弹审批卡。", "可以用只读工具核对,比如查日历。"],
-      refs: ["AppServerBridge.swift:379", "SessionCenter+Signals.swift:50"] },
+      refs: ["AppServerBridge+Configuration.swift:127", "SessionCenter+Signals.swift:50"] },
     { id: "d4", x: 112, y: 780, kind: "outcome", label: "沉默", sub: "没调 tell_user",
       what: ["整轮收掉,会话里不留气泡,不响铃。结局记 silent。"],
       refs: ["SessionCenter+Signals.swift:60"] },
@@ -337,7 +337,7 @@ footer { font-size: 12.5px; color: var(--muted); }
       refs: ["SessionCenter+Signals.swift:62"] },
     { id: "d6", x: 594, y: 780, kind: "outcome", label: "你回话", sub: "正常一轮,可以写",
       what: ["30 分钟内你在主会话发言记 answered,超时记 unanswered。", "这一轮恢复你的权限档位,加日程、建提醒在这里做。"],
-      refs: ["SessionCenter+Turn.swift:19", "SessionCenter+Signals.swift:69", "AppServerBridge.swift:2390"] }
+      refs: ["SessionCenter+Turn.swift:10", "SessionCenter+Signals.swift:69", "AppServerBridge+Configuration.swift:347"] }
   ];
   var EDGES = [
     { id: "e1", from: "a1", to: "b0", pts: [[370,108],[370,150],[570,150],[570,172]] },

@@ -812,6 +812,7 @@ pub struct Config {
 
     /// Per-thread Waisland lane identifier (main / side / bot / job).
     pub island_lane: Option<String>,
+    pub island_job_id: Option<String>,
 
     /// Per-thread Waisland wrapup fork metadata.
     pub island_wrapup: Option<IslandWrapupConfig>,
@@ -1644,58 +1645,17 @@ fn mcp_server_matches_requirement(
 pub async fn load_global_mcp_servers(
     codex_home: &Path,
 ) -> std::io::Result<BTreeMap<String, McpServerConfig>> {
-    // In general, Config::load_with_cli_overrides() should be used to load the
-    // full config with requirements.toml applied, but in this case, we need
-    // access to the raw TOML in order to warn the user about deprecated fields.
-    //
-    // Note that a more precise way to do this would be to audit the individual
-    // config layers for deprecated fields rather than reporting on the merged
-    // result.
-    let cli_overrides = Vec::<(String, TomlValue)>::new();
-    // There is no cwd/project context for this query, so this will not include
-    // MCP servers defined in in-repo .codex/ folders.
-    let cwd: Option<AbsolutePathBuf> = None;
+    // 全局查询保留配置层合并规则，省略项目目录和命令行覆盖。
     let config_layer_stack = load_config_layers_state(
         LOCAL_FS.as_ref(),
         codex_home,
-        cwd,
-        &cli_overrides,
+        /*cwd*/ None,
+        &[],
         LoaderOverrides::default(),
         &wai_config::NoopThreadConfigLoader,
     )
     .await?;
-    let merged_toml = config_layer_stack.effective_config();
-    let Some(servers_value) = merged_toml.get("mcp_servers") else {
-        return Ok(BTreeMap::new());
-    };
-
-    ensure_no_inline_bearer_tokens(servers_value)?;
-
-    servers_value
-        .clone()
-        .try_into()
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-}
-
-/// We briefly allowed plain text bearer_token fields in MCP server configs.
-/// We want to warn people who recently added these fields but can remove this after a few months.
-fn ensure_no_inline_bearer_tokens(value: &TomlValue) -> std::io::Result<()> {
-    let Some(servers_table) = value.as_table() else {
-        return Ok(());
-    };
-
-    for (server_name, server_value) in servers_table {
-        if let Some(server_table) = server_value.as_table()
-            && server_table.contains_key("bearer_token")
-        {
-            let message = format!(
-                "mcp_servers.{server_name} uses unsupported `bearer_token`; set `bearer_token_env_var`."
-            );
-            return Err(std::io::Error::new(ErrorKind::InvalidData, message));
-        }
-    }
-
-    Ok(())
+    wai_config::parse_mcp_servers(&config_layer_stack.effective_config())
 }
 
 pub(crate) fn set_project_trust_level_inner(
@@ -3298,6 +3258,7 @@ impl Config {
                 .and_then(|debug| debug.config_lockfile.as_ref())
                 .and_then(|config_lock| config_lock.allow_codex_version_mismatch)
                 .unwrap_or(false),
+            island_job_id: cfg.island_job_id.filter(|s| !s.is_empty()),
             island_lane: cfg.island_lane.filter(|s| !s.is_empty()),
             island_wrapup: cfg.island_wrapup.filter(|w| !w.thread.is_empty()),
             config_lock_save_fields_resolved_from_model_catalog: cfg

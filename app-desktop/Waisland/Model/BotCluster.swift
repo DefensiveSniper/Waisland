@@ -88,13 +88,12 @@ struct Ticket: Codable, Equatable {
     /// 汇报历史,旧的在前;只留最近 `Ticket.reportLimit` 条。
     var reports: [TicketReport] = []
     var ended: TicketEnd?
-    /// 还没投递给 bot 的输入:先落盘再投递,应用重启后照发。
-    var inputs: [String] = []
     /// 最近一次有输入送达 bot;`blocked`、`failed` 的工单据此离开 needs_you。
     var lastInputAt: Date?
 
     static let reportLimit = 30
 
+    var recoveryPending: Bool?
     var outcome: TurnOutcome? { lastOutcome.flatMap(TurnOutcome.init) }
     var latestReport: TicketReport? { reports.last }
     /// 最近一条不是进展的汇报:工单的结论以它为准。
@@ -127,12 +126,12 @@ struct Ticket: Codable, Equatable {
         lastWokenAt = try c.decodeIfPresent(Date.self, forKey: .lastWokenAt) ?? createdAt
         lastTurnStartedAt = try c.decodeIfPresent(Date.self, forKey: .lastTurnStartedAt)
         lastTurnEndedAt = try c.decodeIfPresent(Date.self, forKey: .lastTurnEndedAt)
+        recoveryPending = try c.decodeIfPresent(Bool.self, forKey: .recoveryPending)
         lastOutcome = try c.decodeIfPresent(String.self, forKey: .lastOutcome)
         lastTools = try c.decodeIfPresent([TicketToolSummary].self, forKey: .lastTools)
         cursor = try c.decodeIfPresent(Int.self, forKey: .cursor)
         reports = try c.decodeIfPresent([TicketReport].self, forKey: .reports) ?? []
         ended = try c.decodeIfPresent(TicketEnd.self, forKey: .ended)
-        inputs = try c.decodeIfPresent([String].self, forKey: .inputs) ?? []
         lastInputAt = try c.decodeIfPresent(Date.self, forKey: .lastInputAt)
     }
 }
@@ -214,6 +213,7 @@ final class BotCluster: ObservableObject {
     /// 打断前已汇报做完的就此结束,其余记成中止;一天内被打断的排进恢复名单。只改内存,下一次登记更新时随之落盘。
     private func settleInterruptedTurns() {
         for (id, t) in tickets {
+            if t.recoveryPending == true, t.ended == nil { interrupted.insert(id) }
             guard let started = t.lastTurnStartedAt, (t.lastTurnEndedAt ?? .distantPast) < started else { continue }
             var fixed = t
             fixed.lastTurnEndedAt = started
@@ -224,7 +224,10 @@ final class BotCluster: ObservableObject {
                                         outcome: report.state == .ready ? .completed : .dropped)
             } else {
                 fixed.lastOutcome = TurnOutcome.aborted.rawValue
-                if t.ended == nil, Date().timeIntervalSince(started) < Self.recoverWithin { interrupted.insert(id) }
+                if t.ended == nil, Date().timeIntervalSince(started) < Self.recoverWithin {
+                    fixed.recoveryPending = true
+                    interrupted.insert(id)
+                }
             }
             tickets[id] = fixed
         }
@@ -319,8 +322,14 @@ final class BotCluster: ObservableObject {
     func bump() { revision &+= 1 }
 
     /// 取走一张待恢复的工单;恢复名单只在启动后用一次。
-    func takeInterrupted() -> [Ticket] {
-        defer { interrupted = [] }
+    var recovering: Set<String> = []
+
+    func acknowledgeRecovery(_ id: String) {
+        guard interrupted.remove(id) != nil else { return }
+        update(id) { $0.recoveryPending = nil }
+    }
+
+    func pendingRecoveries() -> [Ticket] {
         return interrupted.compactMap { tickets[$0] }.sorted { $0.createdAt < $1.createdAt }
     }
 
@@ -349,7 +358,7 @@ final class BotCluster: ObservableObject {
             return report.state == .blocked ? .needsBlocked : .needsFailed
         }
         if turnRunning { return .working }
-        if !t.inputs.isEmpty || t.lastTurnStartedAt == nil { return .queued }
+        if t.lastTurnStartedAt == nil { return .queued }
         return .idle
     }
 

@@ -102,8 +102,9 @@ enum SpaceLibrary {
     static func delete(_ id: String, root: URL = root) throws -> [String] {
         guard isValidID(id) else { throw CocoaError(.fileNoSuchFile) }
         let folder = root.appendingPathComponent(id, isDirectory: true)
-        try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
         let bound = JobStore.load().filter { $0.space == id }
+        guard !bound.contains(where: { $0.lastRun?.status == .running }) else { throw CocoaError(.fileWriteNoPermission) }
+        try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
         for job in bound { JobStore.remove(id: job.id) }
         return bound.map(\.title)
     }

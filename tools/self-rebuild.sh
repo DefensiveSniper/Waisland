@@ -6,9 +6,7 @@
 #   ./tools/self-rebuild.sh --with-rust  # 也重编 wai-app-server(Rust 改动时)
 #   ./tools/self-rebuild.sh --no-restart # 只构建,不重启(让用户自己挑时机)
 #
-# 设计要点(docs/done/self-evolution.md「自我扩展」层):
-#   - 本项目无 git:每次重建前把 Swift 源码快照到 ~/.wai/evolve/self-mod-backups/<ts>/,
-#     这是宿主代码被 agent 修改时的回滚网。
+# 重建前保存源码快照，用于恢复宿主。
 #   - 重启阶段脱离父进程(nohup):调用方(wai 的 shell)死了也能完成。
 #   - app 重启 = 当前对话结束 —— wai 调用前必须先告知用户。
 set -euo pipefail

@@ -2,11 +2,7 @@ import AppKit
 import Combine
 import QuartzCore
 
-/// 内置浏览器里的「回复」:在网页上选中文字、或用工具条的选取按钮点选一个元素,旁边弹出「回复」;
-/// 点它就地变形成像素气泡,写一句话发进选定的会话。
-///
-/// 发出去的格式同会话区的回复(`ReplyQuote`):引用是选中的文字或元素,末行带上来源(标签号、标题、网址),
-/// WAI 据此能用 browser_* 回到这个标签看、接着操作。
+/// 管理网页与文件预览的选区、回复气泡和草稿。引用随消息附上来源，方便会话定位原内容。
 @MainActor
 final class PageReply: ObservableObject {
     enum Target: Equatable {
@@ -14,7 +10,7 @@ final class PageReply: ObservableObject {
         case element(PageReplyWatcher.Element)
         /// 表格里选中的单元格:`label` 如「工作表「Sheet1」B2:D5」,`text` 是按行列排好的内容
         case range(label: String, text: String)
-        /// 文件预览里框出的一块:`image` 是这块的截图,`text` 是框内取得到的文字(可为空)
+        /// 网页或文件预览里框出的一块:`image` 是这块的截图,`text` 是框内取得到的文字(可为空)
         case region(label: String, text: String, image: URL)
     }
 
@@ -23,6 +19,16 @@ final class PageReply: ObservableObject {
         var target: Target
         var first: CGRect
         var last: CGRect
+
+        var boxHidden = false
+
+        var boxRect: CGRect? {
+            guard !boxHidden else { return nil }
+            switch target {
+            case .region, .element: return first
+            default: return nil
+            }
+        }
     }
 
     @Published private(set) var picking = false
@@ -50,7 +56,6 @@ final class PageReply: ObservableObject {
         watcher.onSelection = { [weak self] selection in
             self?.selected(selection.map { Anchor(target: .text($0.text), first: $0.first, last: $0.last) })
         }
-        watcher.onPicked = { [weak self] element in self?.picked(element) }
         watcher.onMoved = { [weak self] in self?.pageMoved() }
         watcher.onPointerDown = { [weak self] in self?.pointerDown() }
     }
@@ -80,34 +85,39 @@ final class PageReply: ObservableObject {
         anchor = selection
     }
 
-    private func picked(_ element: PageReplyWatcher.Element) {
-        endPicking()
-        Task {
-            guard let rect = await watcher?.rect(of: element.backendNodeId) else { return }
-            anchor = Anchor(target: .element(element), first: rect, last: rect)
-            composing = false
+    func finishPicking(_ selection: Anchor) {
+        guard picking else { return }
+        cancelPicking()
+        anchor = selection
+    }
+
+    private func pointerDown() {
+        guard !composing, !picking else { return }
+        switch anchor?.target {
+        case .element?, .region?: anchor = nil
+        default: break
         }
     }
 
-    /// 点选元素后在网页上点了别处:收起「回复」(文字选区点别处时选区没了,自己就收)
-    private func pointerDown() {
-        guard !composing, !picking, case .element? = anchor?.target else { return }
-        anchor = nil
-    }
-
     private func pageMoved() {
+        if case .region? = anchor?.target {
+            if composing { anchor?.boxHidden = true } else { anchor = nil }
+            return
+        }
         guard case .element(let element)? = anchor?.target else { return }
         Task {
-            guard let rect = await watcher?.rect(of: element.backendNodeId) else { return }
-            anchor?.first = rect
-            anchor?.last = rect
+            let rect = await watcher?.rect(of: element.backendNodeId)
+            guard anchor?.target == .element(element) else { return }
+            if let rect {
+                anchor = Anchor(target: .element(element), first: rect, last: rect)
+            } else if !composing { anchor = nil }
         }
     }
 
     func togglePicking() {
-        guard let watcher else { return }
+        guard watcher != nil, !composing else { return }
         if picking { cancelPicking(); return }
-        if !composing { anchor = nil }
+        anchor = nil
         picking = true
         // 选取中按 Esc 退出(焦点在网页里,键盘事件先到这里)
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -115,21 +125,11 @@ final class PageReply: ObservableObject {
             self.cancelPicking()
             return nil
         }
-        Task {
-            do { try await watcher.startPicking() } catch { cancelPicking() }
-            // 开的途中又点了一下:退出的命令可能先到,这里再关一次,免得选取模式留在网页上
-            if !picking { await watcher.stopPicking() }
-        }
+        Task { if picking { await watcher?.clearSelection() } }
     }
 
-    /// 切走标签、收起面板、换页、WAI 要驱动这个标签时都退出选取:选取中的点击不会落到网页上
     func cancelPicking() {
         guard picking else { return }
-        endPicking()
-        Task { await watcher?.stopPicking() }
-    }
-
-    private func endPicking() {
         picking = false
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
@@ -216,7 +216,7 @@ final class PageReply: ObservableObject {
 }
 
 extension SessionCenter {
-    /// 网页「回复」发进选定的会话:空闲就起一轮,忙就照输入框的规则插话或排队
+    /// 网页「回复」发进选定的会话:空闲就起一轮,忙就照输入框的规则插话
     func sendPageReply(_ text: String, to chat: ChatSession, attached: [Attachment] = []) {
         if chat.isBusy || chat.isReconfiguring || !chat.isIdle {
             sendWhileBusy(text: text, attached: attached, on: chat)
@@ -238,20 +238,19 @@ extension SessionCenter {
 // MARK: - 纯 AppKit 回复浮层
 
 /// 盖在网页/预览/终端视图上的纯 AppKit 叠层：点选元素虚线框、浮动「回复」胶囊与展开像素气泡。
-/// 仅胶囊与气泡区域接鼠标，其余区域穿透到底层视图。
+/// 选取时拦截网页手势，平时仅胶囊与气泡接收鼠标。
 @MainActor
 final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
     nonisolated private static let pillSize = CGSize(width: 66, height: 28)
     nonisolated private static let bubbleHeight: CGFloat = 148
     nonisolated private static let gap: CGFloat = 6
-    nonisolated private static let tagLift: CGFloat = 20
     nonisolated private static let tailGap: CGFloat = 14
 
     let reply: PageReply
     let source: () -> String
     let surface: SurfaceState
 
-    private let elementFrameView = PageReplyElementFrameView()
+    let picker: BrowserPickerView?
     private let pillButton = PageReplyPillButton()
     private let bubbleCard = PageReplyBubbleCardView()
 
@@ -262,6 +261,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 
     init(reply: PageReply, source: @escaping () -> String, surface: SurfaceState) {
         self.reply = reply
+        picker = reply.watcher.map { BrowserPickerView(reply: reply, watcher: $0) }
         self.source = source
         self.surface = surface
         super.init(frame: .zero)
@@ -269,8 +269,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         wantsLayer = true
         clipsToBounds = false
 
-        elementFrameView.isHidden = true
-        addSubview(elementFrameView)
+        if let picker { addSubview(picker) }
 
         pillButton.isHidden = true
         pillButton.action = { [weak self] in
@@ -308,7 +307,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         if !pillButton.isHidden, pillButton.alphaValue > 0.01, pillButton.frame.contains(local) {
             return pillButton.hitTest(local)
         }
-        return nil
+        return reply.picking && bounds.contains(local) ? picker : nil
     }
 
     override func viewDidMoveToWindow() {
@@ -431,18 +430,9 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 
     private func syncState(animated: Bool) {
         guard let anchor = reply.anchor else {
-            elementFrameView.isHidden = true
             pillButton.isHidden = true
             bubbleCard.isHidden = true
             return
-        }
-
-        if case .element(let element) = anchor.target {
-            elementFrameView.isHidden = false
-            let short = element.label.split(separator: "「").first.map(String.init) ?? element.label
-            elementFrameView.configure(label: short, rect: anchor.first)
-        } else {
-            elementFrameView.isHidden = true
         }
 
         syncBubbleContent()
@@ -451,7 +441,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 
     override func layout() {
         super.layout()
-        elementFrameView.frame = bounds
+        picker?.frame = bounds
         if let anchor = reply.anchor {
             layoutAnchor(anchor, animated: false)
         }
@@ -547,12 +537,9 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
             let w = size.width, h = size.height
             let pillSize = PageReplyOverlayNSView.pillSize
             let midX = anchor.first.midX
-            var lift: CGFloat = 0
-            if case .element = anchor.target { lift = PageReplyOverlayNSView.tagLift }
-            let above = anchor.first.minY - PageReplyOverlayNSView.gap - lift - pillSize.height
+            let above = anchor.first.minY - PageReplyOverlayNSView.gap - pillSize.height
             let underneath = anchor.last.maxY + PageReplyOverlayNSView.gap
-            var isRegion = false
-            if case .region = anchor.target { isRegion = true }
+            let isRegion = anchor.boxRect != nil
             let py = isRegion
                 ? (underneath + pillSize.height <= h - 4 ? underneath : anchor.last.maxY - pillSize.height - PageReplyOverlayNSView.gap)
                 : above >= 4 ? above
@@ -576,48 +563,6 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 }
 
 // MARK: - 回复浮层子视图
-
-private final class PageReplyElementFrameView: FlippedNSView {
-    private var labelText = ""
-    private var targetRect = CGRect.zero
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    func configure(label: String, rect: CGRect) {
-        labelText = label
-        targetRect = rect
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext, !targetRect.isEmpty else { return }
-        let box = CGRect(x: targetRect.minX - 3, y: targetRect.minY - 3,
-                         width: targetRect.width + 6, height: targetRect.height + 6)
-        ctx.saveGState()
-        ctx.setStrokeColor(WaiNSInk.running.cgColor)
-        ctx.setLineWidth(1.5)
-        ctx.setLineDash(phase: 0, lengths: [4, 3])
-        ctx.stroke(box.insetBy(dx: 0.75, dy: 0.75))
-        ctx.restoreGState()
-
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 10.5, weight: .medium),
-            .foregroundColor: NSColor.white.withAlphaComponent(0.92),
-        ]
-        let ns = labelText as NSString
-        let textSize = ns.size(withAttributes: attrs)
-        let tagRect = CGRect(x: targetRect.minX - 3, y: max(targetRect.minY - 22, 0),
-                             width: ceil(textSize.width) + 10, height: 16)
-        ctx.saveGState()
-        ctx.addPath(WaiPixelArt.windowPath(in: tagRect, step: 2, stairs: 1))
-        ctx.setFillColor(WaiNSInk.running.withAlphaComponent(0.85).cgColor)
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        ns.draw(at: NSPoint(x: tagRect.minX + 5, y: tagRect.minY + floor((tagRect.height - textSize.height) / 2)),
-                withAttributes: attrs)
-    }
-}
 
 private final class PageReplyPillButton: FlippedNSView {
     var action: (() -> Void)?

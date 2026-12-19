@@ -1,28 +1,16 @@
-# Agent Note: 共享记忆的增量同步与侧聊会话记忆
+# Agent Note: 共享记忆的增量同步与线程独立记忆
 
 Status: implemented
 
 ## Problem
 
-主会话和侧聊共享同一份画像(`~/.wai/evolve/profile.jsonl`),但「共享并维护同一份记忆」现在只成立一半:
-
-- 注入的「关于你」是**进程启动那一刻**拼进指令文件的快照。主会话进程常年不重启,别的车道写进画像的新内容
-  它看不到,只能碰运气 `recall`。
-- 写入不留来源:`remember` 的 provenance 是字面量 `"remember"`,分不清是主会话还是哪条侧聊写的;所有会话
-  共用一个岛内 MCP 地址,岛不知道调用方是谁。
-- 不留历史:同一个 key 原地覆盖,旧值丢失,查不到一条记忆被哪次写入改过;时间只到天。
-- 「决定」不在画像里(只能进知识库),人物关系没有任何落点。
-- 压缩前记忆轮只给主会话跑;侧聊聊完的内容没有人整理,侧聊自己也没有会话级的记忆。
-- `read_sidechat` 单次最多 100 条、30000 字,读一次就可能撑爆主会话上下文。
+同一进程中的根线程各自持有上下文快照。跨会话写入需要明确来源、顺序和可追溯的更新历史，同时应将仅与当前任务有关的工作笔记留在线程内。
 
 ## Decision
 
 ### 1. 岛内工具认得调用方
 
-每个会话的 bridge 把岛内 MCP 地址设成 `http://127.0.0.1:<port>/mcp/s/<会话 UUID>`(`ChatSession.id`)。
-岛的 HTTP 服务按路径里的 UUID 在 `chatSessions` 与「收尾中」的会话里找到调用方,得到线程 id、车道(`main` / `side`)
-与标题,交给工具处理函数。主会话进程里的子智能体共用父会话的 MCP 连接,算主会话。老地址 `/mcp` 保留,
-调用方为空(后台自动化轮走它)。
+内核用线程配置中的角色、线程 ID 和收尾来源识别画像与会话记忆的调用方。需要桌面状态的查阅经 `island/tool/call` 转交对应会话的桥。知识库 MCP 通过每会话的地址区分来源。
 
 ### 2. 画像:类别、来源、时间与更新历史
 
@@ -61,8 +49,7 @@ Status: implemented
 「即时」的含义:一个会话**下一次开始思考时**(下一轮 `turn/start`),一定先看到自己快照之后共享记忆的全部变化。
 不为同步单独起模型轮。
 
-- **快照序号**:`render.py` 渲染 COOKBOOK 时在「关于你」块里写一行 `<!-- profile_seq: N -->`。bridge 启动拼指令文件时
-  读出 N,记为本进程的 `baseSeq`,`syncedSeq` 从 N 起。没注入画像(学习总闸关)的进程不做同步。
+- **快照序号**。从 memory_summary.md 的序号建立每个线程的同步基线。恢复时优先使用历史里已经注入的序号，关闭摘要注入的线程不参与增量同步。
 - **每轮**:取历史里 `seq > syncedSeq` 的事件,按事实 id 合并:范围内先加后删的抵消;连续修改只出一行「旧值 → 新值」;
   最后一次修改出自本会话自己线程的跳过。有变化就放进 `turn/start` 的 `additionalContext`:
   key `memory_update`、kind `application`。内核把它作为一条开发者消息 `<memory_update>…</memory_update>` 放在本轮
@@ -82,11 +69,11 @@ Status: implemented
 - [工具] 常用浏览器:Edge(用户在设置里删除,10-26 15:41)
 ```
 
-同步对岛上所有会话生效,侧聊进程同样长寿。
+画像增量按线程独立推进。
 
-### 4. 侧聊会话记忆
+### 4. 按线程保存会话记忆
 
-每条侧聊一个目录 `~/.wai/sidechats/<线程 id>/`:`memory.json` 是真相源,`memory.md` 是渲染出来给人看的视图。
+每条线程一个目录 `~/.wai/evolve/sidechats/<线程 id>/`:`memory.json` 是真相源,`memory.md` 是渲染出来给人看的视图。
 
 ```json
 {"thread": "01a…", "title": "会话管理", "updated_at": "2026-10-26T15:50:00+08:00",
@@ -95,69 +82,33 @@ Status: implemented
  "wrapped_turns": 6}
 ```
 
-内容由侧聊自己写,schema 由岛定死,三个工具都只作用于调用方自己的侧聊(主会话调用会被拒):
+侧聊、科研会话和工单 bot 通过以下工具读写本线程的记忆。内核从调用上下文取线程 ID，拒绝空 ID。科研会话恢复后沿用原线程，标题相同的不同课题各自保存。个人摘要与自动抽取开关独立于这些工具。
 
 - `session_memory_note`:对话中随手记工作笔记、结论(追加)。
 - `session_memory_organize`:收尾整理时整份替换笔记与结论,并写对齐总结。
 - `session_memory_read`:读自己的会话记忆(恢复工作、压缩之后用)。
 
-对齐总结 = 会话记忆里的一节:这次写进共享记忆的条目、只留在本侧聊的内容、还没定的事。
+Rust 的 `IslandSessionMemory` 负责追加与整理，统一处理条目清洗、数量上限和并发写入。桌面端的 `SidechatMemoryStore` 读取同一格式，收尾成功后更新 `wrapped_turns` 并同步渲染 Markdown。
+
+对齐总结记录这次写进共享记忆的条目、只留在本会话的内容、还没定的事。
 主会话的 `read_sidechat` 只读对话原文,不读会话记忆。
 
 ### 5. 对话间隙的后台整理
 
-> 执行方式 2026-12-01 已改为后台 fork,见 2026-12-01-sidechat-wrapup-fork.md;触发条件与要做的事不变。
-
-同一个助手在侧聊自己的线程里跑一轮静默整理(`<island_notice kind="sidechat_wrapup">`,回 `NO_REPLY` 收尾,界面不出现)。
-
-- **触发**:这条侧聊自上次整理以来有新的用户轮,并且满足其一:空闲满 5 分钟且不在用户眼前(不是前台侧聊,或岛没展开);
-  即将休眠;被用户关闭。
-- **要做的三件事**:按 schema 用 `session_memory_organize` 整理会话记忆;把跨聊天适用的事实、偏好、决定用 `remember`
-  写进共享记忆;提到的人用 `remember` 写成 `person` 类(更新人物关系页);对齐总结写在 organize 里。
-- **人物关系页**:`person` 类画像经 `wk_you.py` 渲染成 `wiki/you/person.md`(与其他类别同样是只读视图)。
-- **收尾后的去向**:休眠路径整理完立刻休眠;关闭路径先把 chip 撤下,会话留在「收尾中」列表里继续跑完整理再关进程。
-  退出 App 时不整理。
-- 已整理到第几轮记在会话上,并写进 `memory.json` 的 `wrapped_turns`。
+收尾整理的身份、并发与写入边界见[临时分身](2026-12-01-sidechat-wrapup-fork.md)。
 
 ### 6. read_sidechat 上限
 
 默认读最近 20 条,一次最多 40 条;单条截到 3000 字,一次总共不超过 12000 字。读哪一段由模型用 `start` / `limit` 决定,
 头部写明总条数与翻页参数。
 
-### 7. 改动面
+## Alternatives considered
 
-| 位置 | 改了什么 |
-|---|---|
-| `Model/EventKitHTTPServer.swift` | `/mcp/s/<key>` 路由与调用方解析;`remember` 带来源;新工具 `memory_history`、`session_memory_*` |
-| `Model/AppServerBridge.swift` | 会话 key 进 MCP 地址;解析快照序号;`turn/start` 带 `memory_update`;压缩后退回快照 |
-| `Support/ProfileHistory.swift`(新) | 读历史、按 id 合并、渲染同步正文 |
-| `Support/SidechatMemoryStore.swift`(新) | 会话记忆的 json 真相源与 md 视图 |
-| `Model/IslandViewModel+SidechatMemory.swift`(新) | 会话记忆工具、收尾触发与收尾中列表 |
-| `Model/IslandViewModel+Sessions.swift` | `reapIdleSessions` 先整理再休眠;`closeSession` 交给收尾;退出时收尾中的进程一并关;导入时接上整理水位 |
-| `Model/IslandViewModel.swift` | 回合流异常结束时也执行本轮回调,不挂到下一轮 |
-| `Model/IslandViewModel+SidechatTools.swift` | 读取上限收紧 |
-| `Support/EvolveStore.swift` | 设置页删除改走 `profile.py --forget --source panel` |
-| `Views/LearnedSettingsTab.swift` · `Views/MemoryGraph/*` | 新类别的名称、颜色、图标 |
-| `tools/evolve/profile.py` | 类别、`commit()`、历史、`--history`、`--forget --source`、`--seq` |
-| `tools/evolve/render.py` · `tools/evolve/pipeline.py` | 快照序号;新类别标签 |
-| `tools/wiki/wk_you.py` | 新类别的视图页 |
-| `wai/models-manager/prompt.md` | `memory_update`、新类别、会话记忆与收尾轮的用法 |
-
-内核不改。
+直接同步整份画像便于恢复最新状态，但会重复占用上下文。按序号发送合并后的变化能保留最新值，并通过来源排除本线程已有的信息。
 
 ## Consequences
 
-- 任何会话写进共享记忆的内容,其他会话下一次开始思考时就能看到,不额外花模型调用;同步内容不进用户消息,
-  不会被记忆管线或 evolve 当成用户原话再学一遍。
-- 画像有了完整改动链,`memory_history` 能回答「什么时候记的、谁改的、之前是什么」。设置页删除也进历史。
-- 历史只从这次上线起记;此前的 347 条事实没有 `rev` / `updated_at`,它们的第一条事件 `prev_seq` 为空。
-- 后台固结只产出原有五类,`decision` / `person` 只经 `remember` 写入(对话中或侧聊收尾整理)。
-- 侧聊有了自己的会话记忆与对齐总结;聊完的内容由同一个助手在对话间隙整理进共享记忆与人物关系页。
-  退出 App 时不整理,当时没整理完的侧聊内容就留在对话记录里,下次导入不回头补。
-- 验证:Swift 384 个测试全过(新增 `ProfileHistoryTests`、`SidechatMemoryTests`,`MultiSessionTests` 的休眠用例
-  改为先标记已整理,整理路径由 `SidechatMemoryTests` 覆盖);evolve 新增 `test_profile_history.py` 18 项全过,
-  其余脚本除早已失败的 `test_fastpath.py` 外全过;用打包后的内核实跑 `turn/start` 带 `additionalContext`,
-  会话记录里 `<memory_update>` 以 developer 消息出现在用户消息之前。真机对话(跨会话同步、收尾整理轮的模型行为)待用户手测。
+启用画像同步的线程在下一次开始新轮时接收变化。验证时覆盖跨线程写入、同线程写入、压缩、恢复和插话，检查增量在用户输入之前以开发者消息出现。会话记忆整理保留整理开始后新增的笔记。
 
 ## 参考
 

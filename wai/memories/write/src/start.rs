@@ -1,7 +1,4 @@
-use crate::extensions::seed_extension_instructions;
-use crate::memory_root;
 use crate::phase1;
-use crate::phase2;
 use crate::runtime::MemoryStartupContext;
 use wai_core::CodexThread;
 use wai_core::ThreadManager;
@@ -52,19 +49,5 @@ pub fn start_memories_startup_task(
 
         // Run phase 1.
         phase1::run(Arc::clone(&context), Arc::clone(&config)).await;
-
-        // Phase 2 (consolidation) only runs when asked for. Its workspace is created here so a
-        // process that only extracts leaves no memory folder behind.
-        if config.memories.consolidate_memories {
-            let root = memory_root(&config.codex_home);
-            if let Err(err) = tokio::fs::create_dir_all(&root).await {
-                warn!("failed creating memories root: {err}");
-                return;
-            }
-            if let Err(err) = seed_extension_instructions(&root).await {
-                warn!("failed seeding memory extension instructions: {err}");
-            }
-            phase2::run(context, config).await;
-        }
     });
 }

@@ -48,9 +48,9 @@ enum VisualTraceRenderer {
 
         switch marker {
         case .click(let c):
-            ring(ctx, at: map(c), r: 16 * scale, lw: lw, accent: accent)
+            ring(ctx, at: map(c), r: 16 * scale, accent: accent)
         case .drag(let a, let b):
-            ring(ctx, at: map(a), r: 9 * scale, lw: lw, accent: accent)
+            ring(ctx, at: map(a), r: 9 * scale, accent: accent)
             arrow(ctx, from: map(a), to: map(b), lw: lw)
         case .scroll(let at, let dir):
             scrollArrow(ctx, at: map(at), dir: dir, scale: scale, lw: lw)
@@ -78,7 +78,7 @@ enum VisualTraceRenderer {
     // MARK: - 画元
 
     /// 空心圆环 + 圆心点（醒目、不遮住目标本身）。
-    private static func ring(_ ctx: CGContext, at c: CGPoint, r: CGFloat, lw: CGFloat, accent: CGColor) {
+    private static func ring(_ ctx: CGContext, at c: CGPoint, r: CGFloat, accent: CGColor) {
         ctx.setStrokeColor(accent)
         ctx.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
         ctx.setFillColor(accent)

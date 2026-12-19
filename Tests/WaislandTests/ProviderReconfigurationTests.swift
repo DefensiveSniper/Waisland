@@ -17,6 +17,21 @@ final class ProviderReconfigurationTests: XCTestCase {
         )
     }
 
+    func testThreadConfigSyncsBothCodeModeFlags() throws {
+        let suite = "CodeMode-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cfg = config(binaryURL: URL(fileURLWithPath: "/usr/bin/false"),
+                         workingDirectory: FileManager.default.temporaryDirectory, model: "test")
+        let bridge = AppServerBridge(config: cfg)
+        for enabled in [true, false] {
+            defaults.set(enabled, forKey: SettingsKeys.codeModeEnabled)
+            let overrides = bridge.threadConfigOverrides(for: cfg, defaults: defaults)
+            XCTAssertEqual(overrides["features.code_mode"] as? Bool, enabled)
+            XCTAssertEqual(overrides["features.code_mode_only"] as? Bool, enabled)
+        }
+    }
+
     /// 写入一个最小 JSON-RPC stdio 服务：记录所有请求，并按原 id 回应 initialize/thread 请求。
     private func writeFakeAppServer(at scriptURL: URL, logURL: URL) throws {
         let escapedLog = logURL.path.replacingOccurrences(of: "'", with: "'\\''")

@@ -126,7 +126,7 @@ footer { font-size: 12.5px; color: var(--muted); }
     <div class="eyebrow">WAI 架构 记「事」的长期记忆</div>
     <h1>知识库</h1>
     <p>画像记「你」,知识库记「事」:项目里做过的决策和原因、读过的资料讲了什么、反复查证过的结论。形态借自 LLM Wiki,原始资料由模型编译成互相链接的 Markdown 页面,再加一份维护规则。这一页只有一条主线:<b>写页面的只有合并回合,其余来源一律投稿</b>。外部智能体、岛内会话、本机智能体、你丢的文件,以及 wai 自己的会话蒸馏、体检和镜像端手改,都只能往队列里放提案,由后台的合并回合校验、合并,再经 git 压进 <code>main</code>。</p>
-    <div class="stamp">按代码核对,基准提交 <code>26c6402</code>,2026 年 11 月 12 日。图中节点可点开,看它做什么、代码在哪。画像那一半与三块记忆的总图在<a href="memory-and-evolve.html">记忆与自进化</a>,工具怎么装进会话在<a href="tool-surface.html">工具面</a>,全系统的信息流在<a href="information-flow.html">信息流总图</a>,上游是<a href="overall.html">总体架构</a>。</div>
+    <div class="stamp">2026 年 12 月 15 日更新。图中节点可点开,看它做什么、代码在哪。画像那一半与三块记忆的总图在<a href="memory-and-evolve.html">记忆与自进化</a>,工具怎么装进会话在<a href="tool-surface.html">工具面</a>,全系统的信息流在<a href="overall.html">总体架构</a>,上游是<a href="overall.html">总体架构</a>。</div>
     <div class="facts">
       <div class="fact"><b>30 分钟</b><span>tick 的定时间隔</span></div>
       <div class="fact"><b>30 秒</b><span>收件箱文件的静置下限</span></div>
@@ -192,8 +192,8 @@ footer { font-size: 12.5px; color: var(--muted); }
         </tbody>
       </table>
     </div>
-    <p>分类概览的重写也由模型产出,署名 <code>wai-overview</code>,但它不进队列:没有提案编号,校验后直接落盘,随这一轮结束时的维护提交进历史。主会话自己投稿的时机除了用户开口和模型判断值得记,还有一处:内核每次压缩主会话之前先跑一次记忆整理,整理说明让模型把查证过的事实交给 <code>wiki_submit</code>,内核直接调岛的 MCP 服务把稿子投进收件箱,不经工具路由、不出步骤行。</p>
-    <div class="refs">wk_run.py:359 wk_merge.py:288 compact_memory_pass.rs:36 compact_memory_pass.rs:136 island_memory.rs:19</div>
+    <p>分类概览的重写也由模型产出,署名 <code>wai-overview</code>,但它不进队列:没有提案编号,校验后直接落盘,随这一轮结束时的维护提交进历史。主会话通过 <code>wiki_submit</code> 投稿，后续处理与其他收件箱提案共用同一条流程。</p>
+    <div class="refs">wk_run.py:359 wk_merge.py:288 island_memory.rs:19</div>
   </section>
 
   <section id="s-pages" aria-labelledby="h-pages">
@@ -616,7 +616,7 @@ updated: 2026-10-14T10:02:11+08:00
   <section id="s-tools" aria-labelledby="h-tools">
     <h2 id="h-tools">工具、设置与命令行</h2>
     <p>知识库给模型的五个工具分在两处。检索与投稿三件套是岛的 MCP 工具,内核经 <code>mcp_servers.waisland</code> 连岛,每个会话用带会话 key 的地址 <code>/mcp/s/&lt;key&gt;</code>;<code>wiki_status</code> 与 <code>wiki_withdraw</code> 在内核,属于 <code>island_memory</code> 一组,主会话、侧聊和 bot 都开着。</p>
-    <div class="refs">AppServerBridge.swift:894 AppServerBridge.swift:358 spec_plan.rs:822</div>
+    <div class="refs">AppServerBridge+Configuration.swift:262 AppServerBridge+Configuration.swift:133 spec_plan.rs:822</div>
     <div class="table-scroll">
       <table>
         <thead><tr><th>工具</th><th>定义在哪</th><th>审批</th><th>做什么</th></tr></thead>

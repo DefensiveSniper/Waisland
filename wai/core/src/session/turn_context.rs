@@ -93,6 +93,7 @@ pub struct TurnContext {
     /// Set by `turn/start.readOnlyTools`: MCP and island tools without
     /// `readOnlyHint` are refused, web search and image generation are hidden.
     pub(crate) read_only_tools: bool,
+    pub(crate) session_references: Arc<crate::tools::handlers::island_policy::SessionReferences>,
     pub(crate) codex_self_exe: Option<PathBuf>,
     pub(crate) codex_linux_sandbox_exe: Option<PathBuf>,
     pub(crate) truncation_policy: TruncationPolicy,
@@ -232,6 +233,7 @@ impl TurnContext {
             ghost_snapshot: self.ghost_snapshot.clone(),
             final_output_json_schema: self.final_output_json_schema.clone(),
             read_only_tools: self.read_only_tools,
+            session_references: Arc::clone(&self.session_references),
             codex_self_exe: self.codex_self_exe.clone(),
             codex_linux_sandbox_exe: self.codex_linux_sandbox_exe.clone(),
             truncation_policy,
@@ -518,6 +520,7 @@ impl Session {
             ghost_snapshot: per_turn_config.ghost_snapshot.clone(),
             final_output_json_schema: None,
             read_only_tools: false,
+            session_references: Default::default(),
             codex_self_exe: per_turn_config.codex_self_exe.clone(),
             codex_linux_sandbox_exe: per_turn_config.codex_linux_sandbox_exe.clone(),
             truncation_policy: model_info.truncation_policy.into(),

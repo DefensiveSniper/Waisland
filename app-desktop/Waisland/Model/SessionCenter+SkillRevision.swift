@@ -7,7 +7,7 @@ import Foundation
 /// `{slug, thread, turn}`。一轮正常结束后,岛查这一轮用过哪些 **WAI 自己沉淀的**技能
 /// (会话蒸馏或 Computer Playbook,草稿和已采纳都算;第三方与系统技能不算),有就在同一线程
 /// 跑一轮静默修订:同一个助手刚走完这条路,对照着决定改不改,改就调 `skill_revise`,不改就直接结束。
-/// 触发条件:这一轮不是岛自己的静默轮、没报错、用户没有排队的消息(有就先发用户的,下一轮再看)。
+/// 普通回合成功且没有更高优先级工作时，才在原会话修订技能。
 @MainActor
 extension SessionCenter {
 
@@ -51,7 +51,7 @@ extension SessionCenter {
 
     /// 在同一会话里跑一轮静默修订。
     func runSkillRevision(_ chat: ChatSession, slugs: [String]) {
-        guard !slugs.isEmpty, chat.isIdle, !chat.isReconfiguring, chat.queuedInputs.isEmpty else { return }
+        guard !slugs.isEmpty, chat.isIdle, !chat.isReconfiguring else { return }
         runAgentTurn(on: chat, userBubble: "修订刚用过的技能", agentInput: [.text(Self.skillRevisionNotice(slugs))],
                      islandNotice: true)
     }

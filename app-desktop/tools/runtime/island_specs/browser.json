@@ -1,0 +1,158 @@
+[
+ {
+  "name": "browser_open",
+  "approval": "safe_write",
+  "description": "在 WAI 主窗口右侧面板的内置浏览器里新开一个标签并打开网址,返回标签号(t1、t2…)和这一页的快照。内置浏览器是 Chromium,登录态跨重启保留,用户也看得到、也能接手。要上网查资料、登录网站、填表、在网页上操作时用它;只读一个公开页面用 web_search 或命令行更快。直接用返回快照里的编号调用 browser_click 或 browser_fill。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["url"],
+   "properties": {
+    "url": {
+     "type": "string",
+     "description": "网址;不写协议头时按 https 打开"
+    }
+   }
+  }
+ },
+ {
+  "name": "browser_tabs",
+  "approval": "read_only",
+  "description": "列出右侧内置浏览器里的所有网页标签,包括用户自己开的:标签号、网址、标题、是 WAI 开的还是用户开的、用户正在看哪一个、是否还在加载。用户开的标签和 WAI 开的一样能看、能操作;用户说「这个网页」「我开着的页面」时先用它找到标签号。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {}
+  }
+ },
+ {
+  "name": "browser_navigate",
+  "approval": "safe_write",
+  "description": "在已有标签里打开新网址,或后退、前进、重新载入;主文档可读后返回快照，异步内容可稍后用 browser_snapshot 核对。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号,如 t1"},
+    "url": {"type": "string", "description": "要打开的网址;和 action 二选一"},
+    "action": {"type": "string", "enum": ["back", "forward", "reload"], "description": "后退、前进或重新载入"}
+   }
+  }
+ },
+ {
+  "name": "browser_snapshot",
+  "approval": "read_only",
+  "description": "读取当前无障碍树，含内嵌页、元素状态、可操作编号 [ref=e12]、链接和媒体地址。快照会标明与同页上次快照的差异，exec 的 structuredContent.highlights 可摘录本次新增或更新的行。已有内容足够时直接使用。换页后用新编号。异步结果尚未出现时可重读，避免重复提交。密码框的值显示成圆点。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "max_chars": {"type": "integer", "description": "快照最多多少字,默认 16000"}
+   }
+  }
+ },
+ {
+  "name": "browser_click",
+  "approval": "safe_write",
+  "description": "点快照里的一个元素(按编号)。点击是网页认作真实用户的鼠标输入,不动用户的光标。返回点击回执和标签号，打开新标签或弹窗时返回新标签号。展开菜单、查看结果或核对最终状态时传 snapshot=true。下一步已确定且编号仍有效时省略。新标签按返回的标签号继续操作。提交表单、下单、发送这类不可撤销的点击,先确认是用户要做的。用户在 Ask 档时岛每次点击前都弹卡问;卡上被拒绝就停下来问用户要怎么做,别重试。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "ref"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 false。异步变化需核对实际内容。"},
+    "ref": {"type": "string", "description": "快照里的编号,如 e12"}
+   }
+  }
+ },
+ {
+  "name": "browser_fill",
+  "approval": "safe_write",
+  "description": "在快照里的一个输入框(按编号)里清空并填入文字，返回输入回执。接着按 Enter、点击已知按钮或填写下一项时，省略 snapshot，可复用仍有效的编号。需要查看自动补全、动态选项或校验结果时传 snapshot=true。填密码、Key 时把 credential_request 给的占位符原样写进 text(只能写在 text 里),执行时在本机换成真值;填入前会核对这个输入框所在网页与顶层页面都属于这条凭证的网站,对不上就不填。填密码、凭证、银行卡、证件号、验证码这类隐私内容时,岛会先弹卡问用户(Ask 档下每次填写都问);被拒绝就停下来问用户,别重试。不要把真值或占位符写进回复。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "ref", "text"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 false。异步变化需核对实际内容。"},
+    "ref": {"type": "string", "description": "快照里输入框的编号"},
+    "text": {"type": "string", "description": "要填入的文字;密码、Key 写占位符"}
+   }
+  }
+ },
+ {
+  "name": "browser_press",
+  "approval": "safe_write",
+  "description": "按一个键,落在页面当前的焦点上:Enter、Tab、Escape、Backspace、Delete、Space、方向键、PageUp、PageDown、Home、End。返回按键回执和标签号，按 Enter 后要看提交结果时传 snapshot=true。连续按键或按 Tab 切换到已知焦点时省略。用户在 Ask 档时岛每次按键前都弹卡问。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "key"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 false。异步变化需核对实际内容。"},
+    "key": {"type": "string", "description": "键名,如 Enter"}
+   }
+  }
+ },
+ {
+  "name": "browser_scroll",
+  "approval": "safe_write",
+  "description": "在视口中心滚动，dy 为像素，正数向下。默认附快照和可用的主文档位置、距底部像素数。位置只反映当前主文档，内层滚动和后续加载另看页面内容。连续滚动且距离已知时，中间步骤传 snapshot=false 只取回执。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "dy"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 true。异步变化需核对实际内容。"},
+    "dy": {"type": "number", "description": "滚动的像素,如 800;负数向上"}
+   }
+  }
+ },
+ {
+  "name": "browser_text",
+  "approval": "read_only",
+  "description": "读页面的可见文字,适合读文章、搜索结果、表格内容:内嵌网页(同源、跨域)、网页组件(shadow DOM)里的字都在,输入框给值(密码框除外),图片给说明文字;末尾列出页面里图片、视频、音频的地址。画布上画的字读不到,个别把内容封起来的组件(封闭的 shadow DOM)只在 browser_snapshot 里;要操作元素用 browser_snapshot。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"},
+    "max_chars": {"type": "integer", "description": "最多多少字,默认 20000"}
+   }
+  }
+ },
+ {
+  "name": "browser_screenshot",
+  "approval": "read_only",
+  "description": "截当前视口的图,存成 PNG 返回文件路径;要看图用 view_image 打开。画布、图表、验证码这类快照里看不出的内容才用。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"}
+   }
+  }
+ },
+ {
+  "name": "browser_close",
+  "approval": "safe_write",
+  "description": "关掉一个标签。WAI 自己开的,事情做完、页面用户不需要再看时关掉;用户开的标签只在用户要求时关。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab"],
+   "properties": {
+    "tab": {"type": "string", "description": "标签号"}
+   }
+  }
+ }
+]

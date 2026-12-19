@@ -79,7 +79,7 @@ use wai_app_server_protocol::guardian_auto_approval_review_notification;
 use wai_app_server_protocol::item_event_to_server_notification;
 use wai_core::CodexThread;
 use wai_core::ThreadManager;
-use wai_core::review_format::format_review_findings_block;
+use wai_core::review_format::render_review_output_text;
 use wai_core::review_prompts;
 use wai_protocol::ThreadId;
 use wai_protocol::items::parse_hook_prompt_message;
@@ -91,7 +91,6 @@ use wai_protocol::protocol::EventMsg;
 use wai_protocol::protocol::ExecApprovalRequestEvent;
 use wai_protocol::protocol::Op;
 use wai_protocol::protocol::ReviewDecision;
-use wai_protocol::protocol::ReviewOutputEvent;
 use wai_protocol::protocol::TokenCountEvent;
 use wai_protocol::protocol::TurnAbortedEvent;
 use wai_protocol::protocol::TurnCompleteEvent;
@@ -865,10 +864,7 @@ pub(crate) async fn apply_bespoke_event_handling(
                 .await;
         }
         EventMsg::ExitedReviewMode(review_event) => {
-            let review = match review_event.review_output {
-                Some(output) => render_review_output_text(&output),
-                None => REVIEW_FALLBACK_MESSAGE.to_string(),
-            };
+            let review = render_review_output_text(&review_event.review_output.unwrap_or_default());
             let item = ThreadItem::ExitedReviewMode {
                 id: event_turn_id.clone(),
                 review,
@@ -1750,28 +1746,6 @@ fn request_permissions_response_from_client_result(
         scope: response.scope.to_core(),
         strict_auto_review,
     })
-}
-
-const REVIEW_FALLBACK_MESSAGE: &str = "Reviewer failed to output a response.";
-
-fn render_review_output_text(output: &ReviewOutputEvent) -> String {
-    let mut sections = Vec::new();
-    let explanation = output.overall_explanation.trim();
-    if !explanation.is_empty() {
-        sections.push(explanation.to_string());
-    }
-    if !output.findings.is_empty() {
-        let findings = format_review_findings_block(&output.findings, /*selection*/ None);
-        let trimmed = findings.trim();
-        if !trimmed.is_empty() {
-            sections.push(trimmed.to_string());
-        }
-    }
-    if sections.is_empty() {
-        REVIEW_FALLBACK_MESSAGE.to_string()
-    } else {
-        sections.join("\n\n")
-    }
 }
 
 fn map_file_change_approval_decision(decision: FileChangeApprovalDecision) -> ReviewDecision {

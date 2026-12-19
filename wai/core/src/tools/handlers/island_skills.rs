@@ -13,8 +13,6 @@ use super::island_common::IslandResult;
 use super::island_common::run_python;
 use super::island_common::wai_home;
 
-pub(crate) const SPECS: &str = include_str!("island_specs/skills.json");
-
 pub(crate) struct IslandSkills;
 
 #[async_trait::async_trait]
