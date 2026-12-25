@@ -6,6 +6,26 @@ extension SnapshotRenderer {
     @MainActor
     static func snapshotDesktopShell(dir: URL) {
         resizeBenchmark()
+        if wanted("desktop-image-preview") {
+            let media = URL(fileURLWithPath: AppPaths.devRoot).appendingPathComponent("media")
+            let urls = ["panel-documents", "desktop-session", "panel-browser", "mobile-iphone"]
+                .map { media.appendingPathComponent($0 + ".png") }
+            if let image = ImageCache.image(at: urls[1]) {
+                let navigation = DesktopNavigation()
+                navigation.imagePreview = DesktopImagePreview(urls: urls, selected: urls[1], image: image)
+                let dirURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: dirURL) }
+                let surface = SurfaceState(center: desktopFixture(ticketsDir: dirURL))
+                let root = ZStack {
+                    DesktopRootView(surface: surface, navigation: navigation) { _ in }
+                    DesktopImageOverlay(navigation: navigation)
+                }
+                .environmentObject(DesktopServices(sideChats: .fixed([])))
+                .environment(\.colorScheme, .dark)
+                .ignoresSafeArea()
+                captureMainWindow(root, size: MainWindow.defaultContentSize, dir: dir, name: "desktop-image-preview")
+            }
+        }
         snapshotDesktopFence(dir: dir)
         snapshotDesktopReading(dir: dir)
         snapshotDesktopLongUserMessage(dir: dir)
@@ -289,7 +309,10 @@ extension SnapshotRenderer {
                         feedbackIntent: "轮转用 logrotate 还是 newsyslog？"),
         ]
         let surface = SurfaceState(center: center)
-        surface.replyQuote = "配置写在 /etc/newsyslog.d/ 下。"
+        surface.replyQuotes = [
+            ReplyQuote(text: "只保留最近 7 天。", note: "改成保留 14 天。", source: "维护手册"),
+            ReplyQuote(text: "配置写在 /etc/newsyslog.d/ 下。")
+        ]
         let root = DesktopRootView(surface: surface, navigation: DesktopNavigation()) { _ in }
             .environmentObject(DesktopServices())
         let hosting = NSHostingController(rootView: root)

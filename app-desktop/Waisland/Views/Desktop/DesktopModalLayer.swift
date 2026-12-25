@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 弹窗子窗口里的内容:设置、步骤详情与确认框叠在一起,都没打开时是空的透明层。
+/// 主窗口共用的弹窗层，确认框始终在最上方。
 struct DesktopModalLayer: View {
     let surface: SurfaceState
     let navigation: DesktopNavigation
@@ -10,6 +10,7 @@ struct DesktopModalLayer: View {
         ZStack {
             DesktopSettingsOverlay(surface: surface, navigation: navigation)
             DesktopStepDetailOverlay(navigation: navigation)
+            DesktopImageOverlay(navigation: navigation)
             DesktopConfirmOverlay(navigation: navigation)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

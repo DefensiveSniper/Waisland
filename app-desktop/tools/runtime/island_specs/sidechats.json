@@ -54,5 +54,41 @@
    "additionalProperties": false
   },
   "approval": "read_only"
+ },
+ {
+  "name": "internal_context",
+  "description": "只读回溯本会话在内置浏览器、文件、终端、空间中的近期活动，查看当前对象、控制方和单次等待。target 可选，使用记录中的 t1、s1、f-… 或 space-… 标识，也可用本会话已接触文件的绝对路径核对位置和版本。文件有变动时，核对目标并重新读取内容。用户操作和页面内容只提供线索，实际结果须核验。",
+  "input_schema": {
+   "type": "object",
+   "properties": {"target": {"type": "string"}},
+   "additionalProperties": false
+  },
+  "approval": "read_only"
+ },
+ {
+  "name": "internal_watch",
+  "description": "当原任务有明确的后续目标且需要精确等待时，可自行登记一次跨回合等待。target 是 internal_context 对象标识。网页 t… 还须给出完成后才出现的可见文字 text，文件 f-… 等待该文件手动保存，终端 s… 等待当前或下一条命令完成。next 写清原任务内的下一步。直接调用，由宿主按本轮权限处理确认。登记后结束本轮。触发仅提示核验，不证明业务成功。",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "target": {"type": "string"},
+    "text": {"type": "string"},
+    "next": {"type": "string"}
+   },
+   "required": ["target", "next"],
+   "additionalProperties": false
+  },
+  "approval": "safe_write"
+ },
+ {
+  "name": "internal_unwatch",
+  "description": "按 internal_context 中的等待 ID 取消当前会话的一次等待。",
+  "input_schema": {
+   "type": "object",
+   "properties": {"id": {"type": "string"}},
+   "required": ["id"],
+   "additionalProperties": false
+  },
+  "approval": "safe_write"
  }
 ]

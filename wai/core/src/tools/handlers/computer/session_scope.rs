@@ -10,6 +10,7 @@ pub(crate) struct ComputerScope {
     pub(crate) turn_id: String,
     /// exec 程序内嵌套调用的来源 cell;None = 模型直调。
     pub(crate) code_mode_cell: Option<String>,
+    pub(super) history: Option<super::step_history::StepHistory>,
     /// code-first 导流开关(code mode 启用且配置未关逃生口)。
     pub(crate) code_first: bool,
 }
@@ -35,14 +36,31 @@ impl Ord for ComputerScope {
 
 impl ComputerScope {
     /// Builds the identity that owns a computer snapshot for one model turn.
-    pub(crate) fn from_invocation(
+    pub(crate) async fn from_invocation(
         session: &Session,
         turn: &TurnContext,
         source: &ToolCallSource,
+        call_id: &str,
     ) -> Self {
         let code_mode_cell = match source {
             ToolCallSource::CodeMode { cell_id, .. } => Some(cell_id.clone()),
             ToolCallSource::Direct => None,
+        };
+        let history = if turn.config.ephemeral {
+            None
+        } else {
+            let owner = match code_mode_cell.as_deref() {
+                Some(cell) => session
+                    .services
+                    .code_mode_service
+                    .cell_info(cell)
+                    .map(|info| (info.turn_id, info.call_id)),
+                None => Some((turn.sub_id.clone(), call_id.to_owned())),
+            };
+            let rollout = session.current_rollout_path().await.ok().flatten();
+            owner.and_then(|(turn_id, owner_id)| {
+                super::step_history::StepHistory::at(rollout.as_deref()?, &turn_id, owner_id)
+            })
         };
         let code_first = matches!(turn.tool_mode, ToolMode::CodeMode | ToolMode::CodeModeOnly)
             && turn.config.code_mode.computer_code_first;
@@ -51,6 +69,7 @@ impl ComputerScope {
             thread_id: session.thread_id().to_string(),
             turn_id: turn.sub_id.clone(),
             code_mode_cell,
+            history,
             code_first,
         }
     }

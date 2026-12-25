@@ -12,5 +12,16 @@
   ["side", "terminal_tabs", true, false, true],
   ["main", "credential_use_confirm", false, false, true],
   ["main", "credential_use_confirm", false, true, false],
+  ["main", "internal_context", false, false, true],
+  ["main", "internal_file_check", false, false, true],
+  ["main", "internal_file_check", false, true, false],
+  ["side", "internal_file_check", false, false, true],
+  ["research", "internal_file_check", false, false, true],
+  ["job", "internal_file_check", false, false, false],
+  ["side", "internal_watch", false, false, true],
+  ["main", "internal_watch", true, false, false],
+  ["main", "internal_watch", false, true, false],
+  ["bot", "internal_context", false, false, false],
+  ["job", "internal_unwatch", false, false, false],
   ["main", "unknown", false, false, false]
 ]

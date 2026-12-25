@@ -189,6 +189,200 @@ final class ImageGenerationStepTests: XCTestCase {
         XCTAssertTrue(GeneratedImageMedia.partition(for: failedMsg).tiles.isEmpty)
     }
 
+    func testGeneratedTileCopiesCompletedImageAtFullSize() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("原内容", forType: .string)
+        let tile = GeneratedImageTileNSView(item: .init(id: "ig", phase: .generating))
+        XCTAssertNil(tile.copyImageItem(pasteboard: board))
+        let path = try writePNG(width: 512, height: 320)
+        tile.update(to: .init(id: "ig", phase: .completed(path: path)))
+        let item = try XCTUnwrap(tile.copyImageItem(pasteboard: board))
+        XCTAssertEqual(item.title, "复制图片")
+        XCTAssertEqual(board.string(forType: .string), "原内容")
+        tile.update(to: .init(id: "ig", phase: .generating))
+        XCTAssertNil(tile.copyImageItem(pasteboard: board))
+        item.action()
+        let image = try XCTUnwrap(NSImage(pasteboard: board))
+        let rep = try XCTUnwrap(image.representations.first)
+        XCTAssertEqual(rep.pixelsWide, 512)
+        XCTAssertEqual(rep.pixelsHigh, 320)
+        XCTAssertNil(board.availableType(from: [.string, .fileURL]))
+        tile.update(to: .init(id: "ig", phase: .completed(path: scratch.appendingPathComponent("missing.png").path)))
+        XCTAssertNil(tile.copyImageItem(pasteboard: board))
+    }
+
+    func testDesktopPreviewNavigatesOnlyTheSelectedTurn() throws {
+        let generated = try writePNG(width: 16, height: 10)
+        let source = scratch.appendingPathComponent("input.png")
+        let other = scratch.appendingPathComponent("other.png")
+        for url in [source, other] { try FileManager.default.copyItem(atPath: generated, toPath: url.path) }
+        let previous = ChatMessage(role: .user, text: "", imagePaths: [other.path])
+        let user = ChatMessage(role: .user, text: "", imagePaths: [source.path])
+        let assistant = ChatMessage(role: .assistant, text: "", imagePaths: [generated, source.path],
+                                    filePaths: [scratch.appendingPathComponent("missing.png").path, "notes.md"])
+        assistant.steps = [try liveStep(path: generated)]
+        let turns = TranscriptTurn.lookup(in: [previous, user, assistant])
+        let urls = try XCTUnwrap(turns[assistant.id]?.previewURLs)
+        XCTAssertEqual(urls, turns[user.id]?.previewURLs)
+        XCTAssertEqual(urls.map(\.lastPathComponent), ["input.png", "ig_test.png", "input.png", "missing.png"])
+        let navigation = DesktopNavigation()
+        let selected = URL(fileURLWithPath: generated)
+        let preview = DesktopImagePreview(urls: urls, selected: selected, image: try XCTUnwrap(ImageCache.image(at: selected)))
+        navigation.imagePreview = preview
+        XCTAssertTrue(navigation.isModalOpen)
+        XCTAssertEqual(preview.items.map { $0.url.path }, [source.path, generated])
+        XCTAssertEqual(preview.index, 1)
+
+        func key(_ code: UInt16, flags: NSEvent.ModifierFlags = []) throws -> Bool {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: code))
+            return navigation.handleImagePreviewKey(event)
+        }
+        XCTAssertFalse(try key(123, flags: .command))
+        XCTAssertTrue(try key(124))
+        XCTAssertEqual(preview.index, 1)
+        preview.setZoom(2)
+        XCTAssertTrue(try key(123))
+        XCTAssertEqual(preview.zoom, 1)
+        XCTAssertTrue(try key(123))
+        XCTAssertEqual(preview.index, 0)
+        XCTAssertTrue(try key(124))
+        XCTAssertEqual(preview.index, 1)
+        XCTAssertTrue(try key(53))
+        XCTAssertFalse(navigation.isModalOpen)
+        XCTAssertFalse(try key(123))
+    }
+
+    func testPreviewUsesPhysicalPixelsAndKeepsZoomAnchored() throws {
+        let url = URL(fileURLWithPath: try writePNG(width: 800, height: 600))
+        let image = try XCTUnwrap(NSImage(contentsOf: url))
+        image.size = NSSize(width: 200, height: 150)
+        let preview = DesktopImagePreview(urls: [url], selected: url, image: image)
+        let bounds = CGRect(x: 0, y: 0, width: 600, height: 400)
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 2), CGRect(x: 100, y: 50, width: 400, height: 300))
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 1), CGRect(x: -100, y: -100, width: 800, height: 600))
+        preview.setZoom(2, anchor: CGPoint(x: 50, y: 20))
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 1), CGRect(x: -550, y: -420, width: 1600, height: 1200))
+        preview.pan(by: CGSize(width: 3000, height: 3000))
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 1).origin, .zero)
+        preview.pan(by: CGSize(width: -10, height: -20))
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 1).origin, CGPoint(x: -10, y: -20))
+        preview.resetZoom()
+        XCTAssertEqual(preview.imageFrame(in: bounds, displayScale: 1).origin, CGPoint(x: -100, y: -100))
+    }
+
+    func testPreviewPinchZoomIgnoresScrollAndSupportsClick() throws {
+        let url = URL(fileURLWithPath: try writePNG(width: 300, height: 200))
+        let preview = DesktopImagePreview(urls: [url], selected: url, image: try XCTUnwrap(NSImage(contentsOf: url)))
+        var closed = false
+        let canvas = ImageCanvasView(preview: preview) { closed = true }
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = canvas
+        func scroll(_ amount: Int32) throws {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                               wheel1: amount, wheel2: 0, wheel3: 0))
+            canvas.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+        }
+        try scroll(60)
+        XCTAssertEqual(preview.zoom, 1)
+        try scroll(-120)
+        XCTAssertEqual(preview.zoom, 1)
+
+        final class PinchEvent: NSEvent {
+            var delta: CGFloat = 0
+            override var magnification: CGFloat { delta }
+            override var locationInWindow: NSPoint { NSPoint(x: 300, y: 200) }
+        }
+        let pinch = PinchEvent()
+        pinch.delta = 0.25
+        canvas.magnify(with: pinch)
+        XCTAssertEqual(preview.zoom, 1.25)
+        pinch.delta = -0.4
+        canvas.magnify(with: pinch)
+        XCTAssertEqual(preview.zoom, 0.75, accuracy: 0.001)
+        preview.resetZoom()
+        func click(_ point: NSPoint) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+                if type == .leftMouseDown { canvas.mouseDown(with: event) } else { canvas.mouseUp(with: event) }
+            }
+        }
+        try click(NSPoint(x: 300, y: 200))
+        XCTAssertEqual(preview.zoom, 2)
+        try click(NSPoint(x: 300, y: 200))
+        XCTAssertEqual(preview.zoom, 1)
+        XCTAssertFalse(closed)
+        try click(NSPoint(x: 10, y: 10))
+        XCTAssertTrue(closed)
+    }
+
+    func testDesktopMessageThumbnailAndGeneratedTileOpenTheSameGallery() throws {
+        let generated = try writePNG(width: 32, height: 20)
+        let source = scratch.appendingPathComponent("input.png")
+        try FileManager.default.copyItem(atPath: generated, toPath: source.path)
+        let assistant = ChatMessage(role: .assistant, text: "完成", imagePaths: [generated])
+        assistant.steps = [try liveStep(path: generated)]
+        let center = SessionCenter(botCluster: BotCluster(directory: scratch))
+        center.mainChat.messages = [ChatMessage(role: .user, text: "编辑", imagePaths: [source.path]), assistant]
+        let navigation = DesktopNavigation()
+        let controller = DesktopWindowViewController(surface: SurfaceState(center: center), navigation: navigation,
+                                                      openInIsland: { _ in })
+        let window = MainWindow.make(contentViewController: controller)
+        SnapshotRenderer.hideFromScreen(window)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        controller.content.layoutSubtreeIfNeeded()
+
+        func find(_ type: NSView.Type, in view: NSView) -> NSView? {
+            if view.isKind(of: type) { return view }
+            for child in view.subviews {
+                if let match = find(type, in: child) { return match }
+            }
+            return nil
+        }
+        for (i, type) in [AttachmentThumbNSView.self, GeneratedImageTileNSView.self].enumerated() {
+            let view = try XCTUnwrap(find(type, in: controller.content))
+            let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+            view.mouseUp(with: event)
+            XCTAssertEqual(navigation.imagePreview?.items.map { $0.url.path }, [source.path, generated])
+            XCTAssertEqual(navigation.imagePreview?.index, i)
+            navigation.imagePreview = nil
+        }
+    }
+
+    func testDesktopDraftPreviewUsesOnlyTheDraftAndLeavesIslandClicksAlone() throws {
+        let url = URL(fileURLWithPath: try writePNG(width: 20, height: 10))
+        let second = scratch.appendingPathComponent("second.png")
+        try FileManager.default.copyItem(at: url, to: second)
+        let center = SessionCenter(botCluster: BotCluster(directory: scratch))
+        let navigation = DesktopNavigation()
+        let controller = DesktopWindowViewController(surface: SurfaceState(center: center), navigation: navigation,
+                                                      openInIsland: { _ in })
+        let window = MainWindow.make(contentViewController: controller)
+        defer { window.orderOut(nil) }
+        let strip = ComposerAttachmentStripNSView(frame: NSRect(x: 0, y: 0, width: 200, height: 50))
+        controller.content.addSubview(strip)
+        strip.configure(attachments: [Attachment(url: url), Attachment(url: second)])
+        let thumb = try XCTUnwrap(strip.subviews.compactMap { $0 as? NSScrollView }.first?
+            .documentView?.subviews.last as? AttachmentThumbNSView)
+        let image = try XCTUnwrap(ImageCache.image(at: second))
+        XCTAssertTrue(DesktopImagePreview.present(from: thumb, url: second, image: image))
+        XCTAssertEqual(navigation.imagePreview?.items.count, 2)
+        XCTAssertEqual(navigation.imagePreview?.index, 1)
+        navigation.imagePreview = nil
+        let island = NSPanel()
+        island.contentView = strip
+        XCTAssertFalse(DesktopImagePreview.present(from: thumb, url: second, image: image))
+        XCTAssertNil(navigation.imagePreview)
+    }
+
     func testGeneratedImageTilesPreferredSizeUses256SquareAndWraps() throws {
         let path = try writePNG(width: 16, height: 10)
         let container = GeneratedImageTilesNSView()

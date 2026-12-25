@@ -8,10 +8,7 @@ use crate::strict_config::config_error_from_ignored_toml_value_fields_for_source
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use wai_utils_absolute_path::AbsolutePathBufGuard;
-use core_foundation::base::TCFType;
 use core_foundation::string::CFString;
-use core_foundation::string::CFStringRef;
-use std::ffi::c_void;
 use std::io;
 use std::path::Path;
 use tokio::task;
@@ -114,27 +111,10 @@ fn load_managed_admin_requirements() -> io::Result<Option<String>> {
 }
 
 fn load_managed_preference(key_name: &str) -> io::Result<Option<String>> {
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        fn CFPreferencesCopyAppValue(key: CFStringRef, application_id: CFStringRef) -> *mut c_void;
-    }
-
-    let value_ref = unsafe {
-        CFPreferencesCopyAppValue(
-            CFString::new(key_name).as_concrete_TypeRef(),
-            CFString::new(MANAGED_PREFERENCES_APPLICATION_ID).as_concrete_TypeRef(),
-        )
-    };
-
-    if value_ref.is_null() {
-        tracing::debug!(
-            "Managed preferences for {MANAGED_PREFERENCES_APPLICATION_ID} key {key_name} not found",
-        );
-        return Ok(None);
-    }
-
-    let value = unsafe { CFString::wrap_under_create_rule(value_ref as _) }.to_string();
-    Ok(Some(value))
+    crate::desktop_preferences::preference_string(
+        &CFString::new(MANAGED_PREFERENCES_APPLICATION_ID),
+        key_name,
+    )
 }
 
 fn parse_managed_config_base64(

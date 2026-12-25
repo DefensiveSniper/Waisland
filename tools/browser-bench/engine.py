@@ -137,7 +137,7 @@ def desktop(host, params=None):
 
 def read_reply(result):
     text = result["contentItems"][0]["text"]
-    if result["success"] and text.startswith("{"):
+    if text.startswith("{") and '"feedback"' in text:
         reply = json.loads(text)
         return reply["text"], reply["feedback"]
     return text, {}
@@ -223,6 +223,10 @@ def execute(binary, bundle, config, mode, task, setup, origins, marker=""):
     row = dict(requests=[], calls=[], items=[], answer="", mode=mode, task=task)
     with gateway(config, row["requests"], marker) as (port, token), desktop_process(bundle) as (host, env):
         home = env["HOME"]
+        if "#ATTACHMENT#" in task:
+            file = Path(home) / "fixture.txt"
+            file.write_text("BENCH-ONLY")
+            task = task.replace("#ATTACHMENT#", str(file))
         try:
             desktop(host)
             for url in setup:

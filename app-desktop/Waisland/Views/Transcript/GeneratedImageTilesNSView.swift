@@ -55,7 +55,7 @@ enum GeneratedImageMedia {
 // MARK: - 单个 256×256 pt 生图画框（C1 纯粹石墨灰 + 极淡「W」像素织机 → 原地翻折成图）
 
 @MainActor
-final class GeneratedImageTileNSView: WaiAnimatedNSView {
+final class GeneratedImageTileNSView: WaiAnimatedNSView, ContextMenuHandling {
     static let preferredSide: CGFloat = 256
     private static let cornerRadius: CGFloat = 12
     private static let gridCount = 12
@@ -341,6 +341,22 @@ final class GeneratedImageTileNSView: WaiAnimatedNSView {
         updateHoverBorder()
     }
 
+    func handleContextMenu(at locationInWindow: NSPoint, window: NSWindow) -> Bool {
+        guard let item = copyImageItem() else { return false }
+        let point = window.convertPoint(toScreen: locationInWindow)
+        FloatingMenu.present([item], anchor: NSRect(origin: point, size: .zero), host: window)
+        return true
+    }
+
+    func copyImageItem(pasteboard: NSPasteboard = .general) -> DeskMenuItem? {
+        // 菜单打开时锁定完整原图，避免消息行复用后复制到另一张图。
+        guard let fullImage else { return nil }
+        return DeskMenuItem(title: "复制图片", icon: "photo.on.rectangle") {
+            pasteboard.clearContents()
+            pasteboard.writeObjects([fullImage])
+        }
+    }
+
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         guard bounds.contains(p), let fullImage, let url = completedURL else { return }
@@ -361,6 +377,7 @@ final class GeneratedImageTileNSView: WaiAnimatedNSView {
     }
 
     private func presentEnlarged(_ image: NSImage, url: URL) {
+        if DesktopImagePreview.present(from: self, url: url, image: image) { return }
         if let popover, popover.isShown {
             popover.performClose(nil)
             return

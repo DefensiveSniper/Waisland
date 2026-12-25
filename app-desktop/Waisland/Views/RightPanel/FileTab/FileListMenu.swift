@@ -8,19 +8,20 @@ enum FileListMenu {
         let refresh = DeskMenuItem(title: "刷新", icon: "arrow.clockwise", separatorBefore: readable) {
             session.refresh()
         }
-        return readable ? creating(in: session.folder, session: session) + [refresh] : [refresh]
+        guard readable else { return [refresh] }
+        return [openTerminal(session.folder, session: session)]
+            + creating(in: session.folder, session: session) + [refresh]
     }
 
     static func folder(_ url: URL, session: FileTabSession) -> [DeskMenuItem] {
         var items = [
             DeskMenuItem(title: "进入文件夹", icon: "arrow.turn.down.right") { session.navigate(to: url) },
             openInTab(url, inheritTree: false, session: session),
+            sendToWAI(url, session: session),
+            openTerminal(url, session: session),
             revealInFinder(url),
         ]
-        var create = creating(in: url, session: session)
-        create[0] = DeskMenuItem(title: create[0].title, icon: create[0].icon, separatorBefore: true,
-                                 action: create[0].action)
-        items += create
+        items += creating(in: url, session: session)
         items += editing(url, session: session)
         return items
     }
@@ -28,14 +29,21 @@ enum FileListMenu {
     static func file(_ url: URL, session: FileTabSession) -> [DeskMenuItem] {
         [
             openInTab(url, inheritTree: true, session: session),
+            sendToWAI(url, session: session),
             DeskMenuItem(title: "用其它应用打开", icon: "arrow.up.forward.app") { NSWorkspace.shared.open(url) },
             revealInFinder(url),
         ] + editing(url, session: session)
     }
 
+    private static func openTerminal(_ folder: URL, session: FileTabSession) -> DeskMenuItem {
+        DeskMenuItem(title: "在此打开终端", icon: "terminal") { session.openTerminal?(folder) }
+    }
+
     private static func creating(in parent: URL, session: FileTabSession) -> [DeskMenuItem] {
         [
-            DeskMenuItem(title: "新建文件", icon: "doc.badge.plus") { session.beginCreate(folder: false, in: parent) },
+            DeskMenuItem(title: "新建文件", icon: "doc.badge.plus", separatorBefore: true) {
+                session.beginCreate(folder: false, in: parent)
+            },
             DeskMenuItem(title: "新建文件夹", icon: "folder.badge.plus") { session.beginCreate(folder: true, in: parent) },
         ]
     }
@@ -44,6 +52,10 @@ enum FileListMenu {
         DeskMenuItem(title: "在新标签页打开", icon: "plus.square.on.square") {
             session.openInNewTab?(url, true, inheritTree ? session.treeState : nil)
         }
+    }
+
+    private static func sendToWAI(_ url: URL, session: FileTabSession) -> DeskMenuItem {
+        DeskMenuItem(title: "发送给 WAI", icon: "paperplane") { session.sendToWAI?(url) }
     }
 
     private static func revealInFinder(_ url: URL) -> DeskMenuItem {

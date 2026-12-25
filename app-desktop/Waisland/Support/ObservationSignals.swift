@@ -14,6 +14,15 @@ struct ObservationSignal: Decodable, Identifiable, Equatable {
     var expiresAt: Date? { ObservationSignals.parseISO(expires) }
     var date: Date? { ObservationSignals.parseISO(ts) }
 
+    init(downloadCount: Int, now: Date) {
+        seq = 0
+        ts = ObservationSignals.formatISO(now)
+        id = "panel-downloads-" + UUID().uuidString
+        kind = "briefed"
+        brief = "用户刚在内置浏览器完成了 \(downloadCount) 个下载。可询问是否需要整理，只给建议。"
+        expires = ObservationSignals.formatISO(now.addingTimeInterval(180))
+    }
+
     private enum CodingKeys: String, CodingKey { case seq, ts, id, kind, text, reason, brief, expires }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

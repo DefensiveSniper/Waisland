@@ -388,9 +388,7 @@ def run_turn(prompt: str, app_server_bin: str, images: list[str] | None = None,
     if effort:
         overrides.append(f"model_reasoning_effort={json.dumps(effort)}")
     model_provider = None
-    # 后台摘要的独立 Provider(island 经 WAI_SKYSIGHT_* 下发):Base URL 非空则用 -c 另起一个
-    # provider 跑摘要(镜像 AppServerBridge.launchArguments 的写法);留空则用 config.toml 默认。
-    base = os.environ.get("WAI_SKYSIGHT_BASE_URL", "").strip()
+    base = gateway_base()
     if base:
         pid = "skysight"
         model_provider = pid
@@ -406,8 +404,6 @@ def run_turn(prompt: str, app_server_bin: str, images: list[str] | None = None,
         beta = os.environ.get("WAI_SKYSIGHT_ANTHROPIC_BETA", "").strip()
         if beta:
             overrides.append(f'model_providers.{pid}.http_headers={{ "anthropic-beta" = "{beta}" }}')
-    # 摘要模型:island 经 WAI_SKYSIGHT_MODEL 指定时透传给 thread/start;
-    # 未设则用该 Provider/config.toml 的默认模型。
     model = os.environ.get("WAI_SKYSIGHT_MODEL", "").strip() or None
     return run_app_server_turn(
         prompt,
@@ -1023,8 +1019,6 @@ def main() -> int:
               f"media: {_wc(MEDIA_EVENTS)} | notables: {_wc(NOTABLES_EVENTS)} | "
               f"last_10min_end: {iso(st.get('last_10min_end', 0)) if st.get('last_10min_end') else '—'} | "
               f"CURRENT.md: {'yes' if os.path.exists(CURRENT) else 'no'} | "
-              # 探测目标显式打出来:手动跑 --status 不带岛下发的 WAI_SKYSIGHT_* env 时
-              # 走的是 config.toml 兜底,不打 URL 会误以为 Provider 配置没生效。
               f"gateway[{gateway_base()}]: {'up' if gateway_up() else 'down'}")
         return 0
 

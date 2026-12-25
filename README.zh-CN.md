@@ -61,7 +61,13 @@ WAI 按时检查 DeepSeek、Anthropic、OpenAI 和 Google 的官方动态，把�
 
 ## 快速开始
 
-Waisland 目前处于 **Alpha** 阶段，尚未发布签名安装包，请从源码构建。你可以使用自己的模型服务或兼容网关。
+Waisland 目前处于 **Alpha** 阶段，需要使用你自己的模型服务或兼容网关。
+
+### 安装
+
+需要 Apple 芯片的 Mac 和 macOS 14 或更高版本。从 [Releases](https://github.com/DefensiveSniper/Waisland/releases) 下载 zip，解压后把 `WAI.app` 拖进「应用程序」。列表里还没有版本时，按下面的步骤从源码构建。
+
+应用使用自签名证书，未经 Apple 公证，首次打开会被 macOS 拦下。先双击打开一次，再到「系统设置 ▸ 隐私与安全性」点「仍要打开」。每次下载新版本都要放行一次。
 
 ### 环境要求
 
@@ -320,7 +326,7 @@ flowchart LR
 
 Mac 应用使用 [SwiftPM](Package.swift) 构建。日常开发时，`WAI_HELPER_PROFILE=release-fast ./build-app.sh` 会把[快速开始](#快速开始)中编好的内核打包进 `build/WAI.app`，不启动应用。
 
-分发时，先用 `(cd wai && cargo build --release -p wai-app-server)` 构建 [Rust 内核](wai/)，再执行 `./build-app.sh`（thin LTO）。
+分发时，先用 `(cd wai && cargo build --release -p wai-app-server)` 构建 [Rust 内核](wai/)，再执行 `./build-app.sh`（thin LTO）。推送 `v1.2.3` 形式的 tag 会触发[发布流程](.github/workflows/release.yml)，自动编译、签名并发布安装包。
 
 [架构概览](#架构) · [开发约定](AGENTS.md) · [参与贡献](#参与贡献)
 

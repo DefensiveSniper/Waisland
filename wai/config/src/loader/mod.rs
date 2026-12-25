@@ -461,7 +461,11 @@ async fn load_config_toml_for_required_layer(
     strict_config: bool,
     create_entry: impl FnOnce(TomlValue) -> ConfigLayerEntry,
 ) -> io::Result<ConfigLayerEntry> {
-    let toml_value = match fs.read_file_text(toml_file, /*sandbox*/ None).await {
+    let contents = match crate::desktop_user_config(toml_file.as_path()).await {
+        Some(result) => result,
+        None => fs.read_file_text(toml_file, /*sandbox*/ None).await,
+    };
+    let toml_value = match contents {
         Ok(contents) => {
             let config_parent = toml_file.as_path().parent().ok_or_else(|| {
                 io::Error::new(

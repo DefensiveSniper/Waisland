@@ -137,7 +137,9 @@ extension SurfaceState {
                 case .research:
                     startResearch(direction: arg)
                 case .fork:
-                    try await chat.agent.forkThread()
+                    if let fork = try await chat.agent.forkThread() {
+                        ComputerStepHistory.rebind(chat.messages, from: fork.sourceID, to: fork.rollout)
+                    }
                     noteSystem("🌿 已复刻当前会话，后续对话在副本上继续")
                 case .memoriesToggle:
                     let next = !chat.memoryEnabled           // 仅在成功后翻转本地状态，失败不动

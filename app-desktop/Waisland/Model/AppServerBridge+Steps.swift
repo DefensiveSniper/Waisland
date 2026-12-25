@@ -224,6 +224,8 @@ extension AppServerBridge {
     static func stepSnapshot(forItem item: [String: Any], completed: Bool) -> AgentStep? {
         guard let type = item["type"] as? String,
               let id = item["id"] as? String else { return nil }
+        // 电脑截图仍投递给聊天图片区，详情随读取动作展示。
+        if type == "imageView", id.hasSuffix("-screenshot") { return nil }
         if isTellUser(item) { return nil }   // tell_user 显示成正文,不出步骤行
         // 思考只在完成时成行:开始时还没有文字,也可能整条只有签名(不成行)
         if type == "reasoning" {

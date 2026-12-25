@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Waisland
 
@@ -40,7 +41,9 @@ final class ProtocolContractTests: XCTestCase {
         XCTAssertEqual(Set(policy.tools["island_tickets"] ?? []), TicketTools.mainNames)
         XCTAssertEqual(Set(policy.tools["island_bot"] ?? []), TicketTools.botNames)
         XCTAssertEqual(Set(policy.tools["island_credentials"] ?? []), CredentialTools.names)
-        XCTAssertEqual(policy.internalTools, [CredentialTools.useConfirmName: "credential_request"])
+        XCTAssertEqual(policy.internalTools, [CredentialTools.useConfirmName: "credential_request",
+                                              "internal_file_check": "internal_context"])
+        XCTAssertFalse(EventKitHTTPServer.isCallableOverHTTP("internal_file_check"))
         XCTAssertFalse(EventKitHTTPServer.isCallableOverHTTP(CredentialTools.useConfirmName))
         XCTAssertTrue(Set(all).isDisjoint(with: policy.tools.values.joined()))
         let model = tests.deletingLastPathComponent().appendingPathComponent("app-desktop/Waisland/Model")
@@ -68,10 +71,74 @@ final class ProtocolContractTests: XCTestCase {
         XCTAssertEqual(ExecReport(text: history)?.command, "pwd")
     }
 
+    func testOverlayHistoryMatchesLiveSteps() throws {
+        let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("overlay")) as? [[String: Any]])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("rollout.jsonl")
+        let dir = ComputerStepHistory.directory(for: url)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let actions = rows.filter { $0["kind"] as? String == "step" }
+        let lines = try actions.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+        try lines.joined(separator: "\n").write(to: dir.appendingPathComponent("turn.steps"), atomically: true, encoding: .utf8)
+        let stored = try XCTUnwrap(ComputerStepHistory.read(thread: "t", turn: "turn", rollout: url)["a"])
+        let live = actions.compactMap { row -> AgentStep? in
+            guard case .step(let event) = OverlayEvent(row) else { return nil }
+            var step = AppServerBridge.computerStep(event, parent: "a")
+            step.imagePath = nil
+            return step
+        }
+        XCTAssertEqual(stored, live)
+        let parent = AppServerBridge.execParentStep(
+            callID: "a", source: "await tools.computer({}); await tools.read({}); await tools.computer({})", state: .done)
+        let mixed = SessionStore.execChildSteps(parent: parent, actions: stored)
+        XCTAssertEqual(mixed.map(\.id), ["cu-1", "a#1", "cu-2"])
+        XCTAssertTrue(ComputerStepHistory.read(thread: "t", turn: "../turn", rollout: url).isEmpty)
+    }
+
+    @MainActor
     func testOverlayContract() throws {
         let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("overlay")) as? [[String: Any]])
-        XCTAssertEqual(rows.compactMap(OverlayEvent.init), [
-            .cell("c", "a", nil, "run()"), .nested("c", "b"), .step("click", false, nil, nil, "c"),
+        let events = rows.compactMap(OverlayEvent.init)
+        guard events.count == rows.count, events.count >= 4,
+              case .step(let click) = events[2], case .step(let read) = events[3] else {
+            return XCTFail("Missing computer steps")
+        }
+        let failed = AppServerBridge.computerStep(click, parent: "a")
+        XCTAssertEqual(click.cell, "c")
+        XCTAssertEqual(failed.id, "cu-1")
+        XCTAssertEqual(click.ownerID, "a")
+        XCTAssertEqual(failed.state, .failed)
+        XCTAssertEqual(failed.raw, #"{"action":"click","element_index":"17"}"#)
+        XCTAssertEqual(failed.duration, 0.443)
+        XCTAssertEqual(failed.output, "missing element")
+        let step = AppServerBridge.computerStep(read, parent: "a").timed(after: nil)
+        XCTAssertEqual(step.title, "读取状态 RoxyChrome")
+        XCTAssertEqual(step.parentID, "a")
+        XCTAssertEqual(step.duration, 0.842)
+        let formatted = try XCTUnwrap(AppServerBridge.prettyJSON(["action": "get_app_state", "app": "RoxyChrome", "disable_diff": true] as [String: Any]))
+        XCTAssertEqual(StepViewerView.inputText(for: step), formatted)
+        XCTAssertEqual(step.output, "App: RoxyChrome\n[1] Window")
+        XCTAssertEqual(step.imagePath, "/tmp/state.jpg")
+        var withoutImage = rows[3]
+        withoutImage.removeValue(forKey: "imagePath")
+        guard case .step(let textOnly) = OverlayEvent(withoutImage) else { return XCTFail("Missing state") }
+        let viewer = StepViewerNSView(step: AppServerBridge.computerStep(textOnly, parent: nil))
+        func strings(_ view: NSView) -> [String] {
+            if let text = view as? NSTextView { return [text.string] }
+            if let label = view as? NSTextField { return [label.stringValue] }
+            return view.subviews.flatMap { strings($0) }
+        }
+        let visible = strings(viewer)
+        XCTAssertTrue(visible.contains("耗时 842 毫秒"))
+        XCTAssertTrue(visible.contains(formatted))
+        XCTAssertTrue(visible.contains(read.output))
+        for completed in [false, true] {
+            XCTAssertNil(AppServerBridge.stepSnapshot(forItem: ["type": "imageView", "id": "a-screenshot"], completed: completed))
+            XCTAssertNotNil(AppServerBridge.stepSnapshot(forItem: ["type": "imageView", "id": "a"], completed: completed))
+        }
+        XCTAssertEqual(events, [
+            .cell("c", "a", nil, "run()"), .nested("c", "b"), .step(click), .step(read),
             .progress("working"), .progress("ready"), .cellEnd("c", true, "done")
         ])
         var nested = rows[1]

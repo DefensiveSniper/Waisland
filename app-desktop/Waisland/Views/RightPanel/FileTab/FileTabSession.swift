@@ -114,6 +114,7 @@ final class FileTabSession: ObservableObject {
     /// 文件树列表当前的纵向滚动位置;从树里另开标签时带到新标签,避免列表跳回顶部
     var listScrollY: CGFloat = 0
     var pendingListScrollY: CGFloat?
+    var pendingListReveal: URL?
     @Published private(set) var listScrollToken = 0
     /// 位置变了(文件夹、文件、展开、模式、滚动):标签存档要更新
     var onStateChange: (() -> Void)?
@@ -121,7 +122,11 @@ final class FileTabSession: ObservableObject {
     var openWeb: ((URL) -> Void)?
     /// 另开一个标签打开文件或文件夹(第二个参数:打开成固定的;第三个参数:从文件树打开文件时带去原树状态)
     var openInNewTab: ((URL, Bool, TreeState?) -> Void)?
+    var sendToWAI: ((URL) -> Void)?
+    var openTerminal: ((URL) -> Void)?
     /// 改了名、进了废纸篓:所有文件标签都要跟着变
+    var onSelectFile: ((URL) -> Void)?
+    var onSaved: ((URL) -> Void)?
     var onItemMoved: ((URL, URL) -> Void)?
     var onItemRemoved: ((URL) -> Void)?
     /// 输入框里现在的字;打字时不发布,不让列表跟着重算
@@ -190,6 +195,7 @@ final class FileTabSession: ObservableObject {
         canGoBack = !backStack.isEmpty
         canGoForward = !forwardStack.isEmpty
         listScrollY = tree.scrollY
+        pendingListReveal = nil
         pendingListScrollY = tree.scrollY > 0 ? tree.scrollY : nil
         listScrollToken += 1
         let visible = expanded.union([folder])
@@ -239,6 +245,14 @@ final class FileTabSession: ObservableObject {
 
     // MARK: 浏览
 
+    /// 复用文件标签时只定位右侧列表，保留编辑器的正文、选区和撤销栈。
+    func revealInList() {
+        if let selection { navigate(to: selection.deletingLastPathComponent()) }
+        pendingListScrollY = nil
+        pendingListReveal = selection ?? folder
+        listScrollToken += 1
+    }
+
     func navigate(to folder: URL) {
         guard folder != self.folder else { return }
         backStack.append(self.folder)
@@ -265,6 +279,7 @@ final class FileTabSession: ObservableObject {
         expanded = []
         listScrollY = 0
         pendingListScrollY = 0
+        pendingListReveal = nil
         listScrollToken += 1
         canGoBack = !backStack.isEmpty
         canGoForward = !forwardStack.isEmpty
@@ -309,6 +324,7 @@ final class FileTabSession: ObservableObject {
     }
 
     private func select(_ url: URL, mode: Mode) {
+        onSelectFile?(url)
         selection = url
         self.mode = mode
         scrollY = 0
@@ -426,7 +442,7 @@ final class FileTabSession: ObservableObject {
         }
     }
 
-    private nonisolated static func path(_ url: URL, isInside container: URL) -> Bool {
+    nonisolated static func path(_ url: URL, isInside container: URL) -> Bool {
         url.path == container.path || url.path.hasPrefix(container.path + "/")
     }
 
@@ -637,6 +653,7 @@ final class FileTabSession: ObservableObject {
         if let inode = stamp?.inode { watchFile(url, inode: inode) }
         isDirty = false
         notifyChange()
+        onSaved?(url)
         return true
     }
 

@@ -12,7 +12,7 @@ import glob
 import json
 import os
 import queue
-import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -52,7 +52,7 @@ class TurnResult:
 
 
 def text_only_overrides() -> list[str]:
-    """纯文本后台回合的覆盖项:关掉执行类工具、联网、生图、子代理和 config.toml 里的全部连接器。
+    """纯文本后台回合关掉执行类工具、联网、生图和子代理，内核按任务类型隔离连接器。
 
     后台回合的输入里混着屏幕文字、网页和聊天内容(不可信),审批又是 never、没人看着,
     所以凡是「材料给全、只出文本」的回合都不该有工具可调。view_image/send_image/apply_patch
@@ -63,7 +63,7 @@ def text_only_overrides() -> list[str]:
                  "features.multi_agent=false", "features.multi_agent_v2=false",
                  "features.image_generation=false",
                  # 下面三个不碰本机,但对后台回合同样不该有:目标会持久化并自动续跑,
-                 # 申请权限与向用户提问在后台没人回应。config.toml 可能把它们打开,这里显式关。
+                 # 申请权限与向用户提问在后台没人回应。用户配置可能把它们打开,这里显式关。
                  "features.goals=false", "features.request_permissions_tool=false",
                  "tools.experimental_request_user_input.enabled=false",
                  # 关闭前台会话的默认注入（权限/技能/环境/记忆/AGENTS.md），让后台回合只带专用 system prompt。
@@ -75,39 +75,12 @@ def text_only_overrides() -> list[str]:
                  "include_environment_context=false",
                  "skills.include_instructions=false",
                  "project_doc_max_bytes=0"]
-    path = os.path.expanduser("~/.wai/config.toml")
-    try:
-        import tomllib
-        with open(path, "rb") as f:
-            servers = tomllib.load(f).get("mcp_servers") or {}
-    except ImportError:
-        # App 拉起的子进程用系统自带的 python3(3.9),没有 tomllib:按 [mcp_servers.<名>] 表头认名字
-        try:
-            text = open(path, encoding="utf-8").read()
-        except OSError:
-            text = ""
-        names = re.findall(r'^\s*\[mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))', text, re.M)
-        servers = dict.fromkeys(a or b for a, b in names)
-    except (OSError, ValueError):
-        servers = {}
-    overrides += [f"mcp_servers.{name}.enabled=false" for name in servers]
     return overrides
 
 
 def gateway_base() -> str:
-    """后台摘要用的 Provider 端点:岛下发的 WAI_SKYSIGHT_BASE_URL 优先,否则取 config.toml 的默认 base。
-    两者都没有返回空串,由调用方判离线;端点只来自设置。"""
-    base = os.environ.get("WAI_SKYSIGHT_BASE_URL", "").strip()
-    if base:
-        return base.rstrip("/")
-    try:
-        text = open(os.path.expanduser("~/.wai/config.toml"), encoding="utf-8").read()
-        m = re.search(r'^base_url\s*=\s*"([^"]+)"', text, re.M)
-        if m:
-            return m.group(1).rstrip("/")
-    except Exception:
-        pass
-    return ""
+    """由桌面端提供后台摘要使用的网关地址。"""
+    return os.environ.get("WAI_SKYSIGHT_BASE_URL", "").strip().rstrip("/")
 
 
 def find_app_server(start_dir: str | None = None) -> str | None:
@@ -167,6 +140,9 @@ def prune_exec_sessions(
                 source = payload["meta"].get("source")
             if source != "exec":
                 continue
+            steps = os.path.splitext(path)[0] + ".computer"
+            if os.path.isdir(steps) and not os.path.islink(steps):
+                shutil.rmtree(steps)
             os.unlink(path)
             removed += 1
         except (OSError, ValueError):
@@ -435,7 +411,18 @@ def run_turn_result(
         if rollout_path and rollout_dir:
             os.makedirs(rollout_dir, exist_ok=True)
             target = os.path.join(rollout_dir, os.path.basename(rollout_path))
-            os.replace(rollout_path, target)
+            # 附件和会话一起搬移，主文件搬移失败时恢复附件位置。
+            steps = os.path.splitext(rollout_path)[0] + ".computer"
+            moved_steps = os.path.splitext(target)[0] + ".computer"
+            attached = os.path.isdir(steps) and not os.path.islink(steps)
+            if attached:
+                os.rename(steps, moved_steps)
+            try:
+                os.replace(rollout_path, target)
+            except OSError:
+                if attached:
+                    os.rename(moved_steps, steps)
+                raise
             rollout_path = target
     except OSError:
         pass

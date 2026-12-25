@@ -59,9 +59,7 @@ def run_turn(prompt: str, app_server_bin: str, *, system_prompt: str | None = No
 
     overrides: list[str] = []
     model_provider = None
-    # 蒸馏走「后台摘要模型」Provider(island 经 WAI_SKYSIGHT_* 下发,镜像 rollup.py
-    # 的写法);留空则用 config.toml 默认——Provider 一律来自设置,不在代码里写死。
-    base = os.environ.get("WAI_SKYSIGHT_BASE_URL", "").strip()
+    base = gateway_base()
     if base:
         pid = "skysight"
         model_provider = pid

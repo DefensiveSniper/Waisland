@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// 内置终端工具 terminal_*:定义与审批档在内核(island_specs/terminal.json),内核经 island/tool/call 转来。
 /// 编号 s1、s2… 在第一次打开或列出时编上,标签关闭后编号不回收。
@@ -6,24 +7,37 @@ import Foundation
 enum TerminalTools {
     static weak var panel: RightPanelModel?
 
-    private static var sessions: [String: RightPanelTab.ID] = [:]
-    private static var counter = 0
-
-    /// 供 AppServerBridge 审批卡(非 MainActor 线程)读取终端工作目录的轻量线程安全镜像。
-    nonisolated static func cwdSnapshot(for label: String) -> String? {
-        TerminalCwdCache.get(label)
+    private struct Registration {
+        let tab: UUID
+        var observed: [UUID: PanelObjectChecks.TerminalLocation] = [:]
     }
 
-    private static func syncCwdSnapshot(_ panel: RightPanelModel) {
-        var map: [String: String] = [:]
-        for tab in panel.tabs {
-            guard case .terminal = tab.kind else { continue }
-            let lbl = label(for: tab.id)
-            if let cwd = panel.terminalCwd(for: tab.id)?.path {
-                map[lbl] = cwd
+    // 审批在后台线程读取目录，和实际派发共用发起会话最近看到的位置。
+    nonisolated private static let sessions = OSAllocatedUnfairLock(initialState: [String: Registration]())
+    private static var counter = 0
+
+    nonisolated static func location(of label: String, for chat: UUID) -> PanelObjectChecks.TerminalLocation? {
+        sessions.withLock { $0[label]?.observed[chat] }
+    }
+
+    static func observe(_ session: TerminalSession, for chat: UUID) -> PanelObjectChecks.TerminalLocation? {
+        let current = PanelObjectChecks.TerminalLocation(session)
+        sessions.withLock { $0[session.sessionLabel]?.observed[chat] = current }
+        return current
+    }
+
+    static func forget(_ chat: UUID) {
+        sessions.withLock { entries in
+            for label in entries.keys { entries[label]?.observed.removeValue(forKey: chat) }
+        }
+    }
+
+    static func detach(_ tab: UUID) {
+        sessions.withLock { entries in
+            if let label = entries.first(where: { $0.value.tab == tab })?.key {
+                entries.removeValue(forKey: label)
             }
         }
-        TerminalCwdCache.replace(map)
     }
 
     struct Failure: LocalizedError {
@@ -32,12 +46,12 @@ enum TerminalTools {
     }
 
     static func label(for id: RightPanelTab.ID) -> String {
-        if let existing = sessions.first(where: { $0.value == id })?.key {
+        if let existing = sessions.withLock({ $0.first { $0.value.tab == id }?.key }) {
             return existing
         }
         counter += 1
         let name = "s\(counter)"
-        sessions[name] = id
+        sessions.withLock { $0[name] = Registration(tab: id) }
         return name
     }
 
@@ -46,8 +60,8 @@ enum TerminalTools {
         guard name.hasPrefix("terminal_") else { return nil }
         guard let caller, caller.role == .main || caller.role == .side || caller.role == .research else { return .fail("当前会话不能操作终端。") }
         guard let panel else { return .fail("主窗口还没就绪,稍后再试。") }
+        guard panel.accepts(caller) else { return .fail("当前面板属于其他工作区。") }
         prune(panel)
-        defer { syncCwdSnapshot(panel) }
         do {
             return .done(try await run(name, args, panel: panel, caller: caller))
         } catch {
@@ -56,12 +70,12 @@ enum TerminalTools {
     }
 
     private static func prune(_ panel: RightPanelModel) {
-        let alive = Set(panel.tabs.map(\.id))
-        sessions = sessions.filter { alive.contains($0.value) }
+        let alive = panel.liveTabIDs
+        sessions.withLock { $0 = $0.filter { alive.contains($0.value.tab) } }
     }
 
     private static func run(_ name: String, _ args: [String: Any], panel: RightPanelModel,
-                            caller: ChatSession?) async throws -> String {
+                            caller: ChatSession) async throws -> String {
         func str(_ key: String) -> String? {
             (args[key] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         }
@@ -74,7 +88,7 @@ enum TerminalTools {
 
         switch name {
         case "terminal_open":
-            let cwd = resolveOpenCwd(raw: str("cwd"), caller: caller)
+            let cwd = try resolveOpenCwd(raw: str("cwd"), caller: caller)
             let id = panel.openTerminal(cwd: cwd, openedByWAI: true)
             let lbl = label(for: id)
             guard let tab = panel.tabs.first(where: { $0.id == id }) else {
@@ -88,9 +102,13 @@ enum TerminalTools {
             }
             session.flushScreen(sync: true)
             let ready = !session.isExited && (session.process?.running == true)
+            let location = observe(session, for: caller.id)
+            if ready {
+                panel.roll.participated(.terminal(id), tab: id, by: caller, action: .input, summary: "WAI 打开终端 \(lbl)")
+            }
             return """
             已打开终端 \(lbl)
-            cwd: \(session.currentCwdResolved().path)
+            cwd: \(location?.directory.path ?? "当前无法核对")
             shell 就绪: \(ready ? "是" : "否")
             """
 
@@ -99,6 +117,7 @@ enum TerminalTools {
                 guard case .terminal = tab.kind else { return nil }
                 let lbl = label(for: tab.id)
                 let session = panel.terminalSession(for: tab, startImmediately: false)
+                let location = observe(session, for: caller.id)
                 let status = session.isExited ? "exited" : "running"
                 let busy = session.isBusy ? "忙" : "空闲"
                 let owner = tab.openedByWAI ? "WAI 开的" : "用户开的"
@@ -110,7 +129,7 @@ enum TerminalTools {
                 } else {
                     lastDesc = "暂无命令"
                 }
-                return "\(lbl)  \(session.currentCwdResolved().path)  [\(status), \(busy), \(owner), \(watching)]  \(lastDesc)"
+                return "\(lbl)  \(location?.directory.path ?? "当前无法核对")  [\(status), \(busy), \(owner), \(watching)]  \(lastDesc)"
             }
             return rows.isEmpty ? "右侧面板里还没有终端标签。可用 terminal_open 新开一个。" : rows.joined(separator: "\n")
 
@@ -121,12 +140,27 @@ enum TerminalTools {
         guard let sessionName = str("session") else {
             throw Failure(message: "缺少 session(终端编号,如 s1)")
         }
-        guard let id = sessions[sessionName],
+        guard let id = sessions.withLock({ $0[sessionName]?.tab }),
               let tab = panel.tabs.first(where: { $0.id == id }),
               case .terminal = tab.kind else {
             throw Failure(message: "没有终端 \(sessionName):可能已被关掉。用 terminal_tabs 看还有哪些。")
         }
-        let session = panel.terminalSession(for: tab)
+        let session = panel.terminalSession(for: tab, startImmediately: name == "terminal_read")
+        let generation = caller.turnGeneration
+        let observed = location(of: sessionName, for: caller.id)
+        func validateInput() throws {
+            guard caller.turnGeneration == generation, panel.accepts(caller),
+                  panel.tabs.contains(where: { $0.id == id }), !Task.isCancelled else {
+                throw Failure(message: "会话或终端已变化，已停止操作。")
+            }
+            // 密码探测和审批都可能让出执行权，发送字节前核对原会话看到的 shell 与目录。
+            guard let observed, PanelObjectChecks.TerminalLocation(session) == observed else {
+                throw Failure(message: "终端 \(sessionName) 的工作目录或进程已变化，或尚未核对。请用 terminal_read 或 terminal_tabs 查看当前状态后再决定。")
+            }
+            guard !session.userIsActive, panel.roll.waits[id] == nil else {
+                throw Failure(message: "终端正在由用户操作或等待命令完成，请只读核对。")
+            }
+        }
 
         switch name {
         case "terminal_run":
@@ -144,9 +178,7 @@ enum TerminalTools {
             if await session.isWaitingForPassword() {
                 throw Failure(message: "status: waiting_password\n终端 \(sessionName) 正在等待输入密码（或确认口令），已拒绝写入。请让用户在右侧终端里自己输入完成后再告诉你（如需中断可用 terminal_send_key 发 ctrl-c）。")
             }
-            if session.userIsActive {
-                throw Failure(message: "用户正在用，稍后再试")
-            }
+            try validateInput()
 
             if submit, let refusal = session.enterRefusal(appending: rawText) {
                 throw Failure(message: refusal)
@@ -169,6 +201,8 @@ enum TerminalTools {
             let payload = submit ? (rawText + "\r") : rawText
             session.waiWrite(payload)
             session.noteWaiLine(rawText, submitted: submit)
+            panel.roll.participated(.terminal(id), tab: id, by: caller, action: .command,
+                                    summary: "WAI 在终端 \(sessionName) \(submit ? "提交命令" : "输入内容")")
 
             if !submit {
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -238,9 +272,7 @@ enum TerminalTools {
             if waitingPwd && key != "ctrl-c" {
                 throw Failure(message: "status: waiting_password\n终端 \(sessionName) 正在等待输入密码，除 ctrl-c 外一律拒绝发送。请让用户在终端里自己输入。")
             }
-            if session.userIsActive {
-                throw Failure(message: "用户正在用，稍后再试")
-            }
+            try validateInput()
             if key == "enter", let refusal = session.enterRefusal() {
                 throw Failure(message: refusal)
             }
@@ -248,6 +280,7 @@ enum TerminalTools {
             let wasBusy = session.isBusy
             session.noteWaiKey(key)
             session.waiSendBytes(bytes, note: "[\(key)]")
+            panel.roll.participated(.terminal(id), tab: id, by: caller, action: .input, summary: "WAI 在终端 \(sessionName) 发送按键")
             try? await Task.sleep(nanoseconds: 150_000_000)
             if wasBusy {
                 let waitEnd = Date().addingTimeInterval(0.6)
@@ -273,6 +306,10 @@ enum TerminalTools {
             return formatRunResult(session: sessionName, status: outcome.status, exitCode: outcome.exitCode, note: outcome.note, output: screen)
 
         case "terminal_read":
+            func report(_ body: String) -> String {
+                let directory = observe(session, for: caller.id)?.directory.path
+                return "cwd: \(directory ?? "当前无法核对")\n" + body
+            }
             let view = str("view") ?? "screen"
             switch view {
             case "screen":
@@ -280,20 +317,20 @@ enum TerminalTools {
                 let snap = session.screenText(maxLines: intArg("limit"))
                 let status = session.isExited ? "exited" : (session.isBusy ? "running" : "idle")
                 let altNote = snap.isAlternateBuffer ? "（备用屏）" : ""
-                return "终端 \(sessionName) 当前屏幕\(altNote) [\(status)]\n\(snap.text)"
+                return report("终端 \(sessionName) 当前屏幕\(altNote) [\(status)]\n\(snap.text)")
             case "commands":
                 let before = intArg("before")
                 let limit = intArg("limit") ?? 20
                 let list = session.listCommands(before: before, limit: limit)
                 if list.isEmpty {
-                    return "终端 \(sessionName) 还没有命令记录。"
+                    return report("终端 \(sessionName) 还没有命令记录。")
                 }
                 let lines = list.map { rec -> String in
                     let code = Self.outcome(of: rec, in: session)
                     let lineCount = rec.output.isEmpty ? 0 : rec.output.split(separator: "\n", omittingEmptySubsequences: false).count
                     return "#\(rec.n) [\(rec.by.rawValue)] \(rec.command)  (\(code), \(lineCount) 行)"
                 }
-                return "终端 \(sessionName) 命令列表（从新到旧）:\n" + lines.joined(separator: "\n")
+                return report("终端 \(sessionName) 命令列表（从新到旧）:\n" + lines.joined(separator: "\n"))
             case "command":
                 guard let n = intArg("n") else {
                     throw Failure(message: "view=\"command\" 需要提供命令序号 n")
@@ -305,19 +342,19 @@ enum TerminalTools {
                 }
                 let code = Self.outcome(of: found.record, in: session)
                 let header = "#\(found.record.n) [\(found.record.by.rawValue)] \(found.record.command) (\(code))  行 \(offset)..<\(offset + found.slice.count) / 共 \(found.totalLines) 行"
-                return header + "\n" + found.slice.joined(separator: "\n")
+                return report(header + "\n" + found.slice.joined(separator: "\n"))
             default:
                 throw Failure(message: "不支持的 view:\(view)（可选 screen / commands / command）")
             }
 
         case "terminal_close":
+            if !session.isExited { try validateInput() }
             guard tab.openedByWAI else {
                 throw Failure(message: "终端 \(sessionName) 是用户自己打开的，WAI 不能替用户关掉。请让用户自己关。")
             }
             if session.isBusy {
                 throw Failure(message: "终端 \(sessionName) 里还有命令在跑，不能强制关闭。请等待结束或让用户自己关。")
             }
-            sessions.removeValue(forKey: sessionName)
             panel.close(tab.id)
             return "已关闭终端 \(sessionName)"
 
@@ -326,7 +363,7 @@ enum TerminalTools {
         }
     }
 
-    private static func resolveOpenCwd(raw: String?, caller: ChatSession?) -> URL {
+    private static func resolveOpenCwd(raw: String?, caller: ChatSession) throws -> URL {
         if let raw {
             let expanded = (raw as NSString).expandingTildeInPath
             let url = URL(fileURLWithPath: expanded).standardizedFileURL
@@ -334,8 +371,9 @@ enum TerminalTools {
             if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
                 return url
             }
+            throw Failure(message: "指定的工作目录不存在或已变化，请核对路径。")
         }
-        if let bridge = caller?.agent as? AppServerBridge {
+        if let bridge = caller.agent as? AppServerBridge {
             return bridge.workingDirectory
         }
         return FileManager.default.homeDirectoryForCurrentUser
@@ -694,22 +732,5 @@ enum TerminalCommandGuard {
         let name = word[..<eq]
         guard let first = name.first, first == "_" || first.isLetter else { return false }
         return name.allSatisfy { $0 == "_" || $0.isLetter || $0.isNumber }
-    }
-}
-
-private enum TerminalCwdCache {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var map: [String: String] = [:]
-
-    static func get(_ label: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return map[label]
-    }
-
-    static func replace(_ newMap: [String: String]) {
-        lock.lock()
-        map = newMap
-        lock.unlock()
     }
 }

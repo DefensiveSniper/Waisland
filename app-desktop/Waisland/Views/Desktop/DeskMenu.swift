@@ -5,6 +5,12 @@ import SwiftUI
 
 /// 菜单里的一项
 struct DeskMenuItem: Identifiable {
+    struct HoverAction {
+        let icon: NSImage
+        let title: String
+        let action: () -> Void
+    }
+
     var id = UUID()
     let title: String
     let icon: String
@@ -14,6 +20,7 @@ struct DeskMenuItem: Identifiable {
     var separatorBefore = false
     /// 分组小标题:只显示,不能点
     var isHeader = false
+    var hoverAction: HoverAction? = nil
     let action: () -> Void
 
     static func header(_ title: String, separatorBefore: Bool = false) -> DeskMenuItem {
@@ -60,6 +67,7 @@ enum DeskMenuLayer {
 struct DeskMenu: View {
     let items: [DeskMenuItem]
     var highlighted: UUID? = nil
+    var hovered: UUID? = nil
     /// 悬浮窗口定好的尺寸;不给就按内容
     var size: CGSize? = nil
     var scroll: CGFloat = 0
@@ -68,11 +76,21 @@ struct DeskMenu: View {
     static let width: CGFloat = 156
     static let maxWidth: CGFloat = 420
     static let rowHeight: CGFloat = 26
+    static let hoverActionWidth: CGFloat = 30
     static let headerHeight: CGFloat = 24
     static let padding: CGFloat = 5
     static let separatorHeight: CGFloat = 11
     /// 行内:左右边距、图标位、图标与字的间距
     private static let rowChrome: CGFloat = 8 + 8 + 16 + 8
+
+    /// 指针横坐标与绘制共用行内尺寸。键盘激活和未悬停的行只执行主动作。
+    static func action(for item: DeskMenuItem, pointerX: CGFloat?, width: CGFloat) -> () -> Void {
+        let right = width - padding
+        if let pointerX, let extra = item.hoverAction, (right - hoverActionWidth..<right).contains(pointerX) {
+            return extra.action
+        }
+        return item.action
+    }
 
     /// 一项在内容里的上下边,从菜单顶边量起
     struct RowSpan {
@@ -116,7 +134,7 @@ struct DeskMenu: View {
                         .padding(.horizontal, 6)
                         .frame(height: Self.separatorHeight)
                 }
-                DeskMenuRow(item: item, highlighted: item.id == highlighted)
+                DeskMenuRow(item: item, highlighted: item.id == highlighted, hovered: item.id == hovered)
             }
         }
         .padding(Self.padding)
@@ -156,6 +174,7 @@ enum DeskMenuInk {
 private struct DeskMenuRow: View {
     let item: DeskMenuItem
     let highlighted: Bool
+    let hovered: Bool
 
     var body: some View {
         if item.isHeader {
@@ -168,6 +187,7 @@ private struct DeskMenuRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: DeskMenu.headerHeight)
         } else {
+            let extra = hovered ? item.hoverAction : nil
             HStack(spacing: 8) {
                 // 空图标只占位:勾选类菜单里没选中的那几项与打勾的那项文字对齐
                 Group {
@@ -178,11 +198,21 @@ private struct DeskMenuRow: View {
                 Text(item.title)
                     .font(.system(size: 13))
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
+                    .truncationMode(item.hoverAction == nil ? .tail : .middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, extra == nil ? 8 : DeskMenu.hoverActionWidth)
             .frame(height: DeskMenu.rowHeight)
+            .overlay(alignment: .trailing) {
+                if let extra {
+                    Image(nsImage: extra.icon)
+                        .resizable().scaledToFit()
+                        .frame(width: 18, height: 18)
+                        .frame(width: DeskMenu.hoverActionWidth, height: DeskMenu.rowHeight)
+                        .accessibilityLabel(extra.title)
+                }
+            }
             .foregroundStyle(highlighted ? Color.white : item.destructive ? DeskMenuInk.danger : Color.white.opacity(0.9))
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(highlighted ? (item.destructive ? DeskMenuInk.dangerFill : DeskMenuInk.highlight) : .clear))

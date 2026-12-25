@@ -64,6 +64,9 @@ struct RightPanelTab: Identifiable, Equatable {
     var favicon: NSImage?
     /// WAI 的浏览器工具开的;标签列表里据此注明谁开的,重启后照样记得。
     var openedByWAI = false
+    var browserControl: BrowserControl.State = .idle
+    var browserTargets = Set<UUID>()
+    var awaitingResult = false
     /// 文件标签里有改了没存的内容:标签上的 × 换成圆点
     var isDirty = false
     /// 文件标签固定了(标题正体):列表里点别的文件另开一个标签。没固定的(斜体)原地换文件
@@ -118,6 +121,15 @@ final class RightPanelModel: ObservableObject {
         var isCollapsed: Bool
     }
 
+    private(set) lazy var roll: InternalRollContext = {
+        let roll = InternalRollContext()
+        roll.panel = self
+        roll.onWaiting = { [weak self] id, waiting in
+            self?.updateTab(id) { $0.awaitingResult = waiting }
+        }
+        return roll
+    }()
+
     @Published private(set) var activeScope: Scope = .shared
     @Published private(set) var tabs: [RightPanelTab] = []
     @Published private(set) var selectedID: RightPanelTab.ID? {
@@ -162,6 +174,7 @@ final class RightPanelModel: ObservableObject {
     private let fileStateChanged = PassthroughSubject<Void, Never>()
     /// 弹主窗口的自绘确认框(关掉有没存修改的文件标签时);主窗口建面板时接上
     var confirmPresenter: ((ConfirmRequest) -> Void)?
+    var sendToWAI: ((URL) -> Void)?
 
     var selectedTab: RightPanelTab? {
         guard let selectedID else { return nil }
@@ -186,6 +199,7 @@ final class RightPanelModel: ObservableObject {
 
     /// 跟随当前选中会话同步右侧面板作用域，非科研会话统一回落到共享作用域。
     func syncScope(for chat: ChatSession?) {
+        roll.focusedChat = chat
         if let chat, chat.role == .research, let runID = chat.researchRunID {
             switchScope(to: .research(runID))
         } else {
@@ -235,12 +249,15 @@ final class RightPanelModel: ObservableObject {
             let key = kind.dedupeKey
             existing = tabs.first { $0.kind.dedupeKey == key }
         }
-        if let existing {
-            selectedID = existing.id
-            if pinned { pin(existing.id) }
+        var tab = existing ?? RightPanelTab(kind: kind)
+        if case .file(let url) = kind, let chat = roll.viewer(in: activeScope) {
+            roll.record("打开文件项 \(url.path)", tab: tab.id, for: chat.id)
+        }
+        if existing != nil {
+            selectedID = tab.id
+            if pinned { pin(tab.id) }
             return
         }
-        var tab = RightPanelTab(kind: kind)
         if case .file(let url) = kind {
             tab.pageTitle = Self.fileTitle(url)
             tab.isPinned = pinned
@@ -265,6 +282,14 @@ final class RightPanelModel: ObservableObject {
                 restoredFileStates[id] = saved
             }
         }
+    }
+
+    /// 菜单动作在关闭后才派发，来源标签已切走时不能把旧目标带到新的工作区。
+    func openInFileManager(_ url: URL, from source: RightPanelTab.ID) {
+        guard selectedID == source, url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { return }
+        open(.file(url))
+        guard let tab = selectedTab else { return }
+        fileSession(for: tab).revealInList()
     }
 
     /// 把文件标签固定下来(双击标签、双击列表里的文件、动手编辑时)
@@ -356,7 +381,10 @@ final class RightPanelModel: ObservableObject {
     }
 
     func select(_ id: RightPanelTab.ID) {
-        guard tabs.contains(where: { $0.id == id }) else { return }
+        guard let item = tabs.first(where: { $0.id == id }) else { return }
+        if selectedID != id, let chat = roll.viewer(in: activeScope), let name = objectName(item) {
+            roll.record("切换到 \(name) \(item.displayName.prefix(128))", tab: id, for: chat.id)
+        }
         selectedID = id
     }
 
@@ -397,6 +425,9 @@ final class RightPanelModel: ObservableObject {
     }
 
     private func tearDownTabResources(_ id: RightPanelTab.ID) {
+        roll.detach(tab: id)
+        TerminalTools.detach(id)
+        roll.stop(tab: id)
         tabViewCache.evict(id)
         faviconPNGs.removeValue(forKey: id)
         browserSessions.removeValue(forKey: id)?.tearDown()
@@ -498,10 +529,88 @@ final class RightPanelModel: ObservableObject {
         return session
     }
 
+    private func updateTab(_ id: UUID, change: (inout RightPanelTab) -> Void) {
+        if let index = tabs.firstIndex(where: { $0.id == id }) {
+            change(&tabs[index])
+        } else if let scope = savedScopes.first(where: { $0.value.tabs.contains { $0.id == id } })?.key,
+                  let index = savedScopes[scope]?.tabs.firstIndex(where: { $0.id == id }) {
+            change(&savedScopes[scope]!.tabs[index])
+        }
+    }
+
+    func cancelCollaboration(_ caller: UUID) {
+        roll.endParticipation(caller)
+        roll.cancelWaits(for: caller)
+        endBrowserTurn(caller, cancelled: true)
+    }
+
+    func endBrowserTurn(_ caller: UUID, cancelled: Bool = false) {
+        for session in browserSessions.values {
+            if cancelled { session.control.abandon(caller) }
+            else { session.control.endTurn(caller) }
+        }
+        for tab in allScopedTabs where tab.browserTargets.contains(caller) {
+            updateTab(tab.id) { $0.browserTargets.remove(caller) }
+        }
+    }
+
+    // 高亮跟随调用开始的顺序，后台标签的迟到回包和用户切换选中页均不改变它。
+    private func targetBrowserTab(_ id: UUID, by caller: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }),
+              !tabs[index].browserTargets.contains(caller) else { return }
+        var next = tabs
+        if let previous = next.firstIndex(where: { $0.browserTargets.contains(caller) }) {
+            next[previous].browserTargets.remove(caller)
+        }
+        next[index].browserTargets.insert(caller)
+        tabs = next
+    }
+
     private func wireBrowserSession(_ session: BrowserSession, for id: RightPanelTab.ID) {
         session.tabID = id
+        let scope = activeScope
+        var intent: (viewer: UUID, time: ContinuousClock.Instant, object: InternalRollContext.Object?)?
+        session.onUserActivity = { [weak self, weak session] tookOver in
+            guard let self, let chat = roll.viewer(in: scope) else { return }
+            intent = tookOver ? nil : (chat.id, .now, session?.activityObject)
+            let label = BrowserTools.label(for: id)
+            roll.record("用户" + (tookOver ? "接管 " : "操作 ") + label, tab: id, for: chat.id,
+                        object: session?.activityObject, action: .input)
+        }
+        // 页面标签只能补充刚刚收到的原生输入。网页事件不能独立发起协作或改变权限。
+        session.reply.watcher?.onControlClick = { [weak self, weak session] text, action in
+            guard let self, let original = intent, original.time.duration(to: .now) < .seconds(2),
+                  session?.agentInput == false, let viewer = roll.viewer(in: scope), viewer.id == original.viewer else { return }
+            intent = nil
+            let summary = "用户点击 \(BrowserTools.label(for: id)) 的「\(text)」，结果待核对"
+            if action, let object = original.object, let state = session?.control.state, state == .idle || state == .reading {
+                roll.changed(object, tab: id, viewer: viewer, action: .click, summary: summary)
+            } else {
+                roll.record(summary, tab: id, for: viewer.id, object: original.object, action: .click)
+            }
+        }
+        session.onDownloaded = { [weak self] path, viewer in
+            guard let self, let viewer else { return }
+            roll.record("\(BrowserTools.label(for: id)) 下载完成 \(path)", tab: id, for: viewer, source: .system, action: .download)
+            roll.downloaded(by: viewer)
+        }
+        session.openInFileManager = { [weak self] url in self?.openInFileManager(url, from: id) }
+        session.downloadViewer = { [weak self] in self?.roll.viewer(in: scope)?.id }
+        session.control.onHandBack = { [weak self] caller in self?.roll.handBack(tab: id, to: caller) }
+        session.control.onUse = { [weak self] caller in self?.targetBrowserTab(id, by: caller) }
+        session.control.onChange = { [weak self] state in
+            self?.updateTab(id) {
+                $0.browserControl = state
+                if !state.acting && state != .reading { $0.browserTargets.removeAll() }
+            }
+        }
         session.onNavigate = { [weak self] url, title in
-            self?.webTabDidNavigate(id, to: url, title: title)
+            guard let self else { return }
+            webTabDidNavigate(id, to: url, title: title)
+            guard let viewer = roll.viewer(in: scope), selectedID == id, !isCollapsed,
+                  browserSessions[id]?.agentInput == false else { return }
+            roll.record("\(BrowserTools.label(for: id)) 页面变化 \(url.host ?? "") \((title ?? "").prefix(128))",
+                        tab: id, for: viewer.id, object: browserSessions[id]?.activityObject, source: .system, action: .navigation)
         }
         session.onFavicon = { [weak self] image, png in
             guard let self, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -550,11 +659,40 @@ final class RightPanelModel: ObservableObject {
         session.openInNewTab = { [weak self] url, pinned, tree in
             self?.openFile(url, pinned: pinned, inheriting: tree)
         }
+        let scope = activeScope
+        session.openTerminal = { [weak self] folder in
+            var isDirectory: ObjCBool = false
+            guard let self, selectedID == id, folder.isFileURL,
+                  FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+            openTerminal(cwd: folder)
+        }
+        session.sendToWAI = { [weak self] url in
+            guard let self, activeScope == scope, tabs.contains(where: { $0.id == id }) else { return }
+            sendToWAI?(url)
+        }
+        session.onSelectFile = { [weak self] url in
+            guard let self, let chat = roll.viewer(in: scope) else { return }
+            roll.record("用户选中 \(url.path)", tab: id, for: chat.id, object: .file(url.standardizedFileURL))
+        }
+        session.onSaved = { [weak self] url in
+            guard let self else { return }
+            if let chat = roll.viewer(in: scope) {
+                roll.changed(.file(url.standardizedFileURL), tab: id, viewer: chat, action: .save,
+                             summary: "用户保存 f-\(id.uuidString) \(url.path)")
+            }
+            roll.saved(tab: id, url: url)
+        }
         session.onItemMoved = { [weak self] old, new in
+            self?.roll.moved(old, to: new, tab: id, scope: scope)
+            self?.roll.fileChanged(from: old, to: new)
             self?.fileSessions.values.forEach { $0.itemMoved(from: old, to: new) }
             self?.moveUnopenedTabs(from: old, to: new)
         }
         session.onItemRemoved = { [weak self] url in
+            if let chat = self?.roll.viewer(in: scope) {
+                self?.roll.record("用户移到废纸篓 \(url.path)", tab: id, for: chat.id, object: .file(url.standardizedFileURL), action: .remove)
+            }
+            self?.roll.fileChanged(from: url, to: nil)
             self?.fileSessions.values.forEach { $0.itemRemoved(url) }
         }
         fileSessions[id] = session
@@ -575,6 +713,26 @@ final class RightPanelModel: ObservableObject {
             tabs[index].kind = .file(updated.target)
             tabs[index].pageTitle = Self.fileTitle(updated.target)
         }
+    }
+
+    var liveTabIDs: Set<UUID> { Set(allScopedTabs.map(\.id)) }
+
+    /// 仅检查已经挂载的编辑器，别名和硬链接也要保护同一份草稿。
+    func hasUnsavedChanges(at url: URL, identity: String?) -> Bool {
+        fileSessions.values.contains { session in
+            guard session.isDirty, let selected = session.selection else { return false }
+            if selected.standardizedFileURL.path == url.path { return true }
+            guard let identity else { return false }
+            return PanelFileVersion.read(selected)?.identity == identity
+        }
+    }
+
+    func accepts(_ caller: ChatSession) -> Bool {
+        if caller.role == .research {
+            guard let run = caller.researchRunID else { return false }
+            return activeScope == .research(run)
+        }
+        return activeScope == .shared
     }
 
     private var allScopedTabs: [RightPanelTab] {
@@ -615,6 +773,18 @@ final class RightPanelModel: ObservableObject {
         let label = TerminalTools.label(for: id)
         let session = TerminalSession(tabID: id, sessionLabel: label, cwd: cwd, openedByWAI: tab.openedByWAI)
         session.setSelected(!isCollapsed && selectedID == id)
+        let scope = activeScope
+        session.onCommandRecord = { [weak self] command in
+            guard let self, command.unfinished != true else { return }
+            let summary = "\(label) 第 \(command.n) 条命令结束，来源 \(command.by.rawValue)，退出码 \(command.exitCode.map(String.init) ?? "未知")"
+            if command.by == .user, let viewer = roll.viewer(in: scope) {
+                roll.changed(.terminal(id), tab: id, viewer: viewer, action: .command, summary: summary)
+            } else if let viewer = roll.viewer(in: scope) {
+                roll.record(summary, tab: id, for: viewer.id, object: .terminal(id),
+                            source: command.by == .wai ? .wai : .system, action: .command)
+            }
+            roll.completed(tab: id, command: command, summary: summary)
+        }
         session.onCwdChange = { [weak self] newCwd in
             guard let self, let index = self.tabs.firstIndex(where: { $0.id == id }) else { return }
             let title = Self.terminalTitle(for: newCwd)

@@ -58,6 +58,7 @@ pub(crate) use crate::tools::code_mode::CodeModeExecuteHandler;
 pub(crate) use crate::tools::code_mode::CodeModeWaitHandler;
 pub use apply_patch::ApplyPatchHandler;
 pub use computer::ComputerHandler;
+pub(crate) use computer::fork_computer_steps;
 pub(crate) use computer::emit_code_mode_cell;
 pub(crate) use computer::emit_code_mode_cell_end;
 pub(crate) use computer::emit_code_mode_nested;

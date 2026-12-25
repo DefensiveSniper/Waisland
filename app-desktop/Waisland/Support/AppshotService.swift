@@ -19,6 +19,7 @@ final class AppshotService {
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var selectingRegion = false
     private var armed = false          // 防抖:两键同时按下只触发一次,松开才复位
 
     /// 左/右 ⌘ 的设备相关修饰位(`NX_DEVICELCMDKEYMASK` / `NX_DEVICERCMDKEYMASK`)。
@@ -81,25 +82,38 @@ final class AppshotService {
               front.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         let rect = Self.frontWindowRect(pid: front.processIdentifier)
 
-        // 与粘贴图同处:消息记的是这条路径,放系统临时目录会被清掉,resume 后图就没了。
-        guard let url = try? PastedImageStore.newPasteURL() else { return }
-
         var args = ["-x", "-o"]                  // -x 静音、-o 不要窗口阴影
         if let r = rect {
             args.append("-R\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))")
         }
-        args.append(url.path)
+        runCapture(args) { [weak self] url in
+            if let url { self?.onCapture?(url) }
+        }
+    }
 
+    /// 系统只允许框选，坐标换算和不同缩放比例的显示器均交给系统处理。
+    func captureRegion(completion: @escaping @MainActor (URL?) -> Void) {
+        guard !selectingRegion else { return }
+        selectingRegion = true
+        runCapture(["-i", "-s", "-x"]) { [weak self] url in
+            self?.selectingRegion = false
+            completion(url)
+        }
+    }
+
+    private func runCapture(_ args: [String], completion: @escaping @MainActor (URL?) -> Void) {
+        guard let url = try? PastedImageStore.newPasteURL() else { completion(nil); return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        p.arguments = args
-        p.terminationHandler = { [weak self] proc in
-            guard proc.terminationStatus == 0,
-                  FileManager.default.fileExists(atPath: url.path) else { return }
-            Task { @MainActor in self?.onCapture?(url) }
+        p.arguments = args + [url.path]
+        p.terminationHandler = { proc in
+            let saved = proc.terminationStatus == 0 && FileManager.default.fileExists(atPath: url.path)
+            if !saved { try? FileManager.default.removeItem(at: url) }
+            Task { @MainActor in completion(saved ? url : nil) }
         }
         do { try p.run() } catch {
             AppDelegate.logEK("appshot: screencapture 启动失败 \(error.localizedDescription)")
+            completion(nil)
         }
     }
 

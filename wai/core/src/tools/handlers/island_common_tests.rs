@@ -64,6 +64,10 @@ fn approval_classes_match_the_former_mcp_annotations() {
     assert_eq!(class("jobs_remove"), Some(ApprovalClass::Destructive));
     assert_eq!(class("jobs_run"), Some(ApprovalClass::SafeWrite));
     assert_eq!(class("read_sidechat"), Some(ApprovalClass::ReadOnly));
+    assert_eq!(class("internal_context"), Some(ApprovalClass::ReadOnly));
+    for name in ["internal_watch", "internal_unwatch"] {
+        assert_eq!(class(name), Some(ApprovalClass::SafeWrite), "{name}");
+    }
     // 开单与汇报本身不弹卡,bot 里的动作由它自己的审批档把关。
     for name in [
         "ticket_open",

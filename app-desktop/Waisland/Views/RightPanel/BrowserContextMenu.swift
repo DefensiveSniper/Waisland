@@ -53,8 +53,8 @@ extension BrowserSession {
     private func selectionItems(browser: WAICEFBrowser) -> [DeskMenuItem] {
         var items: [DeskMenuItem] = []
         if let surface = replySurface, reply.anchor != nil {
-            items.append(DeskMenuItem(title: "回复", icon: "arrowshape.turn.up.left") { [reply] in
-                reply.open(target: PageReply.defaultTarget(surface))
+            items.append(DeskMenuItem(title: "引用", icon: "text.quote") { [reply, replySource] in
+                reply.open(target: PageReply.defaultTarget(surface), source: replySource)
             })
         }
         items.append(DeskMenuItem(title: "复制", icon: "doc.on.doc") { browser.copySelection() })
@@ -67,7 +67,7 @@ extension BrowserSession {
             items.append(DeskMenuItem(title: "在新标签页打开", icon: "plus.square.on.square") { openLinkInNewTab(url) })
         }
         items.append(contentsOf: [
-            DeskMenuItem(title: "打开链接", icon: "arrow.up.right.square") { [weak self] in self?.load(url) },
+            DeskMenuItem(title: "打开链接", icon: "arrow.up.right.square") { [weak self] in self?.userInput(); self?.load(url) },
             DeskMenuItem(title: "在默认浏览器打开", icon: "globe") { NSWorkspace.shared.open(url) },
             DeskMenuItem(title: "复制链接", icon: "link") { ContextMenuRouter.copyToPasteboard(url.absoluteString) },
             DeskMenuItem(title: "下载链接", icon: "arrow.down.circle") { [weak self] in self?.startDownload(url) },

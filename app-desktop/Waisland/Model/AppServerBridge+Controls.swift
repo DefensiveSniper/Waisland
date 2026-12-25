@@ -44,7 +44,7 @@ extension AppServerBridge {
         }
     }
 
-    func forkThread() async throws {
+    @discardableResult func forkThread() async throws -> (sourceID: String, rollout: URL)? {
         let tid = try await requireThread()
         let (epoch, cfg, mode, daemon) = withLock { (threadEpoch, config, permissionMode, attachedDaemon) }
         let params = threadParameters(cfg, mode: mode, threadID: tid)
@@ -64,10 +64,12 @@ extension AppServerBridge {
                 daemon?.releaseThread(tid, for: self)
                 daemon?.registerThread(newID, for: self)
                 daemon?.noteBridgeIdle()
+                return ((result["thread"] as? [String: Any])?["path"] as? String).map { (tid, URL(fileURLWithPath: $0)) }
             } else {
                 daemon?.releaseThread(newID, for: self)
             }
         }
+        throw AppServerError.rpc("会话复刻未完成")
     }
 
     /// 分身复制配置和画像水位，原侧聊休眠后仍能独立完成整理。

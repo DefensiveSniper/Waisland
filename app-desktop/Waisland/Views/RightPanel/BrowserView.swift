@@ -28,6 +28,12 @@ final class BrowserSession: NSObject, ObservableObject {
     }
     /// 进程内 DevTools 通道:WAI 的浏览器工具经它读页面、点、填(见 BrowserDriver)。
     let cdp = CDPChannel()
+    let control = BrowserControl()
+    var onDownloaded: ((String, UUID?) -> Void)?
+    var openInFileManager: ((URL) -> Void)?
+    var downloadViewer: (() -> UUID?)?
+    private var downloadOwners: [UInt32: UUID] = [:]
+    var onUserActivity: ((Bool) -> Void)?
     private(set) var title: String?
     /// 右侧面板里这个标签的 id;WAI 的标签号(t1…)按它编,网页「回复」的来源行要用
     var tabID: RightPanelTab.ID?
@@ -110,7 +116,7 @@ final class BrowserSession: NSObject, ObservableObject {
     }
 
     func submitAddress() {
-        agentInput = false
+        userInput()
         guard let url = BrowserAddress.addressBarURL(address) else {
             notice = "请输入搜索词、有效网址或本地路径"
             return
@@ -119,6 +125,21 @@ final class BrowserSession: NSObject, ObservableObject {
     }
 
     func startDownload(_ url: URL) { browser?.startDownload(url.absoluteString) }
+
+    func revealDownload(_ path: String, inFinder: Bool = false) {
+        var isDirectory: ObjCBool = false
+        guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else {
+            notice = "找不到下载的文件，可能已移动或删除"
+            return
+        }
+        let url = URL(fileURLWithPath: path)
+        if inFinder {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            openInFileManager?(url)
+        }
+    }
 
     func goBack() {
         guard canGoBack else { return }
@@ -146,7 +167,7 @@ final class BrowserSession: NSObject, ObservableObject {
     }
 
     func reloadOrStop() {
-        agentInput = false
+        userInput()
         if isLoading {
             browser?.stopLoad()
         } else {
@@ -211,7 +232,7 @@ extension BrowserSession: WAICEFBrowserDelegate {
     nonisolated func cefBrowserDidCreate(_ browser: WAICEFBrowser) {
         MainActor.assumeIsolated {
             cdp.page.didAttach()
-            browser.hostView.onUserInput = { [weak self] in self?.agentInput = false }
+            browser.hostView.onUserInput = { [weak self] in self?.userInput() ?? false }
             startFeedback(browser)
         }
     }
@@ -289,7 +310,16 @@ extension BrowserSession: WAICEFBrowserDelegate {
     }
 
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, downloadUpdated download: WAICEFDownload) {
-        MainActor.assumeIsolated { BrowserDownloads.shared.update(download) }
+        MainActor.assumeIsolated {
+            let id = download.identifier
+            let first = !BrowserDownloads.shared.items.contains { $0.identifier == id }
+            if first, !agentInput { downloadOwners[id] = downloadViewer?() }
+            BrowserDownloads.shared.update(download)
+            if download.isComplete || download.isCanceled {
+                let owner = downloadOwners.removeValue(forKey: id)
+                if download.isComplete, !download.path.isEmpty { onDownloaded?(download.path, owner) }
+            }
+        }
     }
 
     nonisolated func cefBrowser(_ browser: WAICEFBrowser, contextMenu menu: WAICEFContextMenu) {
@@ -357,6 +387,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
 
     private let stageContainer = FlippedNSView()
     private let cefHostContainer = FlippedNSView()
+    private lazy var controlOverlay = BrowserControlOverlay(session: session)
     private var replyOverlay: PageReplyOverlayNSView?
     private let blankPlaceholder = BrowserBlankPlaceholderNSView()
 
@@ -377,16 +408,16 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         super.init(frame: .zero)
 
         backBtn.action = { [weak session] in
-            session?.agentInput = false
+            session?.userInput()
             session?.goBack()
         }
         forwardBtn.action = { [weak session] in
-            session?.agentInput = false
+            session?.userInput()
             session?.goForward()
         }
         reloadBtn.action = { [weak session] in session?.reloadOrStop() }
         externalBtn.action = { [weak session] in session?.openInDefaultBrowser() }
-        pickBtn.action = { [weak session] in session?.reply.togglePicking() }
+        pickBtn.action = { [weak session] in session?.userInput(); session?.reply.togglePicking() }
         pickBtn.isHidden = (surface == nil)
         historyBtn.action = { [weak self] in self?.presentHistoryMenu() }
         downloadsBtn.action = { [weak self] in self?.presentDownloadsMenu() }
@@ -422,7 +453,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         suggestions.onLayoutChanged = { [weak self] in self?.needsLayout = true }
         suggestions.onChoose = { [weak self] url in
             guard let self else { return }
-            session.agentInput = false
+            session.userInput()
             session.load(url)
             finishAddressSubmission()
         }
@@ -449,6 +480,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
             replyOverlay = overlay
         }
         stageContainer.addSubview(blankPlaceholder)
+        stageContainer.addSubview(controlOverlay)
 
         addSubview(toolbar)
         addSubview(toolbarDivider)
@@ -621,6 +653,7 @@ final class BrowserPaneNSView: FlippedNSView, RightPanelTabContentLifecycle, NST
         }
         replyOverlay?.frame = stageContainer.bounds
         blankPlaceholder.frame = stageContainer.bounds
+        controlOverlay.frame = stageContainer.bounds
 
         if !footerView.isHidden {
             footerView.frame = NSRect(x: 0, y: h - footerH, width: w, height: footerH)

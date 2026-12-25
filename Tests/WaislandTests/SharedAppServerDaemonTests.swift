@@ -798,7 +798,7 @@ final class SharedAppServerDaemonTests: XCTestCase {
                 sys.stdout.write(json.dumps({"id": req_id, "result": {"thread": {"id": f"thread-{thread_seq}"}}}) + "\\n")
             elif method == "thread/fork":
                 thread_seq += 1
-                sys.stdout.write(json.dumps({"id": req_id, "result": {"thread": {"id": f"fork-{thread_seq}"}}}) + "\\n")
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"thread": {"id": f"fork-{thread_seq}", "path": "/tmp/fork.jsonl"}}}) + "\\n")
             elif method == "thread/unsubscribe":
                 sys.stdout.write(json.dumps({"id": req_id, "result": {"status": "unsubscribed"}}) + "\\n")
             elif method == "turn/start":
@@ -824,7 +824,9 @@ final class SharedAppServerDaemonTests: XCTestCase {
         _ = await collectReply(bridge, message: "first turn")
         let oldTid = try XCTUnwrap(bridge.currentThreadID)
 
-        try await bridge.forkThread()
+        let fork = try await bridge.forkThread()
+        XCTAssertEqual(fork?.sourceID, oldTid)
+        XCTAssertEqual(fork?.rollout.path, "/tmp/fork.jsonl")
         let forkedTid = try XCTUnwrap(bridge.currentThreadID)
         XCTAssertNotEqual(forkedTid, oldTid)
 

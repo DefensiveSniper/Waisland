@@ -145,27 +145,27 @@ extension AppServerBridge {
         withLock { activeTurn }?.yield(.status(text))
     }
 
-    /// 追加一步 CU 处理过程。id 单调递增 —— 每个动作各占一行，不做同 id 覆盖。
-    /// `cell` 非空 = 该动作发生在 exec 程序内,挂到对应父行下。
-    func injectComputerStep(action: String, ok: Bool, app: String?, label: String?,
-                            cell: String? = nil) {
-        let (turn, seq, parent) = withLock {
-            () -> (AsyncStream<AgentEvent>.Continuation?, Int, String?) in
-            computerStepSeq += 1
-            return (activeTurn, computerStepSeq, cell.flatMap { codeMode.cells[$0]?.callID })
+    /// 跨轮电脑动作沿用发起脚本的调用 ID。
+    func injectComputerStep(_ event: OverlayEvent.ComputerStep) {
+        let (turn, parent) = withLock {
+            (activeTurn, event.cell.flatMap { event.ownerID ?? codeMode.cells[$0]?.callID })
         }
-        guard let turn else { return }
-        let verb = Self.computerActionLabel(action)
-        let title = app.map { "\(verb) \($0)" } ?? verb
-        var step = AgentStep(
-            id: "cu-\(seq)",
-            title: title,
-            detail: label.flatMap { $0.isEmpty ? nil : $0 },
-            state: ok ? .done : .failed,
-            failureNote: ok ? nil : "动作未生效",
-            parentID: parent)
-        step.kind = .computer
-        turn.yield(.step(step))
+        turn?.yield(.step(Self.computerStep(event, parent: parent)))
+    }
+
+    static func computerStep(_ event: OverlayEvent.ComputerStep, parent: String?) -> AgentStep {
+        let verb = computerActionLabel(event.action)
+        // 电脑动作仅上报终态，按内核耗时还原车道时间区间。
+        return AgentStep(
+            id: event.stepID,
+            title: event.app.map { "\(verb) \($0)" } ?? verb,
+            detail: event.label,
+            state: event.ok ? .done : .failed,
+            failureNote: event.ok ? nil : "动作未生效",
+            raw: event.input, output: event.output, imagePath: event.imagePath,
+            inlineComputerImage: event.inlineImage,
+            parentID: parent, startedAt: event.completedAt.addingTimeInterval(-event.duration),
+            duration: event.duration, kind: .computer)
     }
 
     /// CU 动作 → 中文动词。未收录的动作直接回原名，不猜。

@@ -246,6 +246,7 @@ class AppServerTurnTests(unittest.TestCase):
         day_dir = os.path.join(self.sessions_dir, "2026", "07", "14")
         os.makedirs(day_dir)
         original = os.path.join(day_dir, "rollout-2026-07-14T00-00-00-thread-1.jsonl")
+        os.mkdir(os.path.splitext(original)[0] + ".computer")
         with open(original, "w", encoding="utf-8") as output:
             output.write(json.dumps({"payload": {"source": "exec"}}) + "\n")
 
@@ -266,6 +267,8 @@ class AppServerTurnTests(unittest.TestCase):
             self.assertFalse(os.path.exists(original))
             self.assertEqual(result.rollout_path, moved)
             self.assertTrue(os.path.exists(moved))
+            self.assertTrue(os.path.isdir(os.path.splitext(moved)[0] + ".computer"))
+            self.assertFalse(os.path.exists(os.path.splitext(original)[0] + ".computer"))
 
     def test_prune_only_removes_stale_exec_sessions(self) -> None:
         """保留期清理只删超期的 source=exec 落档;前台会话与新鲜文件不动。"""
@@ -284,9 +287,14 @@ class AppServerTurnTests(unittest.TestCase):
             os.utime(stale_island, (stale, stale))
             fresh_exec = write(base, "fresh-exec.jsonl", "exec")
 
+            for path in [stale_exec, stale_island, fresh_exec]:
+                os.mkdir(os.path.splitext(path)[0] + ".computer")
             removed = app_server_turn.prune_exec_sessions(base_dir=base, retention_days=7)
 
             self.assertEqual(removed, 1)
+            self.assertFalse(os.path.exists(os.path.splitext(stale_exec)[0] + ".computer"))
+            self.assertTrue(os.path.isdir(os.path.splitext(stale_island)[0] + ".computer"))
+            self.assertTrue(os.path.isdir(os.path.splitext(fresh_exec)[0] + ".computer"))
             self.assertFalse(os.path.exists(stale_exec))
             self.assertTrue(os.path.exists(stale_island))
             self.assertTrue(os.path.exists(fresh_exec))

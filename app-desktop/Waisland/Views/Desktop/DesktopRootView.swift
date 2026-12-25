@@ -37,8 +37,7 @@ final class DesktopNavigation: ObservableObject {
     @Published var settings: SettingsSection? { didSet { modalDidChange.send(isModalOpen) } }
     /// 非 nil 时弹出会话里某一步的详情(完整输入与输出)
     @Published var stepDetail: AgentStep? { didSet { modalDidChange.send(isModalOpen) } }
-    /// 两个弹窗的开关,值赋上之后才发出。`$settings` 在赋值前发出,那时挂上弹窗窗口,
-    /// SwiftUI 会在上屏的布局里读到旧值、画成空层,之后不再重画:窗口透明却接着全部点击。
+    @Published var imagePreview: DesktopImagePreview? { didSet { modalDidChange.send(isModalOpen) } }
     /// 非 nil 时弹出自绘确认框(删除侧聊之类)
     @Published var confirm: ConfirmRequest? { didSet { modalDidChange.send(isModalOpen) } }
     /// 侧边栏会话行的「…」菜单(右键同一个),画在主窗口最上层
@@ -47,8 +46,9 @@ final class DesktopNavigation: ObservableObject {
     @Published var sidebarCollapsed = false
     /// 主窗口全屏:系统收走红绿灯
     @Published var isFullScreen = false
+    // 赋值后再挂载弹窗，避免 SwiftUI 首次布局读到旧值。
     let modalDidChange = PassthroughSubject<Bool, Never>()
-    var isModalOpen: Bool { settings != nil || stepDetail != nil || confirm != nil }
+    var isModalOpen: Bool { settings != nil || stepDetail != nil || confirm != nil || imagePreview != nil }
     let rightPanel: RightPanelModel
     /// 首页的盘上数据跟着主窗口常驻:切回首页先显示上一次读到的,再在后台刷新,不等读完才整块出现。
     let homeBoard = HomeBoardModel()
@@ -63,9 +63,10 @@ final class DesktopNavigation: ObservableObject {
         rightPanel.confirmPresenter = { [weak self] request in self?.confirm = request }
     }
 
-    /// 打开设置。两个弹窗同一时刻只开一个:先关掉另一个,再赋自己的值。
+    /// 外部入口打开设置时，先退出当前详情或图片预览。
     func presentSettings(_ section: SettingsSection) {
         if stepDetail != nil { stepDetail = nil }
+        if imagePreview != nil { imagePreview = nil }
         settings = section
     }
 }

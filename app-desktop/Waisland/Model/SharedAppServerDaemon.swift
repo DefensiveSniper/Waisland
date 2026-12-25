@@ -586,10 +586,8 @@ final class SharedAppServerDaemon: @unchecked Sendable {
         process.currentDirectoryURL = workingDirectory
         process.arguments = daemonLaunchArguments()
 
-        var env = ProcessInfo.processInfo.environment.merging(AppPaths.learnedEnvironment) { _, new in new }
+        var env = AppPaths.toolEnvironment()
         env["WAI_APP_SERVER_DISABLE_MANAGED_CONFIG"] = "1"
-        env["no_proxy"] = "127.0.0.1,localhost"
-        env["NO_PROXY"] = "127.0.0.1,localhost"
         if env["RUST_LOG"] == nil { env["RUST_LOG"] = "wai_memories_write=info" }
         if let proxy = fingerprint.proxyURL { env[ProxySettings.envVar] = proxy }
         for (k, v) in fingerprint.webSearchEnv { env[k] = v }

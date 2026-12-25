@@ -23,6 +23,23 @@ use crate::StoredThread;
 use crate::ThreadStoreError;
 use crate::ThreadStoreResult;
 
+// 先迁移会话附件，主文件迁移失败时恢复附件归属。
+pub(super) fn move_rollout(from: &Path, to: &Path) -> std::io::Result<()> {
+    let source = wai_rollout::plain_rollout_path(from).with_extension("computer");
+    let target = wai_rollout::plain_rollout_path(to).with_extension("computer");
+    let attached = source.try_exists()?;
+    if attached {
+        std::fs::rename(&source, &target)?;
+    }
+    if let Err(error) = std::fs::rename(from, to) {
+        if attached {
+            std::fs::rename(target, source)?;
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 pub(super) fn scoped_rollout_path(
     root: PathBuf,
     rollout_path: &Path,

@@ -418,6 +418,119 @@ final class TurnStepsTests: XCTestCase {
         return url
     }
 
+    func testComputerHistoryFormatsScriptArguments() throws {
+        let parent = AppServerBridge.execParentStep(callID: "p", source:
+            #"await tools.computer({action:"click", app:"Editor"}); await tools.read({})"#, state: .done)
+        let step = try XCTUnwrap(SessionStore.execChildSteps(parent: parent).first)
+        let input = StepViewerView.inputText(for: step)
+        XCTAssertTrue(input.hasPrefix("tools.computer\n"))
+        XCTAssertTrue(input.contains("click"))
+        XCTAssertTrue(input.contains("Editor"))
+    }
+
+    func testComputerInputPreservesShellAndScriptText() throws {
+        let args = ["action": "type_text", "app": "Terminal", "text": "zsh -lc 'ls' && tools.computer()"]
+        var step = AgentStep(id: "a", title: "输入", detail: nil, state: .done, failureNote: nil,
+                             raw: String(decoding: try JSONEncoder().encode(args), as: UTF8.self), kind: .computer)
+        let shown = StepViewerView.inputText(for: step)
+        XCTAssertTrue(shown.contains("\n"))
+        XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: Data(shown.utf8)), args)
+        step.raw = #"{"action":"type_text","text":"zsh -lc 'ls'"#
+        XCTAssertEqual(StepViewerView.inputText(for: step), step.raw)
+        step.raw = "zsh -lc 'ls'"
+        XCTAssertEqual(StepViewerView.inputText(for: step), step.raw)
+    }
+
+    func testComputerForkRebindsOnlyCopiedSourceImages() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func shot(_ thread: String) throws -> URL {
+            let dir = root.appendingPathComponent("rollout-\(thread).computer")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let image = dir.appendingPathComponent("state.jpg")
+            try Data(thread.utf8).write(to: image)
+            return image
+        }
+        func reply(_ image: URL) -> ChatMessage {
+            let step = AgentStep(id: "s", title: "读取状态", detail: nil, state: .done,
+                                 failureNote: nil, imagePath: image.path, kind: .computer)
+            return ChatMessage(role: .assistant, text: "查看", imagePaths: [image.path, "other"], steps: [step])
+        }
+        let old = try shot("old"), current = try shot("current")
+        let older = reply(old), active = reply(current)
+        let fork = root.appendingPathComponent("rollout-copy.jsonl")
+        ComputerStepHistory.rebind([older, active], from: "current", to: fork)
+        XCTAssertEqual(active.imagePaths, [current.path, "other"])
+        XCTAssertEqual(active.steps.first?.imagePath, current.path)
+        let copied = try shot("copy")
+        ComputerStepHistory.rebind([older, active], from: "current", to: fork)
+        XCTAssertEqual(older.imagePaths, [old.path, "other"])
+        XCTAssertEqual(older.steps.first?.imagePath, old.path)
+        XCTAssertEqual(active.imagePaths, [copied.path, "other"])
+        XCTAssertEqual(active.steps.first?.imagePath, copied.path)
+    }
+
+    func testComputerHistoryRestoresActionsAndImagesByTurnAndCall() throws {
+        let url = try writeRollout([
+            #"{"type":"session_meta","payload":{"id":"thread"}}"#,
+            String(repeating: " ", count: TranscriptTail.threshold),
+            #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"first"}}"#,
+            #"{"type":"event_msg","payload":{"type":"user_message","message":"查看"}}"#,
+            #"{"type":"event_msg","payload":{"type":"agent_message","message":"开始"}}"#,
+            #"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"for (let i=0;i<2;i++) await tools.computer({action:'click'}); await tools.computer({action:'get_app_state'})","call_id":"script"}}"#,
+            #"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"script","output":"script result"}}"#,
+            #"{"type":"event_msg","payload":{"type":"agent_message","message":"完成"}}"#,
+            #"{"type":"event_msg","payload":{"type":"task_complete"}}"#,
+            #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"second"}}"#,
+            #"{"type":"event_msg","payload":{"type":"user_message","message":"再看"}}"#,
+            #"{"type":"response_item","payload":{"type":"function_call","name":"computer","arguments":"{}","call_id":"script"}}"#,
+            #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"script","output":"outer"}}"#,
+            #"{"type":"event_msg","payload":{"type":"agent_message","message":"第二轮"}}"#
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let dir = ComputerStepHistory.directory(for: url)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shot = dir.appendingPathComponent("state.jpg")
+        try Data().write(to: shot)
+        func row(_ id: String, direct: Bool = false) throws -> String {
+            var event: [String: Any] = [
+                "kind": "step", "thread": "thread", "ownerId": "script", "stepId": id,
+                "completedAtMs": 2000, "durationMs": 842, "ok": id != "fail",
+                "action": id == "read" ? "get_app_state" : "click", "input": "{}", "output": id
+            ]
+            if !direct { event["cell"] = "cell" }
+            event["imagePath"] = shot.lastPathComponent
+            event["inlineImage"] = id == "read"
+            return String(decoding: try JSONSerialization.data(withJSONObject: event), as: UTF8.self)
+        }
+        try [row("fail"), row("retry"), row("read"), "{"].joined(separator: "\n")
+            .write(to: dir.appendingPathComponent("first.steps"), atomically: true, encoding: .utf8)
+        try row("direct", direct: true).write(to: dir.appendingPathComponent("second.steps"), atomically: true, encoding: .utf8)
+        let replies = SessionStore.transcript(of: url).filter { $0.role == .assistant }
+        let first = try XCTUnwrap(replies.first)
+        XCTAssertEqual(first.steps.map(\.id), ["script", "fail", "retry", "read"])
+        XCTAssertEqual(first.segmentStepMarks, [0, 4])
+        XCTAssertEqual(first.steps.dropFirst().map(\.parentID), ["script", "script", "script"])
+        XCTAssertEqual(first.steps.dropFirst().first?.state, .failed)
+        XCTAssertEqual(first.steps.last?.duration, 0.842)
+        XCTAssertEqual(try XCTUnwrap(first.steps.last?.startedAt).timeIntervalSince1970, 1.158, accuracy: 0.001)
+        XCTAssertEqual(first.imagePaths, [shot.path])
+        XCTAssertEqual(replies.last?.steps.map(\.id), ["direct"])
+        XCTAssertEqual(replies.last?.steps.first?.output, "direct")
+        XCTAssertNil(replies.last?.steps.first?.parentID)
+        XCTAssertEqual(replies.last?.steps.first?.imagePath, shot.path)
+        XCTAssertEqual(replies.last?.imagePaths, [])
+        let tail = try XCTUnwrap(TranscriptTail.recentTurns(of: url, minimum: 1))
+        XCTAssertEqual(tail.filter { $0.role == .assistant }.map(\.steps), replies.map(\.steps))
+        try FileManager.default.removeItem(at: shot)
+        let restored = ComputerStepHistory.read(thread: "thread", turn: "first", rollout: url)["script"]?.last
+        XCTAssertNil(restored?.imagePath)
+        XCTAssertEqual(restored?.output, "read")
+        try ComputerStepHistory.remove(for: url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
     /// 命令成功/失败 + 网页搜索:标题词表与实时一致,失败取输出尾行,步骤挂在该轮消息上。
     func testTranscriptRebuildsStepsFromRollout() throws {
         let url = try writeRollout([

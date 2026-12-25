@@ -27,7 +27,7 @@ Status: implemented
 ## Decision
 
 - **选区**
-  - `SelectableMarkdownTextView.resignFirstResponder` 失焦即收起选区。
+  - `SelectableMarkdownTextView.resignFirstResponder` 在普通失焦时收起选区。桌面会话的[引用气泡](2026-11-14-selection-reply.md)接手焦点时保留对应选区，直到注释结束。
   - `IslandPanel.sendEvent` 判断按下点是否落在当前持有选区的文本视图之外，是就收起
     （焦点留在原处）。
   - 拖选期间 `isTrackingMouse` 闸住 storage 更新：推迟的参数存在 `Coordinator.pending`，

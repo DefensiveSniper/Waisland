@@ -51,7 +51,7 @@ static void RunLater(NSTimeInterval delay, void (^block)(void)) {
 - (BOOL)isHandlingSendEvent { return handlingSendEvent_; }
 - (void)setHandlingSendEvent:(BOOL)handlingSendEvent { handlingSendEvent_ = handlingSendEvent; }
 - (void)sendEvent:(NSEvent *)event {
-  // CEF 子视图直接接收原生输入，只更新命中的网页，聊天与其他标签不影响弹窗归属。
+  // 在 CEF 子视图收到输入前完成接管，其他标签与聊天保留原事件。
   NSView *target = nil;
   if (event.type == NSEventTypeKeyDown) {
     NSResponder *responder = event.window.firstResponder;
@@ -63,8 +63,8 @@ static void RunLater(NSTimeInterval delay, void (^block)(void)) {
   }
   for (NSView *view = target; view; view = view.superview) {
     if (![view isKindOfClass:WAICEFHostView.class]) continue;
-    void (^input)(void) = ((WAICEFHostView *)view).onUserInput;
-    if (input) input();
+    BOOL (^input)(void) = ((WAICEFHostView *)view).onUserInput;
+    if (input && input()) return;
     break;
   }
   CefScopedSendingEvent sendingEventScoper;

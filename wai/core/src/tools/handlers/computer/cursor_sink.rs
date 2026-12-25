@@ -37,6 +37,7 @@ pub(crate) struct Ctx<'a> {
     pub(crate) frame: Option<(f64, f64, f64, f64)>,
     /// 来源 exec cell(嵌套调用时),岛据此把动作步挂到对应 exec 卡下;直调为 None。
     pub(crate) cell: Option<&'a str>,
+    pub(super) history: Option<&'a super::step_history::StepHistory>,
 }
 
 /// 解析出的接收端(host/port/path)。
@@ -129,11 +130,19 @@ pub(crate) fn emit(ctx: Ctx<'_>, action: &str, x: f64, y: f64, click_count: u32,
 )]
 enum OverlayEvent<'a> {
     Step {
+        owner_id: Option<&'a str>,
+        step_id: String,
+        completed_at_ms: i64,
         thread: &'a str,
         action: &'a str,
         app: Option<&'a str>,
         ok: bool,
-        label: Option<&'a str>,
+        label: Option<String>,
+        duration_ms: u64,
+        input: String,
+        output: String,
+        image_path: Option<&'a str>,
+        inline_image: bool,
         cell: Option<&'a str>,
     },
     Cell {
@@ -166,7 +175,7 @@ enum OverlayEvent<'a> {
     },
 }
 
-fn send_event(event: OverlayEvent<'_>) {
+fn send_event(event: &OverlayEvent<'_>) {
     if let Some(tx) = sender()
         && let Ok(body) = serde_json::to_string(&event)
     {
@@ -174,15 +183,68 @@ fn send_event(event: OverlayEvent<'_>) {
     }
 }
 
-pub(crate) fn emit_step(ctx: Ctx<'_>, action: &str, ok: bool, label: Option<&str>) {
-    send_event(OverlayEvent::Step {
+pub(super) fn emit_step(
+    ctx: Ctx<'_>,
+    args: &super::ComputerArgs,
+    ok: bool,
+    label: Option<&str>,
+    duration_ms: u64,
+    output: &str,
+    image_path: Option<&str>,
+) {
+    if ctx.history.is_none() && sender().is_none() {
+        return;
+    }
+    let mut event = step_event(ctx, args, ok, label, duration_ms, output, image_path);
+    // 实时图片使用绝对路径，持久记录只存文件名，随会话迁移。
+    send_event(&event);
+    if let Some(history) = ctx.history {
+        if let OverlayEvent::Step { image_path, .. } = &mut event {
+            *image_path = image_path.and_then(|path| std::path::Path::new(path).file_name()?.to_str());
+        }
+        if let Ok(body) = serde_json::to_string(&event)
+            && let Err(error) = history.append(&body)
+        {
+            tracing::warn!(%error, "failed to save computer step");
+        }
+    }
+}
+
+fn step_event<'a>(
+    ctx: Ctx<'a>,
+    args: &'a super::ComputerArgs,
+    ok: bool,
+    label: Option<&str>,
+    duration_ms: u64,
+    output: &str,
+    image_path: Option<&'a str>,
+) -> OverlayEvent<'a> {
+    let mut input = serde_json::to_value(args).unwrap_or_default();
+    if let Some(fields) = input.as_object_mut() {
+        fields.retain(|key, value| !value.is_null() && !(key == "include_vision" && value == false));
+    }
+    // 旁路绕过常规事件脱敏，先替换凭证再截断，避免暴露凭证前缀。
+    let clean = |text: &str| {
+        let scrubbed = crate::tools::credential_vault::scrub_text(ctx.thread, text);
+        scrubbed.as_deref().unwrap_or(text).chars().take(20_000).collect::<String>()
+    };
+    OverlayEvent::Step {
+        owner_id: ctx.history.map(|history| history.owner_id.as_str()),
+        step_id: format!("cu-{}", uuid::Uuid::new_v4()),
+        completed_at_ms: chrono::Utc::now().timestamp_millis(),
         thread: ctx.thread,
-        action,
+        action: &args.action,
         app: ctx.app,
         ok,
-        label,
+        label: label.map(clean),
         cell: ctx.cell,
-    });
+        duration_ms,
+        input: clean(&input.to_string()),
+        output: clean(output),
+        // 批量子动作的截图只属于步骤详情，单次观察另有聊天图片事件。
+        inline_image: image_path.is_some() && !args.in_batch,
+        image_path,
+    }
 }
 
 /// cell 启动映射(kind=cell):把 cell_id 归属到发起它的 exec 工具调用(call_id),
@@ -194,7 +256,7 @@ pub(crate) fn emit_cell(
     description: Option<&str>,
     source: &str,
 ) {
-    send_event(OverlayEvent::Cell {
+    send_event(&OverlayEvent::Cell {
         thread,
         cell,
         call_id,
@@ -206,7 +268,7 @@ pub(crate) fn emit_cell(
 /// cell 终态(kind=cellEnd):岛据此把父行从「进行中」落定并回填输出。实时链没有别的
 /// 终态信号 —— 外层 exec 不产出 thread item,输出也只能从这里带。
 pub(crate) fn emit_cell_end(thread: &str, cell: &str, ok: bool, output: Option<&str>) {
-    send_event(OverlayEvent::CellEnd {
+    send_event(&OverlayEvent::CellEnd {
         thread,
         cell,
         ok,
@@ -217,7 +279,7 @@ pub(crate) fn emit_cell_end(thread: &str, cell: &str, ok: bool, output: Option<&
 /// 嵌套调用归属(kind=nested):cell 内每次工具调用发一条,把该调用的 call_id 绑到 cell。
 /// 实时链只有嵌套调用会产出 thread item(外层 exec 不发 EventMsg),岛靠这条把子行挂到父行。
 pub(crate) fn emit_nested(thread: &str, cell: &str, call_id: &str, tool: &str) {
-    send_event(OverlayEvent::Nested {
+    send_event(&OverlayEvent::Nested {
         thread,
         cell,
         call_id,
@@ -227,12 +289,12 @@ pub(crate) fn emit_nested(thread: &str, cell: &str, call_id: &str, tool: &str) {
 
 /// exec 程序自述进度(kind=progress):岛把它渲染成对应 exec 卡下的叙事行;不进模型上下文。
 pub(crate) fn emit_progress(thread: &str, cell: &str, text: &str) {
-    send_event(OverlayEvent::Progress { thread, cell, text });
+    send_event(&OverlayEvent::Progress { thread, cell, text });
 }
 
 /// 一句状态文字(kind=status):岛把它显示在会话的实时状态行上,不进模型上下文。
 pub(crate) fn emit_status(thread: &str, text: &str) {
-    send_event(OverlayEvent::Status { thread, text });
+    send_event(&OverlayEvent::Status { thread, text });
 }
 
 /// 会话活跃心跳(fire-and-forget,无坐标):任何 computer 动作(含 get_app_state 等只读)
@@ -425,6 +487,13 @@ mod tests {
         let thread = "t";
         let cell = "c";
         let call_id = "a";
+        let click = serde_json::from_str(r#"{"action":"click","element_index":"17"}"#).unwrap();
+        let read = serde_json::from_str(
+            r#"{"action":"get_app_state","app":"RoxyChrome","disable_diff":true}"#,
+        ).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let history = super::super::step_history::StepHistory::at(&root.path().join("test.jsonl"), "turn", call_id.into()).unwrap();
+        let ctx = super::Ctx { thread, cell: Some(cell), history: Some(&history), ..Default::default() };
         let events = [
             OverlayEvent::Cell {
                 thread,
@@ -439,14 +508,16 @@ mod tests {
                 call_id: "b",
                 tool: "read",
             },
-            OverlayEvent::Step {
-                thread,
-                cell: Some(cell),
-                action: "click",
-                app: None,
-                ok: false,
-                label: None,
-            },
+            super::step_event(ctx, &click, false, None, 443, "missing element", None),
+            super::step_event(
+                super::Ctx { app: Some("RoxyChrome"), ..ctx },
+                &read,
+                true,
+                None,
+                842,
+                "App: RoxyChrome\n[1] Window",
+                Some("/tmp/state.jpg"),
+            ),
             OverlayEvent::Progress {
                 thread,
                 cell,
@@ -467,7 +538,32 @@ mod tests {
             "../../../../../../Tests/Contracts/overlay.json"
         ))
         .unwrap();
-        assert_eq!(serde_json::to_value(events).unwrap(), fixture);
+        let mut actual = serde_json::to_value(events).unwrap();
+        for i in [2, 3] {
+            assert!(actual[i]["stepId"].as_str().unwrap().starts_with("cu-"));
+            assert!(actual[i]["completedAtMs"].as_i64().unwrap() > 0);
+            actual[i]["stepId"] = fixture[i]["stepId"].clone();
+            actual[i]["completedAtMs"] = fixture[i]["completedAtMs"].clone();
+        }
+        assert_eq!(actual, fixture);
+        let mut batch_read = read;
+        batch_read.in_batch = true;
+        let batch = super::step_event(ctx, &batch_read, true, None, 42, "tree", Some("state.jpg"));
+        let row = serde_json::to_value(batch).unwrap();
+        assert_eq!(row["inlineImage"], false);
+        assert_eq!(row["imagePath"], "state.jpg");
+        assert_eq!(row["input"], fixture[3]["input"]);
+        super::emit_step(ctx, &click, false, None, 443, "missing element", None);
+        super::emit_step(ctx, &batch_read, true, None, 42, "tree", Some("/tmp/state.jpg"));
+        let saved = std::fs::read_to_string(root.path().join("test.computer/turn.steps")).unwrap();
+        let mut lines = saved.lines();
+        let row: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        let shot: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        assert_eq!(shot["imagePath"], "state.jpg");
+        assert_eq!(shot["inlineImage"], false);
+        assert_eq!(row["ownerId"], call_id);
+        assert_eq!(row["input"], fixture[2]["input"]);
+        assert_eq!(row["durationMs"], 443);
     }
 
     #[test]

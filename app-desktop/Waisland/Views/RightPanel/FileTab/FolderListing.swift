@@ -137,6 +137,8 @@ final class FolderListing: ObservableObject {
         } catch {
             return .denied
         }
+        // 枚举结果可能换成卷上的物理路径，树节点沿用用户进入的父目录以匹配选区。
+        let rebase = urls.first?.deletingLastPathComponent().path != folder.path
         let entries = urls.map { url -> FolderEntry in
             let values = try? url.resourceValues(forKeys: Set(keys))
             var isFolder = (values?.isDirectory ?? false) && !(values?.isPackage ?? false)
@@ -147,7 +149,8 @@ final class FolderListing: ObservableObject {
             }
             // 文件夹用访达里的名字(Desktop → 桌面);文件名照原样,带扩展名
             let name = isFolder ? (values?.localizedName ?? url.lastPathComponent) : url.lastPathComponent
-            return FolderEntry(url: url, name: name, isFolder: isFolder,
+            let entryURL = rebase ? folder.appendingPathComponent(url.lastPathComponent, isDirectory: url.hasDirectoryPath) : url
+            return FolderEntry(url: entryURL, name: name, isFolder: isFolder,
                                modified: values?.contentModificationDate,
                                size: isFolder ? nil : values?.fileSize.map(Int64.init))
         }

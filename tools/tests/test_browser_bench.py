@@ -109,7 +109,7 @@ class BrowserBenchTests(unittest.TestCase):
 
     def test_matrix(self):
         self.assertEqual(len(CASES), 3 * len(GROUPS))
-        self.assertEqual(len({c.key for c in CASES}), 30)
+        self.assertEqual(len({c.key for c in CASES}), 33)
         self.assertEqual(TOOLS, {"browser_" + t for c in CASES for t in c.required.split()})
         for case in CASES:
             if case.page and not case.page.startswith("https://"):
@@ -212,6 +212,67 @@ class BrowserContractTests(unittest.TestCase):
             self.assertEqual(descriptions[0].count("Promise<BrowserResult>"), len(TOOLS))
         return tool_outputs(inputs[-1]), run
 
+    def test_action_verification_and_blocker(self):
+        page = """<input aria-label="字段" maxlength=2><button>确认</button>
+            <div role=dialog style="position:fixed;inset:0"><button onclick="this.parentNode.remove()">关闭</button></div>"""
+        program = r"""
+        const opened = await tools.browser_open({url: URL});
+        const tab = opened.structuredContent.tab;
+        const body = opened.content[0].text;
+        const ref = label => body.split('\n').find(l=>l.includes(label)).match(/ref=(e\d+)/)[1];
+        const blocked = await tools.browser_click({tab,ref:ref('确认')});
+        text([blocked.isError,blocked.structuredContent?.reason,blocked.structuredContent?.ref]);
+        await tools.browser_click({tab,ref:ref('关闭')});
+        const filled = await tools.browser_fill({tab,ref:ref('字段'),text:'abc'});
+        text(filled.structuredContent.effect);
+        const ready = await tools.browser_wait({tab,until:{ref:ref('字段'),state:'enabled'}});
+        text(ready.content[0].text);
+        """
+        with patch.dict(PAGES, {"blocked": page}), sites() as origin:
+            code = program.replace("URL", json.dumps(origin + "/blocked"))
+            output, run = self.replay(origin, "code", [dict(type="custom_tool_call", name="exec", input=code)])
+        self.assertIn('[true,"obscured","e', output)
+        self.assertIn('"status":"mismatch"', output)
+        self.assertIn('value="ab"', output)
+        self.assertEqual(len(run["calls"]), 5)
+
+    def test_visible_overlay_controls_survive_ax_exclusion(self):
+        page = """<button onclick="panel.hidden=false">编辑</button>
+            <aside role="dialog"><button>问卷</button></aside>
+            <section id="panel" hidden aria-hidden="true" style="position:fixed;inset:20%;background:white">
+              编辑用户名<input aria-label="用户名" id="username">
+              <button onclick="panel.hidden=true;finish('saved-'+username.value)">保存</button>
+              <button disabled>取消</button>
+              <button style="opacity:0">透明</button><button hidden>隐藏</button>
+              <input type="password" value="private-marker">
+            </section>"""
+        program = r"""
+        const open = await tools.browser_open({url: URL});
+        const tab = open.structuredContent.tab;
+        const action = await tools.browser_click({tab, ref:'e1', snapshot:true});
+        const read = await tools.browser_snapshot({tab});
+        const body = read.content[0].text;
+        text([open, action, read].map(r => r.structuredContent.snapshot));
+        text(body);
+        const field = body.match(/textbox "用户名" \[ref=(e\d+)\]/)[1];
+        const save = body.match(/button "保存" \[ref=(e\d+)\]/)[1];
+        const fill = await tools.browser_fill({tab, ref:field, text:'sample'});
+        if (!fill.isError) {
+            const result = await tools.browser_click({tab, ref:save, snapshot:true});
+            text(result.content[0].text.match(/saved-\w+/)?.[0]);
+        }
+        """
+        with patch.dict(PAGES, {"overlay":page}), sites() as origin:
+            code = program.replace("URL", json.dumps(origin + "/overlay"))
+            output, run = self.replay(origin, "code", [dict(type="custom_tool_call", name="exec", input=code)])
+        self.assertIn('["initial","changed","unchanged"]', output)
+        self.assertEqual(output.count('button "问卷"'), 1)
+        self.assertIn('button "取消" [disabled]', output)
+        for hidden in ("透明", "隐藏", "private-marker"):
+            self.assertNotIn(hidden, output)
+        self.assertEqual(len(run["calls"]), 5)
+        self.assertIn("saved-sample", output)
+
     def test_code_mode_consumes_highlights_and_keeps_original_snapshot(self):
         program = r"""
         const page = await tools.browser_open({url: URL});
@@ -264,8 +325,9 @@ class BrowserContractTests(unittest.TestCase):
         const tab = page.structuredContent.tab;
         const popup = (await tools.browser_click({tab, ref: "e1", snapshot: true})).structuredContent;
         const closed = (await tools.browser_close({tab: popup.tab})).structuredContent;
-        await tools.browser_navigate({tab, url: origin + "/replace"});
-        const next = (await tools.browser_click({tab, ref: "e1", snapshot: true})).structuredContent;
+        const nav = await tools.browser_navigate({tab, url: origin + "/replace"});
+        const ref = nav.content[0].text.match(/ref=(e\d+)/)[1];
+        const next = (await tools.browser_click({tab, ref, snapshot: true})).structuredContent;
         text({popup: popup.tab !== tab && popup.openedTabs.includes(popup.tab),
               closed: closed.execution === "closed" && closed.tab === popup.tab,
               fresh: next.tab === tab && next.documentChanged === true && next.snapshot === "initial"});

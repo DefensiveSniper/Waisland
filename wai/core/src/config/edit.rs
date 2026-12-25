@@ -650,6 +650,12 @@ fn apply_blocking_to_resolved_file(
         return Ok(());
     }
 
+    #[cfg(target_os = "macos")]
+    if let Some(prefs) =
+        wai_config::desktop_preferences::DesktopPreferences::for_path(resolved_config_file)
+    {
+        return prefs.update(|text| Ok(((), edit_user_config(text, edits)?)));
+    }
     let write_paths = resolve_symlink_write_paths(resolved_config_file)?;
     let serialized = match write_paths.read_path {
         Some(path) => match std::fs::read_to_string(&path) {
@@ -660,6 +666,20 @@ fn apply_blocking_to_resolved_file(
         None => String::new(),
     };
 
+    let Some(updated) = edit_user_config(&serialized, edits)? else {
+        return Ok(());
+    };
+    write_atomically(&write_paths.write_path, &updated).with_context(|| {
+        format!(
+            "failed to persist config at {}",
+            write_paths.write_path.display()
+        )
+    })?;
+
+    Ok(())
+}
+
+fn edit_user_config(serialized: &str, edits: &[ConfigEdit]) -> anyhow::Result<Option<String>> {
     let doc = if serialized.is_empty() {
         DocumentMut::new()
     } else {
@@ -674,17 +694,10 @@ fn apply_blocking_to_resolved_file(
     }
 
     if !mutated {
-        return Ok(());
+        return Ok(None);
     }
 
-    write_atomically(&write_paths.write_path, &document.doc.to_string()).with_context(|| {
-        format!(
-            "failed to persist config at {}",
-            write_paths.write_path.display()
-        )
-    })?;
-
-    Ok(())
+    Ok(Some(document.doc.to_string()))
 }
 
 /// Persist edits asynchronously by offloading the blocking writer.

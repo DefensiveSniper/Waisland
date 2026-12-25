@@ -372,6 +372,7 @@ final class SessionCenter: ObservableObject {
 
     /// 停止指定会话的在飞 turn。
     func cancel(_ chat: ChatSession) {
+        BrowserTools.panel?.cancelCollaboration(chat.id)
         if chat.jobRun?.outcome == .running { stopJob(chat); return }
         chat.turnGeneration &+= 1    // 先让旧 turn 尾部清理失效，再取消任务和共享缓冲
         let stoppedReplyID = chat.transcript.streamingReplyID
@@ -405,12 +406,7 @@ final class SessionCenter: ObservableObject {
         }
         // 还没出字就停:不留空气泡。放在作废卡片与工单回调之后,它们还要读这条回复。
         if let stoppedReplyID {
-            // 通知轮还没给用户看过什么:连同步骤一起撤
-            if chat.messages.first(where: { $0.id == stoppedReplyID })?.pendingNotice == true {
-                chat.transcript.remove(ids: [stoppedReplyID])
-            } else {
-                dropEmptyReply(chat, stoppedReplyID)
-            }
+            finishReplyVisibility(chat, stoppedReplyID)
         }
         ended.completion?(ChatSession.TurnText(), "已停止")
         if chat.role != .job, !chat.pendingKernelTurns.isEmpty { continueAfterSettle(chat) }

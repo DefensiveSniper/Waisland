@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waisland · 面板互通</title>
+<style>
+/* Waisland 面板与菜单色沿用桌面端，强调色以 Pantone 279 C、292 C、354 C 为基准。 */
+:root{color-scheme:dark;--bg:#121314;--panel:#191919;--line:#ffffff16;--text:#ffffffe8;--sub:#ffffffa8;--muted:#ffffff84;--blue:#5eb3e4;--accent:#418fde;--hover:#ffffff11;--select:#2f6fd0;--green:#26d07c;--red:#ff5f57;--mono:"SF Mono",Menlo,monospace;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure,pre{margin:0}
+body{padding:0 clamp(18px,4.3vw,84px)}
+main{max-width:1420px;margin:auto;padding-bottom:50px}
+button,input{font:inherit;color:inherit;border:0;background:transparent;padding:0}
+button{cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+svg.i{flex:none;display:block;width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+header,.heading,nav,.reset,.brand,.caption,.status,.breadcrumb,.tab,.tools,.strip,.line,.tool,.row,.treehead,.menuitem,.bar,.mobile,.jump,.oldtitle,.legend,.endline{display:flex;align-items:center}
+header{height:65px;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{font-size:17px;font-weight:630;gap:10px;letter-spacing:-.5px}
+.brand span{font-size:13px;font-weight:480;color:var(--sub);letter-spacing:.3px;display:flex;align-items:center;gap:12px}
+.brand span:before{content:"";height:14px;width:1px;background:#ffffff2b;margin-left:4px}
+#logo{width:24px;height:24px}
+.reset{gap:6px;padding:6px 10px;color:var(--sub);font-size:13px;border-radius:7px}
+.reset:hover,.tool:hover{color:white;background:var(--hover)}
+.reset .i{width:15px}
+.heading{justify-content:space-between;gap:16px;margin:30px 0 25px}
+h1{font-size:26px;font-weight:620;letter-spacing:.5px}
+nav{padding:3px;gap:3px;background:#ffffff0b;border:1px solid var(--line);border-radius:10px}
+nav button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;padding:6px 15px;color:var(--sub);border-radius:7px;font-weight:500;transition:background .14s,color .14s}
+nav button:hover{color:white}
+nav button[aria-pressed=true]{background:#424345;box-shadow:inset 0 0 0 1px #ffffff0c,0 1px 4px #0004;color:white}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,32px)}
+.caption{gap:10px;margin:0 0 7px}
+.caption b{display:grid;place-items:center;width:24px;height:24px;font-size:14px;font-weight:620;color:var(--blue);border:1px solid #5eb3e44d;background:#5eb3e415;border-radius:6px}
+h2{font-weight:560;font-size:17px}
+.lead{font-size:13px;color:var(--sub);margin:0 0 17px}
+.panel{--tree:clamp(207px,39%,269px);position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;background:var(--panel);height:clamp(416px,33.2vw,500px);border-radius:13px;border:1px solid #ffffff2b;box-shadow:0 12px 26px #0002,0 2px 5px #0002;user-select:none;font-size:13px;container-type:inline-size}
+.panel button{transition:color .13s,background .13s}
+.panel button:focus-visible{outline-offset:-1px}
+.strip,.tools{border-bottom:1px solid var(--line);flex:none;padding:0 9px;gap:4px}
+.strip{height:48px;overflow:auto;scrollbar-width:none}
+.strip .tab{flex:none;max-width:28%}
+.strip .tab[aria-current=true]{max-width:36%}
+.strip .location{position:sticky;right:0;box-shadow:0 0 0 3px var(--panel);background:#202e35}
+.tab{white-space:nowrap;min-width:0;max-width:30%;height:30px;border-radius:7px;gap:7px;padding:0 9px;font-size:12px;color:var(--sub);font-weight:500}
+.tab[aria-current=true]{background:#ffffff14;color:var(--text)}
+.tab:hover,.row:hover,.treehead button:hover{background:var(--hover)}
+.tab .i{width:14px;height:14px}
+.ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.web{color:var(--green)}
+.file{color:var(--blue)}
+.tab .close{width:12px;height:12px;margin-left:4px;color:var(--muted)}
+.grow{flex:1}
+.tool{flex:none;color:#ffffffb6;padding:0;justify-content:center;border-radius:6px;width:28px;height:28px}
+span.tool,span.tool:hover{background:transparent;color:#ffffff99}
+.tool.on{background:#ffffff16;color:white}
+.tool.callout,.tool.callout:hover{color:var(--blue);background:#5eb3e41c}
+.tools{height:41px;gap:3px}
+.breadcrumb{gap:4px;color:var(--sub);min-width:0;padding-right:6px;white-space:nowrap}
+.breadcrumb button{color:var(--sub);border-radius:4px;padding:1px 4px}
+.breadcrumb button:hover{background:var(--hover);color:#fff}
+.breadcrumb strong{font-weight:520;color:var(--text);padding:0 3px}
+.breadcrumb .i{width:11px;color:var(--muted)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) var(--tree);min-height:0;flex:1}
+.preview{min-width:0;overflow:hidden;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#161616;padding:14px}
+.art{display:block;width:100%;height:100%;min-height:0;overflow:hidden}
+.preview .art{filter:drop-shadow(0 6px 9px #0004)}
+.tree{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--line);overflow:hidden}
+.treehead{height:34px;gap:5px;padding:0 8px;color:var(--sub);border-bottom:1px solid var(--line);flex:none}
+.treehead .i{width:13px;height:13px}
+.treehead .tool{width:21px;height:21px}
+.treehead .current{font-weight:550;color:var(--text);text-align:left;padding:1px 4px;border-radius:4px}
+.legend{font-size:11px;color:var(--muted);justify-content:space-between;padding:6px 14px 4px 23px}
+.legend .i{width:10px;height:10px;margin-left:4px}
+.items{flex:1;overflow:auto;scrollbar-width:thin;padding:2px 6px 6px;min-height:0}
+.row{position:relative;padding:0 8px 0 calc(var(--depth)*14px);height:26px;gap:5px;cursor:default;border-radius:5px;font-weight:470;min-width:0}
+.row .i{width:15px;height:15px}
+.row .arrow,.row .spacer{width:18px;height:22px;flex:none;display:grid;place-items:center;color:var(--muted);margin-right:-3px}
+.arrow .i{width:13px;height:13px;stroke-width:2.2}
+.row time{font-size:12px;font-weight:400;color:var(--muted)}
+.row.selected{background:#5eb3e438;color:white}
+.row.selected time{color:#ffffffb0}
+.row.mark{background:#ffffff16}
+.row .go{display:none;height:22px;width:27px}
+.row:is(:hover,:focus-within,.mark) .go{display:flex}
+.row:is(:hover,:focus-within,.mark):has(.go) time{display:none}
+.row .go:hover{background:#5eb3e42b}
+.foot{height:27px;flex:none;display:flex;align-items:center;padding:0 12px;gap:6px;color:var(--muted);font-size:11px;border-top:1px solid var(--line)}
+.foot .i{width:12px}
+.foot .count{width:calc(var(--tree) - 24px);padding-left:9px}
+.menu{background:#2c2c2c;border:1px solid #ffffff21;border-radius:10px;color:var(--text);box-shadow:0 8px 23px #0008,0 1px 2px #0004;position:absolute;padding:5px;width:182px;z-index:3;max-width:calc(100% - 12px);max-height:calc(100% - 15px);overflow:auto}
+.menuitem{height:26px;width:100%;font-size:13px;gap:8px;text-align:left;padding:0 8px;border-radius:5px;white-space:nowrap}
+.menuitem .i{width:15px;height:15px}
+.menuitem.small{height:23px;font-size:11.5px;color:var(--muted);font-weight:520}
+.menuitem.danger{color:var(--red)}
+.menuitem:is(.em,button:hover,button:focus-visible){color:white;background:var(--select)}
+.menu:has(button:hover) .menuitem.em:not(:hover){color:var(--text);background:transparent}
+.menu hr{border:0;margin:5px 7px;height:1px;background:#ffffff1f}
+.folderpop{right:calc(var(--tree) - 7px);top:105px}
+.blankpop{right:20px;bottom:40px}
+.status{margin:12px 0 0;min-height:20px;color:var(--muted);font-size:12px;gap:7px}
+.status .i{width:14px;height:14px}
+.status strong{font-weight:500;color:var(--text)}
+.line{gap:7px;min-width:0}
+.tab .i.terminal{color:#ffffffcc}
+.url{height:29px;padding:0 10px;gap:8px;flex:1;background:#0005;border-radius:16px;color:#ffffffce;font-size:12px;margin:0 5px}
+.url .i{width:13px;height:13px;color:var(--muted)}
+.website{flex:1;min-height:0;overflow:hidden;background:#202325;padding:24px clamp(18px,6cqw,38px);color:white}
+.website h3{font-size:20px;letter-spacing:1px;margin-bottom:15px;font-weight:600}
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.gallery figure{min-width:0;overflow:hidden;font-size:13px}
+.gallery .imagebox{border-radius:4px;aspect-ratio:4/5;overflow:hidden}
+.gallery figcaption{color:var(--sub);padding:8px 0}
+.downloads{right:9px;top:85px;width:min(280px,76%);padding:6px}
+.downloads .menuitem{height:30px}
+.downloads .small{height:24px}
+.downloads .endicon{margin-left:auto;color:var(--sub);width:13px}
+.downloads .check{color:var(--green)}
+.downloads .menuitem.em .i,.menuitem:hover .check{color:inherit}
+.downloads .jump{position:relative}
+.downloads .jump>.tool{display:none;position:absolute;right:0;top:0;width:30px;height:30px;color:white}
+.downloads .jump:hover>.tool{display:flex}
+.downloads .jump:has(>.tool):hover .menuitem{padding-right:30px;background:var(--select);color:white}
+.downloads .jump:hover .menuitem .check{color:inherit}
+.downloads .jump .menuitem{width:0;flex:1}
+.dchoice{width:100%;padding:0 0 4px}
+.dchoice .menuitem:first-child{color:var(--sub)}
+.terminalbody{background:#151515;flex:1;padding:16px 14px;color:#ffffffd9;overflow:auto;cursor:text;scrollbar-width:thin}
+.terminalbody,.terminalbody input,.mono{font:13px/1.75 var(--mono)}
+.terminalbody pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.terminalbody .line{flex-wrap:wrap}
+.terminalbody input{outline:none;min-width:45px;flex:1;caret-color:white;line-height:23px}
+.terminalbody input:focus-visible{outline:none}
+.terminalbody .prompt{color:var(--green)}
+.terminalbody .path{color:var(--blue)}
+.termpop{top:43%;left:42%;width:238px}
+.doc{width:100%;max-height:100%;overflow:auto;color:var(--sub);overflow-wrap:anywhere;line-height:1.85}
+.doc b{font-size:17px;color:var(--text);display:block;margin-bottom:14px}
+.doc table{border-collapse:collapse;width:100%;margin-top:12px}
+.doc td{padding:6px;border:1px solid var(--line)}
+.folderview{display:grid;justify-items:center;gap:6px;color:var(--sub)}
+.folderview .i{width:76px;height:76px;stroke-width:1;color:var(--blue)}
+.folderview strong{font-size:16px;color:var(--text)}
+.finder{position:absolute;width:84%;top:22%;left:8%;border:1px solid #ffffff25;box-shadow:0 24px 48px #0007;border-radius:11px;overflow:hidden;z-index:5;background:#252525}
+.finder .fhead{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-bottom:1px solid var(--line);background:#323232}
+.finder .dot{width:12px;height:12px;border-radius:100%;background:var(--red)}
+.dot+span{background:#ffa300}.dot+span+span{background:var(--green);margin-right:12px}
+.finder .flist{padding:10px;color:var(--sub)}
+.finder .flist>div{padding:5px 12px}
+.finder .current{background:var(--select);color:white;border-radius:5px}
+.guide{font-size:13px;color:var(--sub);padding:15px 0 0;display:flex;gap:9px;align-items:center}
+.guide .i{width:15px;color:var(--blue)}
+.mobile{margin-left:auto;gap:4px;white-space:nowrap}
+.mobile button{color:var(--blue);font-size:12px;padding:4px 7px;border-radius:5px}
+.mobile button:hover{background:var(--hover)}
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:25px}
+.oldtitle{gap:13px;align-items:baseline;margin-bottom:16px}
+.oldtitle span{font-size:12px;color:var(--muted)}
+.archive{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.architem{text-align:left;color:var(--sub);font-size:13px;display:block;min-width:0}
+.mini{position:relative;overflow:hidden;border-radius:9px;aspect-ratio:594/416;background:var(--panel);margin:0 0 10px;box-shadow:0 0 0 1px var(--line)}
+.mini .panel{pointer-events:none;transform-origin:top left;position:absolute;inset:0 auto auto 0;width:594px;height:416px;border:0;border-radius:0}
+.architem:hover .mini{box-shadow:0 0 0 1px var(--blue)}
+.endline{justify-content:space-between;gap:8px}
+.endline .i{width:14px}
+dialog{width:min(660px,95vw);padding:14px;background:#222323;color:white;border:1px solid #ffffff24;border-radius:16px;box-shadow:0 8px 38px #0006}
+dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
+dialog .caption{padding-left:6px}
+dialog .panel{height:453px}
+@container(max-width:515px){
+.tab .close,.strip>span.tool:not(:last-child),.row time,.legend span:last-child,.tools .extra{display:none}
+.tab{max-width:29%;padding:0 6px;gap:5px}
+.folderpop{right:calc(var(--tree) - 19px)}
+.termpop{left:auto;right:10%}
+}
+@container(max-width:390px){
+.split{grid-template-columns:minmax(0,1fr) 168px}
+.folderpop{right:calc(100% - 190px);top:92px;width:173px}
+.tab{font-size:11px}
+.tools{padding:0 6px}
+.strip{padding:0 4px;gap:2px}
+.preview{padding:6px}
+.foot .count{display:none}
+}
+@media(max-width:1000px){.pair{grid-template-columns:1fr;gap:32px}main{max-width:730px}.panel{height:445px}.heading{margin:24px 0}.archive{gap:14px}}
+@media(max-width:630px){.heading{align-items:flex-start;flex-direction:column;margin:18px 0 20px;gap:13px}.heading nav{width:100%}nav button{flex:1;padding:7px 2px;font-size:12px;white-space:nowrap;gap:4px}nav button .i{width:14px}h1{font-size:22px}.guide{flex-wrap:wrap}.mobile{margin:0}.archive{grid-template-columns:1fr}.caption h2{font-size:16px}.lead{font-size:12px}.panel{height:414px}.brand span{font-size:12px}.status{margin-top:9px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}
+.hiddenTree .split{grid-template-columns:1fr}.hiddenTree .tree{display:none}.hiddenTree .foot .count{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg id="logo" viewBox="0 0 24 24" aria-hidden="true"></svg>Waisland<span>面板互通</span></div>
+  <button class="reset" data-act="reset"><i data-icon="reset"></i>重置预览</button>
+</header>
+<section aria-labelledby="compare">
+  <div class="heading">
+    <h1 id="compare">设计对比</h1>
+    <nav aria-label="对比位置">
+      <button data-act="example" data-path="web"><i data-icon="download"></i>下载记录</button>
+      <button data-act="example" data-path="file"><i data-icon="folder"></i>文件管理器</button>
+      <button data-act="example" data-path="terminal"><i data-icon="terminal"></i>终端</button>
+    </nav>
+  </div>
+  <div class="pair">
+    <article id="A">
+      <div class="caption"><b>A</b><h2>菜单入口</h2></div><p class="lead"></p>
+      <div class="panel"></div><div class="status"></div>
+    </article>
+    <article id="B">
+      <div class="caption"><b>B</b><h2>快捷入口</h2></div><p class="lead"></p>
+      <div class="panel"></div><div class="status"></div>
+    </article>
+  </div>
+  <div class="guide"><i data-icon="link"></i><span id="guide"></span><div class="mobile" id="actions"></div></div>
+</section>
+<footer aria-labelledby="history">
+  <div class="oldtitle"><h2 id="history">往轮存档</h2><span>当前应用 · 改动前</span></div>
+  <div class="archive"></div>
+</footer>
+</main>
+<dialog><div class="caption"><h2></h2><span class="grow"></span><button class="tool" aria-label="关闭" data-act="close"><i data-icon="x"></i></button></div><div class="panel" inert></div></dialog>
+<script>
+function icons(){
+const paths={
+ folder:"M2.5 7V5a1.7 1.7 0 0 1 1.7-1.7h5L12 6h7.8c1 0 1.7.8 1.7 1.7V18c0 1-.7 1.7-1.7 1.7H4.2c-1 0-1.7-.7-1.7-1.7V7Zm0 1.8h19",
+ terminal:"M4 4h16a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 4 4ZM6.6 8.7l3.3 3.3-3.3 3.3M13 15.5h4.6",
+ download:"M12 6v10m-4-4 4 4 4-4M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
+ globe:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M4 6.5h16M4 17.5h16M12 2c-6 4-6 16 0 20 6-4 6-16 0-20",
+ x:"M6 6l12 12M6 18 18 6",plus:"M4 12h16M12 4v16",right:"m9 5 7 7-7 7",left:"m15 5-7 7 7 7",up:"m5 15 7-7 7 7",down:"m5 9 7 7 7-7",
+ side:"M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm10 0v16m3-12h2m-2 3h2m-2 3h2",
+ expand:"M4 4h6M4 4v6m0-6 6 6m10 10h-6m6 0v-6m0 6-6-6",
+ share:"M9 15 21 3m0 0h-7m7 0v7M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
+ copy:"M10 8h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Zm5-3V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2",
+ tree:"M3 5h3v3H3zm8 1h10M3 12h3v3H3zm8 1h10M3 19h3m5 0h7",
+ image:"M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM2 17l6-6 5 5 3-3 6 5M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0",
+ doc:"M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6",
+ table:"M3 4h18v16H3zM3 9h18M3 14h18M10 9v11",
+ send:"M2 10 22 2l-8 20-3-9zM11 13 22 2",
+ enter:"M5 4v8a2 2 0 0 0 2 2h13m-6-6 6 6-6 6",
+ add:"M3 4h14v14H3zM21 8v13H8M10 7v8m-4-4h8",
+ create:"M4 22V2h10l5 5v4M14 2v6h5M17 14v8m-4-4h8M4 22h6",
+ addFolder:"M12 20H3V4h6l3 3h9v5M3 10h18M18 14v8m-4-4h8",
+ pencil:"M3 21l2-6L18 2l4 4L9 19zM15 5l4 4",
+ trash:"M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+ clock:"M3 6v5h5M3 11a9 9 0 1 1 2 7M12 7v6l3 2",
+ reset:"M21 4v6h-6m6 0a9 9 0 1 0-2 8",
+ check:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12l3 3 6-6",
+ link:"m10 13 4-4m-3-3 2-2a5 5 0 0 1 7 7l-4 4a5 5 0 0 1-7 0m4 3-2 2a5 5 0 0 1-7-7l4-4a5 5 0 0 1 7 0",
+ locate:"M4 2h10l5 5v6M14 2v6h5M4 2v20h7m9-4a4 4 0 1 1-8 0 4 4 0 1 1 8 0m-1 3 3 2",
+ finder:"M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM14 2l-3 11h3l1 9M7 7v2m11-2v2M6 15q5 5 12 0",
+ search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
+ cursor:"m9 9 12 4-5 2 4 5-1 1-5-4-2 4zM8 2v3M2 8h3M3 3l2 2m10-2-2 2M3 15l2-2",
+ box:"M3 12v-2m0 7v-2m0 4v2h2m4 0h2m4 0h2M3 6V3h3m4 0h2m4 0h2M9 7l8 9m-8-5V7h4M21 6v3m0 4v3m0 3v2h-1"
+}
+const icon=(name,cls='')=>`<svg viewBox="0 0 24 24" aria-hidden="true" class="i ${cls}"><path d="${paths[name]}"/></svg>`
+document.querySelectorAll('i[data-icon]').forEach(n=>n.outerHTML=icon(n.dataset.icon))
+document.querySelector('#logo').innerHTML=['.@....@.','...##...','.######.','#.@##@.#','########','.######.','.##..##.','..#..#..'].map((line,y)=>[...line].map((c,x)=>c=='.'?'':`<rect x="${3*x}" y="${3*y}" width="2.45" height="2.45" fill="${c=='@'?'#26d07c':'#21c45e'}" opacity="${c=='@'?1:.72}"/>`).join('')).join('')
+return icon
+}
+function concepts(){
+const icon=icons()
+const $=s=>document.querySelector(s)
+const clean=s=>String(s).replace(/[&<>"]/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[v]))
+const button=(action,html,label,path='',cls='tool')=>`<button type="button" class="${cls}" data-act="${action}" data-path="${clean(path)}" aria-label="${clean(label)}" title="${clean(label)}">${html}</button>`
+const tool=(id,act='',title='',path='',cls='')=>act?button(act,icon(id),title,path,`tool ${cls}`):`<span class="tool ${cls}">${icon(id)}</span>`
+const row=(sym,text,act='',path='',cls='')=>{
+ const html=`${icon(sym)}<span class="ellipsis">${clean(text)}</span>`
+ return act?button(act,html,text,path,'menuitem '+cls):`<span class="menuitem ${cls}">${html}</span>`
+}
+const head=t=>`<div class="menuitem small">${clean(t)}</div>`
+const ell=t=>`<span class="ellipsis">${clean(t)}</span>`
+const name=p=>p.split('/').at(-1)
+const parent=p=>p.slice(0,p.lastIndexOf('/'))||'~'
+const root='~/下载'
+const files={
+ '~':['下载','文稿','桌面'],
+ '~/下载':['图像','归档','工作资料','薄雾.svg','海岸.svg','说明.md','目录.csv'],
+ '~/下载/图像':['导出','薄雾.svg','山谷.svg','说明.md'],
+ '~/下载/图像/导出':['海岸.svg','色板.csv'],
+ '~/下载/归档':['记录.md','目录.csv'],
+ '~/下载/工作资料':['项目 A','说明.md','色板.csv'],
+ '~/下载/工作资料/项目 A':['计划.md','山谷.svg'],
+ '~/文稿':['工作笔记.md','表格.csv'],
+ '~/桌面':['素材','清单.md'],'~/桌面/素材':['薄雾.svg','山谷.svg']
+}
+const isDir=p=>Object.hasOwn(files,p)
+const type=p=>isDir(p)?'folder':p.endsWith('.svg')?'image':p.endsWith('.csv')?'table':'doc'
+const down=['薄雾.svg','海岸.svg','说明.md'].map(n=>root+'/'+n)
+const hints={
+ file:['右键文件夹或列表空白处，选择「在此打开终端」。','悬停文件夹，点击行尾的终端图标。顶部图标打开当前目录。'],
+ web:['点按已下载的文件，再选择文件管理器或访达。','点按文件名在 WAI 中定位。悬停时可点按行内的访达图标。'],
+ terminal:['右键终端，选择「在内置文件管理器中打开」。','点按标签栏右侧的文件夹，直接打开当前目录。']
+}
+const old={web:'下载记录 · 点按文件后在访达中显示',file:'文件管理器 · 文件夹右键菜单',terminal:'终端 · 右键菜单'}
+const initial=()=>({view:'file',dir:root,selected:down[0],focused:'',open:new Set(),cwd:root+'/图像',input:'',history:[['pwd','~/下载/图像'],['ls','导出    薄雾.svg    山谷.svg    说明.md']],finder:''})
+let state=initial(),menu={}
+const others=[]
+const viewids=['A','B']
+function examples(view){
+  state.view=view;state.finder=''
+  menu={A:{kind:view=='file'?'folder':view,path:firstFolder()},B:{kind:view=='file'?'hint':view=='web'?'web':'',path:firstFolder()}}
+}
+function firstFolder(){const f=files[state.dir].find(n=>isDir(state.dir+'/'+n));return f?state.dir+'/'+f:''}
+// 图样仅使用内联矢量，离线打开时也能核对不同路径下的同名文件。
+function artwork(path){
+ const id=path.includes('海岸')?1:path.includes('山谷')||path.includes('/图像/')?2:0
+ const colors=[['#ffbf81','#ffce93','#eda175','#d67656','#a14d49','#613b50','#28344b','#14283c'],['#80c8d9','#eae1c6','#76b5c8','#418fde','#396994','#265175','#253746','#101820'],['#f2d292','#f4edcf','#bdc494','#8ca483','#56806e','#365d56','#213d40','#101820']][id]
+ let v=22+id*183
+ const rand=()=>((v=(1664525*v+1013904223)>>>0)/4294967296)
+ const pix=(x,y)=>`${Math.round(x)} ${Math.round(y)}`
+ function pine(x,y,h){
+    let s=`M${pix(x,y-h)}`
+    for(let i=0;i<7;i++)s+=`L${pix(x-(.044+i*.019)*h,y-(.76-i*.126)*h)}l${Math.round(.052*h)} -2`
+    s+=`L${pix(x,y+6)}`
+    for(let i=6;i>=0;i--)s+=`L${pix(x+(.044+i*.019)*h,y-(.76-i*.126)*h)}l-${Math.round(.052*h)} -2`
+    return s+'Z'
+ }
+ const layers=[[205,199,144,173,158,193,140,154,182,143,151],[146,162,201,193,206,194,185,176,149,159,167],[150,186,191,210,237,221,209,187,183,160,141],[255,231,254,245,230,244,218,207,203,175,188],[181,221,232,251,269,269,283,267,256,245,218],[235,280,307,321,318,330,312,290,271,231,223]]
+ const shapes=layers.map((line,i)=>{
+    let d='M0 420',trees=''
+    for(let x=0;x<=320;x+=2){
+       const pos=x/32,a=Math.min(9,Math.floor(pos)),t=pos-a
+       const y=line[a]*(1-t)+line[a+1]*t+Math.sin(x*.26)*1.5+rand()*4
+       d+='L'+pix(x,y)
+       if(i>2 && rand()>.32) trees+=pine(x,y+4,7+(rand()**2)*(i==5?41:i==4?16:4))
+    }
+    return `<path fill="${colors[i+2]}" d="${d}V420Z${trees}"/>`
+ }).join('')
+ return `<svg class="art" viewBox="0 0 320 400" role="img" aria-label="${clean(name(path))}"><svg width="320" height="400" overflow="hidden"><rect width="320" height="400" fill="${colors[0]}"/><path fill="${colors[1]}" d="M0 220V91Q105 128 320 96V222Z"/><circle cx="${id==1?118:201}" cy="114" r="47" fill="#fff2cb"/><g fill="${colors[1]}"><path d="M0 85h132l-62-3-7-4-43-1-10 4H0zm238-22h82V53l-35 2-8 4zm-103 68h84l-29-2-12-4-49 2z"/></g>${shapes}<path d="${pine(20,338,122)+pine(55,363,85)+pine(282,354,138)+pine(313,371,181)+pine(264,377,78)}" fill="${colors[7]}"/><path d="M75 99q5 0 8 4 2-6 10-6M92 87q4-1 7 3 2-5 7-6M108 101q3 0 5 3 1-4 6-4" fill="none" stroke="${colors[6]}" stroke-width="1.7" stroke-linecap="round"/></svg></svg>`
+}
+function tabs(s,v){
+ const current=name(s.selected||s.dir)
+ const labels={web:'素材库',file:current,terminal:name(s.cwd)+' 终端'}
+ const tabs=['web','terminal','file'].map(p=>`<button class="tab" data-act="tab" data-path="${p}" aria-current="${p===s.view}" title="${clean(labels[p])}">${icon({web:'globe',terminal:'terminal',file:'folder'}[p],p)}${ell(clean(labels[p]))}${s.view===p?icon('x','close'):''}</button>`).join('')
+ const shells=v==='old'?'':others.map((sh,i)=>button('shell',icon('terminal')+ell(name(sh.cwd)+' 终端'),sh.cwd,String(i),'tab')).join('')
+ return `<div class="strip">${tabs}${shells}${tool('plus')}<span class="grow"></span>${s.view==='terminal'&&v==='B'?tool('folder','browse','在文件管理器中打开当前目录',s.cwd,'callout location'):''}${tool('expand')}${tool('side')}</div>`
+}
+function treeRows(s,v,m,dir,depth=0){
+ return files[dir].map((n,i)=>{
+  const p=dir+'/'+n, folder=isDir(p),expanded=s.open.has(p),hover=m.path===p&&['folder','hint'].includes(m.kind)
+  const act=folder?'select':'open'
+  const cls=hover?'mark':(s.focused||s.selected)===p?'selected':''
+  const shortcut=folder&&v==='B'?tool('terminal','newTerm','在此打开终端',p,hover?'go callout':'go'):''
+  return `<div class="row ${cls}" style="--depth:${depth}" tabindex="0" data-act="${act}" data-path="${p}" title="${p}">${folder?button('expand',icon(expanded?'down':'right'),expanded?'收起':'展开',p,'arrow'):'<span class="spacer"></span>'}${icon(type(p),folder?'file':'')}${ell(n)}<span class="grow"></span><time>${i%3===0?'今天':i%3===1?'昨天':'12/18'}</time>${shortcut}</div>`+(expanded&&folder?treeRows(s,v,m,p,depth+1):'')
+ }).join('')
+}
+function preview(s){
+ const p=s.selected||s.dir
+ if(!s.selected)return `<div class="folderview">${icon('folder')}<strong>${name(p)}</strong>${files[p].length} 项</div>`
+ if(type(p)==='image')return artwork(p)
+ if(type(p)==='table')return `<div class="doc"><b>${name(p)}</b><table><tr><td>名称</td><td>格式</td></tr><tr><td>薄雾</td><td>SVG</td></tr><tr><td>海岸</td><td>SVG</td></tr></table></div>`
+ return `<div class="doc"><b>${name(p).split('.')[0]}</b>文件按目录分类保存。<br>图像以矢量格式导出，可在不同尺寸下查看。<br><br>附录<br>· 目录.csv<br>· 色板.csv</div>`
+}
+function folderMenu(v,m){
+ const p=m.path,blank=m.kind==='blank'||!p
+ const jump=v==='old'?'':row('terminal','在此打开终端','newTerm',p,'em')
+ const normal=blank?'':row('enter','进入文件夹','folder',p)+row('add','在新标签页打开')+row('send','发送给 WAI')
+ const tools=blank?row('reset','刷新'):'<hr>'+row('pencil','重命名')+row('copy','拷贝路径')+'<hr>'+row('trash','移到废纸篓','','','danger')
+ return `<div class="menu ${blank?'blankpop':'folderpop'}">${normal}${jump}${blank?'':row('folder','在访达中显示','finder',p)}<hr>${row('create','新建文件')}${row('addFolder','新建文件夹')}${tools}</div>`
+}
+function fileView(s,v,m){
+ const p=s.selected||s.dir,parts=p.split('/')
+ const crumbs=parts.map((n,i)=>i===parts.length-1?`<strong class="ellipsis">${n}</strong>`:button('folder',i?n:'…','打开 '+n,parts.slice(0,i+1).join('/'),'ellipsis')).join(icon('right'))
+ return `<div class="tools"><div class="breadcrumb grow">${crumbs}</div>${tool('box','','','','extra')}${tool('copy','','','','extra')}${tool('folder','finder','在访达中显示',p)}${tool('tree','showTree','展开或收起文件树','','on')}</div>
+ <div class="split"><div class="preview">${preview(s)}</div>
+ <div class="tree"><div class="treehead">${s.dir==='~'?tool('left'):tool('left','folder','上一级',parent(s.dir))}${tool('right')}<button class="current ellipsis" data-act="blank" title="当前目录操作">${name(s.dir)}</button><span class="grow"></span>${v==='B'?tool('terminal','newTerm','在当前目录打开终端',s.dir):''}${tool('search')}</div>
+ <div class="legend"><span class="line">名称${icon('up')}</span><span>修改日期</span></div>
+ <div class="items">${treeRows(s,v,m,s.dir)}</div></div></div>
+ <div class="foot">${icon(type(p))}${type(p)==='image'?'SVG 图像 · 320 × 400':type(p)==='folder'?'文件夹':'UTF-8'}<span class="grow"></span><span class="count">${files[s.dir].length} 项</span></div>
+ ${['folder','blank'].includes(m.kind)?folderMenu(v,{...m,path:m.path||s.dir,kind:m.path?m.kind:'blank'}):''}`
+}
+function webView(s,v,m){
+ const list=down.map((p,i)=>{
+  const act=v==='A'?'choose':v==='B'?'open':'finder'
+  const content=icon('check','check')+ell(name(p))+(v==='A'?icon('right','endicon'):'')
+  return `<div class="jump">${button(act,content,v==='A'?'选择打开位置':v==='B'?'在文件管理器中显示':'在访达中显示',p,'menuitem'+(!i&&v==='A'?' em':''))}${v==='B'?tool('finder','finder','在访达中显示',p):''}</div>`
+ }).join('')
+ const actions=`<div class="dchoice">${row('left',name(m.path||''),'downloads')}<hr>${row('locate','在文件管理器中显示','open',m.path,'em')}${row('finder','在访达中显示','finder',m.path)}</div>`
+ const pop=m.kind==='web'||m.kind==='choose'
+ const gallery=['薄雾.svg','海岸.svg','山谷.svg'].map(n=>`<figure><div class="imagebox">${artwork(n)}</div><figcaption>${n}</figcaption></figure>`).join('')
+ return `<div class="tools">${tool('left')}${tool('right')}${tool('reset')}<span class="url line">${icon('globe')}${ell('library.example/files')}</span>${tool('share','','','','extra')}${tool('cursor','','','','extra')}${tool('clock')}${tool('download','downloads','下载记录','',pop?'on':'')}</div>
+ <div class="website"><h3>图像素材</h3><div class="gallery">${gallery}</div></div>
+ ${pop?`<div class="menu downloads">${m.kind==='choose'?actions:head('下载')+list+'<hr>'+row('folder','打开下载文件夹',v==='old'?'finder':'folder',root)+row('trash','清除已结束的下载')}</div>`:''}`
+}
+function terminalView(s,v,m){
+ const prompt=`<span class="prompt">❯</span>`
+ return `<div class="terminalbody" data-act="typeHere"><pre>${s.history.map(([cmd,out])=>prompt+' '+clean(cmd)+'\n'+(out?clean(out)+'\n':'')).join('')}</pre><div class="line"><span class="path">${clean(s.cwd)}</span>${prompt}<input aria-label="模拟终端" value="${clean(s.input)}" autocomplete="off" spellcheck="false"></div></div>${m.kind==='terminal'?`<div class="menu termpop">${v==='old'?'':row('folder','在内置文件管理器中打开','browse',s.cwd,'em')}${row('trash','清屏','clearTerm')}</div>`:''}`
+}
+function finderView(p){
+ const dir=parent(p)
+ return `<div class="finder"><div class="fhead"><button data-act="close" aria-label="关闭访达" class="dot"></button><span class="dot"></span><span class="dot"></span>访达 · ${name(dir)}<span class="grow"></span>预览</div><div class="flist">${(files[dir]||[name(p)]).map(n=>`<div class="line ${name(p)===n?'current':''}">${icon(type(dir+'/'+n))}${n}</div>`).join('')}</div></div>`
+}
+function draw(s,v,m){
+ return tabs(s,v)+({web:webView,file:fileView,terminal:terminalView}[s.view])(s,v,m)+(s.finder?finderView(s.finder):'')
+}
+
+
+function describe(id,m={}){
+ const s=state
+ let path=s.focused||s.selected||s.dir
+ let label=s.focused?'选中目录':'当前位置'
+ if(s.view==='web'){path=root;label='下载位置'}
+ if(s.view==='terminal'){path=s.cwd;label='工作目录'}
+ if(['folder','hint','blank'].includes(m.kind)){path=m.path||s.dir;label='目标目录'}
+ if(m.kind==='choose'){path=m.path;label='下载文件'}
+ if(s.finder){path=s.finder;label='访达定位'}
+ $('#'+id+' .status').innerHTML=icon(s.finder?'finder':type(path))+'<span>'+label+'</span>'+ell(clean(path))
+}
+function render(){
+ const s=state
+ document.querySelectorAll('nav button').forEach(n=>n.setAttribute('aria-pressed',n.dataset.path===s.view))
+ viewids.forEach((id,index)=>{
+  const node=$('#'+id),panel=node.querySelector('.panel'),m=menu[id]||{}
+  const scroll=panel.querySelector('.items')?.scrollTop||0
+  node.querySelector('.lead').textContent=hints[s.view][index]
+  panel.innerHTML=draw(s,id,m)
+  panel.classList.toggle('hiddenTree',!!s.hiddenTree)
+  if(panel.querySelector('.items'))panel.querySelector('.items').scrollTop=scroll
+  if(panel.querySelector('.terminalbody')){const body=panel.querySelector('.terminalbody');body.scrollTop=body.scrollHeight}
+  describe(id,m)
+ })
+ const hints2={
+   web:'两侧联动预览。点按下载记录，比较两种定位方式。',
+   file:'两侧联动预览。单击选中，双击进入文件夹，点箭头展开。右键可打开菜单。',
+   terminal:'两侧联动预览。模拟终端支持 cd、pwd 和 ls，命令只在此页面内演示。'
+ }
+ $('#guide').textContent=hints2[s.view]
+ const shortcuts={file:[['folderMenu','文件夹菜单'],['blank','空白处菜单']],web:[['showWeb','显示下载列表']],terminal:[['termMenu','显示右键菜单'],['change','切换目录']]}
+ $('#actions').innerHTML=shortcuts[s.view].map(([k,t])=>button(k,t,t,'','')).join('')
+}
+function go(dir,p=''){
+ Object.assign(state,{dir,selected:p,focused:'',view:'file',open:new Set(),hiddenTree:false})
+}
+function currentShell(){return {cwd:state.cwd,input:state.input,history:state.history}}
+function newShell(p){
+ others.unshift(currentShell())
+ state.cwd=p;state.view='terminal';state.history=[];state.input=''
+}
+function changeDirectory(arg){
+ let next=arg.startsWith('~')?'~':state.cwd
+ for(const part of arg.replace(/^~\/?/,'').split('/')){
+  if(part==='..')next=parent(next)
+  else if(part&&part!=='.')next+='/'+part
+ }
+ if(!isDir(next))return '目录不存在'
+ state.cwd=next
+ return ''
+}
+function run(line,id){
+ const cmd=line.trim(),arg=cmd.slice(2).trim().replace(/^["']|["']$/g,'').replace(/\\ /g,' ')
+ let out=''
+ if(cmd==='pwd')out=state.cwd
+ else if(cmd==='ls')out=files[state.cwd].join('    ')
+ else if(cmd==='cd'||cmd.startsWith('cd '))out=changeDirectory(arg||'~')
+ else if(cmd)out='此预览支持 cd、pwd、ls'
+ state.history.push([line,out]);state.input='';menu={};render()
+ $('#'+id+' input')?.focus({preventScroll:true})
+}
+function command(act,p,id){
+ const before=menu[id]?.kind
+ menu={};state.finder=''
+ switch(act){
+  case 'reset':others.length=0;state=initial();examples('file');break
+  case 'example':state.hiddenTree=false;examples(p);break
+  case 'tab':state.view=p;break
+  case 'downloads':if(before!=='web')menu[id]={kind:'web'};break
+  case 'showWeb':examples('web');break
+  case 'choose':menu[id]={kind:'choose',path:p};break
+  case 'open':if(state.view==='web')go(parent(p),p);else {state.selected=p;state.focused=''}break
+  case 'folder':go(p);break
+  case 'browse':go(state.cwd);break
+  case 'newTerm':newShell(p);break
+  case 'shell':{
+   const previous=currentShell()
+   Object.assign(state,others[Number(p)],{view:'terminal'})
+   others[Number(p)]=previous
+   break
+  }
+  case 'finder':state.finder=p;break
+  case 'showTree':state.hiddenTree=!state.hiddenTree;break
+  case 'termMenu':menu[id]={kind:'terminal'};break
+  case 'change':{
+   const n=files[state.cwd].find(f=>isDir(state.cwd+'/'+f))
+   const arg=n||'..'
+   const cmd='cd '+(arg.includes(' ')?'"'+arg+'"':arg)
+   state.history.push([cmd,changeDirectory(arg)])
+   break
+  }
+  case 'clearTerm':state.history=[];break
+  case 'expand':if(state.open.has(p))state.open.delete(p);else state.open.add(p);break
+  case 'blank':state.hiddenTree=false;menu[id]={kind:'blank',path:state.dir};break
+  case 'folderMenu':{
+   state.hiddenTree=false
+   const target=p||state.focused||firstFolder()
+   menu[id]={kind:target?'folder':'blank',path:target||state.dir};break
+  }
+ }
+ render()
+}
+document.addEventListener('click',e=>{
+ const node=e.target.closest('[data-act]'),candidate=e.target.closest('article'),id=candidate?.id||'A'
+ if(e.target.closest('.architem')){showArchive(e.target.closest('.architem').dataset.view);return}
+ if($('dialog').open){if(node?.dataset.act==='close'||e.target===$('dialog'))$('dialog').close();return}
+ if(!node){
+  if(!e.target.closest('.menu,.finder')&&(menu.A||menu.B||state.finder))command('close','',id)
+  return
+ }
+ const {act,path:p}=node.dataset
+ if(e.target.closest('.finder')&&act!=='close')return
+ if(act==='typeHere'){
+  if(!e.target.closest('input')&&window.getSelection().toString())return
+  if(menu.A||menu.B||state.finder)command('close','',id)
+  $('#'+id+' input')?.focus({preventScroll:true});return
+ }
+ if(act==='select'){
+  state.focused=p;menu={};state.finder=''
+  document.querySelectorAll('article .menu,article .finder').forEach(n=>n.remove())
+  document.querySelectorAll('article .row').forEach(r=>{
+   r.classList.remove('mark');r.classList.toggle('selected',r.dataset.path===p)
+  })
+  document.querySelectorAll('article .status').forEach(n=>n.innerHTML=icon('folder')+'选中目录 '+ell(clean(p)))
+  return
+ }
+ command(act,p,id)
+})
+document.addEventListener('dblclick',e=>{
+ const r=e.target.closest('article [data-act="select"]')
+ if(r&&!e.target.closest('button'))command('folder',r.dataset.path,r.closest('article').id)
+})
+$('#B').addEventListener('pointerover',e=>{
+ const target=e.target.closest('[data-act="newTerm"],.row[data-act="select"]')
+ if(!target||state.finder||target.closest('.menu'))return
+ const marked=$('#B .mark')
+ if(marked&&!marked.contains(target)&&menu.B?.kind==='hint'){
+  marked.classList.remove('mark')
+  marked.querySelector('.go')?.classList.remove('callout')
+  delete menu.B
+ }
+ describe('B',{kind:'hint',path:target.dataset.path})
+})
+$('#B').addEventListener('pointerout',e=>{
+ const target=e.target.closest('[data-act="newTerm"],.row[data-act="select"]')
+ if(target&&!target.contains(e.relatedTarget))describe('B',menu.B)
+})
+document.addEventListener('contextmenu',e=>{
+ const a=e.target.closest('article')
+ if(!a||e.target.closest('.menu,.finder'))return
+ const r=e.target.closest('.row'),id=a.id
+ if(r&&isDir(r.dataset.path)){e.preventDefault();command('folderMenu',r.dataset.path,id)}
+ else if(!r&&e.target.closest('.tree')){e.preventDefault();command('blank','',id)}
+ else if(e.target.closest('.terminalbody')){e.preventDefault();command('termMenu','',id)}
+})
+document.addEventListener('input',e=>{
+ if(!e.target.matches('.terminalbody input'))return
+ state.input=e.target.value
+ document.querySelectorAll('article input').forEach(n=>{if(n!==e.target)n.value=state.input})
+})
+document.addEventListener('keydown',e=>{
+ if($('dialog').open||e.isComposing)return
+ const a=e.target.closest('article')
+ if(e.key==='Escape'){command('close','',a?.id||'A');return}
+ if(e.key==='Enter'&&e.target.matches('.terminalbody input')){e.preventDefault();run(e.target.value,a.id);return}
+ if(e.target.matches('.architem')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showArchive(e.target.dataset.view);return}
+ if(a&&e.target.matches('.row')&&e.key==='Enter'){e.preventDefault();command(e.target.dataset.act==='select'?'folder':'open',e.target.dataset.path,a.id)}
+})
+function archiveContent(k){
+ const s=initial()
+ s.view=k
+ return draw(s,'old',{kind:k==='file'?'folder':k,path:root+'/图像'})
+}
+function showArchive(k){
+ const dialog=$('dialog')
+ dialog.querySelector('h2').textContent=old[k]
+ dialog.querySelector('.panel').innerHTML=archiveContent(k)
+ dialog.showModal()
+}
+$('.archive').innerHTML=Object.keys(old).map(k=>`<div class="architem" role="button" data-view="${k}" tabindex="0" aria-label="放大查看${old[k]}"><div class="mini"><div class="panel" inert>${archiveContent(k)}</div></div><div class="endline">${ell(old[k])}${icon('expand')}</div></div>`).join('')
+const resize=new ResizeObserver(entries=>entries.forEach(({target,contentRect})=>{
+ target.firstElementChild.style.transform=`scale(${contentRect.width/594})`
+}))
+document.querySelectorAll('.mini').forEach(n=>resize.observe(n))
+examples('file')
+render()
+}
+concepts()
+</script>
+</body>
+</html>

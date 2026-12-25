@@ -43,7 +43,7 @@
  {
   "name": "browser_snapshot",
   "approval": "read_only",
-  "description": "读取当前无障碍树，含内嵌页、元素状态、可操作编号 [ref=e12]、链接和媒体地址。快照会标明与同页上次快照的差异，exec 的 structuredContent.highlights 可摘录本次新增或更新的行。已有内容足够时直接使用。换页后用新编号。异步结果尚未出现时可重读，避免重复提交。密码框的值显示成圆点。",
+  "description": "读取当前无障碍树和可交互 DOM 控件，含内嵌页、元素状态、可操作编号 [ref=e12]、链接和媒体地址。快照会标明与同页上次快照的差异，exec 的 structuredContent.highlights 可摘录本次新增或更新的行。已有内容足够时直接使用。换页后用新编号。异步结果尚未出现时可重读，避免重复提交。密码框的值显示成圆点。",
   "input_schema": {
    "type": "object",
    "additionalProperties": false,
@@ -57,22 +57,25 @@
  {
   "name": "browser_click",
   "approval": "safe_write",
-  "description": "点快照里的一个元素(按编号)。点击是网页认作真实用户的鼠标输入,不动用户的光标。返回点击回执和标签号，打开新标签或弹窗时返回新标签号。展开菜单、查看结果或核对最终状态时传 snapshot=true。下一步已确定且编号仍有效时省略。新标签按返回的标签号继续操作。提交表单、下单、发送这类不可撤销的点击,先确认是用户要做的。用户在 Ask 档时岛每次点击前都弹卡问;卡上被拒绝就停下来问用户要怎么做,别重试。",
+  "description": "优先传 ref。图形区域可传最新截图的 screenshotId、x、y（PNG 左上角为原点），两种目标互斥。点击是网页认作真实用户的鼠标输入,不动用户的光标。返回点击回执和标签号，打开新标签或弹窗时返回新标签号。展开菜单、查看结果或核对最终状态时传 snapshot=true。下一步已确定且编号仍有效时省略。新标签按返回的标签号继续操作。提交表单、下单、发送这类不可撤销的点击,先确认是用户要做的。用户在 Ask 档时岛每次点击前都弹卡问;卡上被拒绝就停下来问用户要怎么做,别重试。",
   "input_schema": {
    "type": "object",
    "additionalProperties": false,
-   "required": ["tab", "ref"],
+   "required": ["tab"],
    "properties": {
     "tab": {"type": "string", "description": "标签号"},
     "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 false。异步变化需核对实际内容。"},
-    "ref": {"type": "string", "description": "快照里的编号,如 e12"}
+    "ref": {"type": "string", "description": "快照里的编号,如 e12"},
+    "screenshotId": {"type": "string"},
+    "x": {"type": "number"},
+    "y": {"type": "number"}
    }
   }
  },
  {
   "name": "browser_fill",
   "approval": "safe_write",
-  "description": "在快照里的一个输入框(按编号)里清空并填入文字，返回输入回执。接着按 Enter、点击已知按钮或填写下一项时，省略 snapshot，可复用仍有效的编号。需要查看自动补全、动态选项或校验结果时传 snapshot=true。填密码、Key 时把 credential_request 给的占位符原样写进 text(只能写在 text 里),执行时在本机换成真值;填入前会核对这个输入框所在网页与顶层页面都属于这条凭证的网站,对不上就不填。填密码、凭证、银行卡、证件号、验证码这类隐私内容时,岛会先弹卡问用户(Ask 档下每次填写都问);被拒绝就停下来问用户,别重试。不要把真值或占位符写进回复。",
+  "description": "按编号填写输入框或富文本。默认替换全文，insert 仅在已有选区插入。核对回执中的匹配状态，返回输入回执。接着按 Enter、点击已知按钮或填写下一项时，省略 snapshot，可复用仍有效的编号。需要查看自动补全、动态选项或校验结果时传 snapshot=true。填密码、Key 时把 credential_request 给的占位符原样写进 text(只能写在 text 里),执行时在本机换成真值;填入前会核对这个输入框所在网页与顶层页面都属于这条凭证的网站,对不上就不填。填密码、凭证、银行卡、证件号、验证码这类隐私内容时,岛会先弹卡问用户(Ask 档下每次填写都问);被拒绝就停下来问用户,别重试。不要把真值或占位符写进回复。",
   "input_schema": {
    "type": "object",
    "additionalProperties": false,
@@ -81,6 +84,7 @@
     "tab": {"type": "string", "description": "标签号"},
     "snapshot": {"type": "boolean", "description": "是否随回执返回当前快照，默认 false。异步变化需核对实际内容。"},
     "ref": {"type": "string", "description": "快照里输入框的编号"},
+    "mode": {"type": "string", "enum": ["replace", "insert"]},
     "text": {"type": "string", "description": "要填入的文字;密码、Key 写占位符"}
    }
   }
@@ -103,7 +107,7 @@
  {
   "name": "browser_scroll",
   "approval": "safe_write",
-  "description": "在视口中心滚动，dy 为像素，正数向下。默认附快照和可用的主文档位置、距底部像素数。位置只反映当前主文档，内层滚动和后续加载另看页面内容。连续滚动且距离已知时，中间步骤传 snapshot=false 只取回执。",
+  "description": "在视口中心滚动，dy 为像素，正数向下。默认附快照。要到页尾时每步保留快照，按 scroll.remaining 继续。可滚动范围增长表示页面已扩展，即使原来的文字仍保留。到达底部并读到目标内容就返回。内层容器需核对实际内容。snapshot=false 仅派发。",
   "input_schema": {
    "type": "object",
    "additionalProperties": false,
@@ -132,13 +136,54 @@
  {
   "name": "browser_screenshot",
   "approval": "read_only",
-  "description": "截当前视口的图,存成 PNG 返回文件路径;要看图用 view_image 打开。画布、图表、验证码这类快照里看不出的内容才用。",
+  "description": "截当前视口的图,返回 PNG 路径、截图编号和尺寸;要看图用 view_image 打开。画布、图表、验证码这类快照里看不出的内容才用。",
   "input_schema": {
    "type": "object",
    "additionalProperties": false,
    "required": ["tab"],
    "properties": {
     "tab": {"type": "string", "description": "标签号"}
+   }
+  }
+ },
+ {
+  "name": "browser_upload",
+  "approval": "safe_write",
+  "description": "向文件控件或打开文件选择器的按钮提供本机文件。传绝对路径数组，Bypass 自动允许，其他权限逐次审批。已选择文件后核对网页上传结果。拒绝时停止。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "ref", "files"],
+   "properties": {
+    "tab": {"type": "string"},
+    "ref": {"type": "string"},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "snapshot": {"type": "boolean"}
+   }
+  }
+ },
+ {
+  "name": "browser_wait",
+  "approval": "read_only",
+  "description": "等待条件后读取快照。visible/hidden 传 text 或 ref，enabled/checked 传 ref，urlChanged 传原 url。超时后先观察，勿重复提交。默认 5 秒，最多 20 秒。",
+  "input_schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["tab", "until"],
+   "properties": {
+    "tab": {"type": "string"},
+    "timeoutMs": {"type": "integer"},
+    "until": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["state"],
+     "properties": {
+      "state": {"type": "string", "enum": ["visible", "hidden", "enabled", "checked", "urlChanged"]},
+      "text": {"type": "string"},
+      "ref": {"type": "string"},
+      "url": {"type": "string"}
+     }
+    }
    }
   }
  },

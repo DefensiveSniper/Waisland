@@ -40,7 +40,6 @@ final class AppServerBridge: @unchecked Sendable {
     }
 
     // 扩展共享的会话状态只在 withLock 内访问，跨线程发送使用锁内取得的快照。
-    var computerStepSeq = 0
     var codeMode = CodeModeIndex()
 
     private(set) var attachedDaemon: SharedAppServerDaemon?
@@ -545,6 +544,10 @@ extension AppServerBridge: AgentBridge {
     }
 
     func reply(inputItems: [AgentInputItem]) -> AsyncStream<AgentEvent> {
+        reply(inputItems: inputItems, roll: nil)
+    }
+
+    func reply(inputItems: [AgentInputItem], roll: InternalRollContext.Snapshot?) -> AsyncStream<AgentEvent> {
         AsyncStream { continuation in
             let serial = withLock { () -> UInt64 in
                 turnSerial &+= 1
@@ -583,7 +586,7 @@ extension AppServerBridge: AgentBridge {
                     }
 
                     let (turnParams, posture, plan, syncTo) = turnParameters(
-                        threadID: threadID, inputItems: inputItems, cfg: cfg, signal: signal)
+                        threadID: threadID, inputItems: inputItems, cfg: cfg, signal: signal, roll: roll)
                     withLock {
                         turnPermission = signal != nil ? .ask : (posture ?? appliedPermissionMode ?? .ask)
                         readOnlyTurn = signal != nil || wrapupOf != nil   // 分身没有界面,审批一律当场回绝

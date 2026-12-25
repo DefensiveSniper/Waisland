@@ -521,6 +521,7 @@ private final class RightPanelTabBarNSView: FlippedNSView {
                 item.onClose = { [weak self] id in
                     self?.model.close(id)
                 }
+                item.onStopWaiting = { [weak model] id in model?.roll.stop(tab: id) }
                 item.onPin = { [weak self] id in
                     self?.model.pin(id)
                 }
@@ -760,6 +761,8 @@ private final class RightPanelTabItemView: FlippedNSView {
     let tabID: RightPanelTab.ID
     var onSelect: ((RightPanelTab.ID) -> Void)?
     var onClose: ((RightPanelTab.ID) -> Void)?
+    var onStopWaiting: ((RightPanelTab.ID) -> Void)?
+    private var awaitingResult = false
     var onPin: ((RightPanelTab.ID) -> Void)?
     var onDragBegan: ((RightPanelTab.ID, CGPoint) -> Void)?
     var onDragMoved: ((RightPanelTab.ID, CGPoint) -> Void)?
@@ -769,6 +772,8 @@ private final class RightPanelTabItemView: FlippedNSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let closeButton = TabCloseButtonView()
     private let dirtyDot = CALayer()
+    private let activityIcon = PixelLogoNSView(state: .running, size: 14)
+    private var isBrowserTarget = false
     private let liftLayer = CALayer()
     private let accentUnderline = CALayer()
 
@@ -805,6 +810,8 @@ private final class RightPanelTabItemView: FlippedNSView {
         iconView.imageScaling = .scaleProportionallyDown
         iconView.imageAlignment = .alignCenter
         addSubview(iconView)
+        activityIcon.isHidden = true
+        addSubview(activityIcon)
 
         titleLabel.configureSingleLine(truncation: .byTruncatingTail)
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -854,7 +861,13 @@ private final class RightPanelTabItemView: FlippedNSView {
         } else {
             titleLabel.font = baseFont
         }
+        awaitingResult = tab.awaitingResult
+        let status = tab.browserControl.label ?? (awaitingResult ? "WAI 等待中" : nil)
         titleLabel.stringValue = tab.displayName
+        isBrowserTarget = !tab.browserTargets.isEmpty
+        activityIcon.isHidden = !tab.browserControl.acting && !awaitingResult && tab.browserControl != .reading
+        activityIcon.state = awaitingResult ? .waiting : .running
+        iconView.isHidden = !activityIcon.isHidden
         titleLabel.textColor = selected ? RightPanelNSInk.text : RightPanelNSInk.secondaryText
 
         if let favicon = tab.favicon {
@@ -870,6 +883,7 @@ private final class RightPanelTabItemView: FlippedNSView {
         WaiTooltip.shared.updateText(token: tooltipToken, text: tooltipText)
         closeButton.setAccessibilityLabel("关闭 \(tab.displayName)")
         setAccessibilityLabel(tab.displayName)
+        setAccessibilityValue(status)
         updateVisualState()
         needsLayout = true
     }
@@ -891,6 +905,7 @@ private final class RightPanelTabItemView: FlippedNSView {
         liftLayer.frame = bounds
         let h = bounds.height
         iconView.frame = NSRect(x: 10, y: floor((h - 14) / 2), width: 14, height: 14)
+        activityIcon.frame = iconView.frame
         let closeX = bounds.width - 6 - 16
         closeButton.frame = NSRect(x: closeX, y: floor((h - 16) / 2), width: 16, height: 16)
         dirtyDot.frame = NSRect(x: closeX + 4.5, y: floor((h - 7) / 2), width: 7, height: 7)
@@ -952,6 +967,15 @@ private final class RightPanelTabItemView: FlippedNSView {
         isDraggingTab = false
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        guard awaitingResult, let window else { super.rightMouseDown(with: event); return }
+        let item = DeskMenuItem(title: "停止等待", icon: "stop.circle") { [weak self] in
+            guard let self, awaitingResult else { return }
+            onStopWaiting?(tabID)
+        }
+        FloatingMenu.present([item], anchor: window.convertToScreen(convert(bounds, to: nil)), host: window)
+    }
+
     override func mouseDragged(with event: NSEvent) {
         guard let down = dragDownInDoc, let superview else { return }
         let cur = superview.convert(event.locationInWindow, from: nil)
@@ -1002,7 +1026,9 @@ private final class RightPanelTabItemView: FlippedNSView {
 
     private func updateVisualState() {
         let bg: NSColor
-        if selected {
+        if isBrowserTarget {
+            bg = WaiNSInk.running.withAlphaComponent(selected ? 0.18 : 0.09)
+        } else if selected {
             bg = RightPanelNSInk.selectedTab
         } else if hovering {
             bg = RightPanelNSInk.hoverFill.withAlphaComponent(0.06 * 0.6)

@@ -531,7 +531,7 @@ fn browser_result_schema() -> JsonValue {
                 "type": "object",
                 "required": ["execution"],
                 "properties": {
-                    "execution": {"enum": ["observed", "dispatched", "dispatchedAndRead", "closed"]},
+                    "execution": {"enum": ["observed", "dispatched", "dispatchedAndRead", "closed", "blocked"]},
                     "tab": {"type": "string"},
                     "snapshot": {"enum": ["initial", "changed", "unchanged", "partial", "omitted", "unavailable"]},
                     "highlights": {"type": "array", "items": {"type": "string"}},
@@ -539,6 +539,14 @@ fn browser_result_schema() -> JsonValue {
                     "documentChanged": {"type": "boolean"},
                     "openedTabs": {"type": "array", "items": {"type": "string"}},
                     "sourceClosed": {"type": "boolean"},
+                    "reason": {"type": "string"}, "ref": {"type": "string"}, "blocker": {"type": "string"},
+                    "effect": {"type": "object", "properties": {
+                        "status": {"enum": ["verified", "mismatch", "unknown"]},
+                        "kind": {"type": "string"}, "matched": {"type": "boolean"}
+                    }},
+                    "screenshotId": {"type": "string"},
+                    "imageWidth": {"type": "integer"}, "imageHeight": {"type": "integer"},
+                    "viewportWidth": {"type": "number"}, "viewportHeight": {"type": "number"},
                     "scroll": {"type": "object", "required": ["y", "remaining", "atBottom"], "properties": {
                         "y": {"type": "integer"}, "remaining": {"type": "integer"}, "atBottom": {"type": "boolean"}
                     }}
@@ -652,7 +660,19 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
             args.clone(),
             self.def.approval.annotations(),
             move || async move {
-                let text = group.call(&name, &call_args, &caller).await?;
+                let text = match group.call(&name, &call_args, &caller).await {
+                    Ok(text) => text,
+                    Err(error) => {
+                        if name.starts_with("browser_")
+                            && let Ok(reply) = serde_json::from_str::<BrowserReply>(&error)
+                            && reply.feedback["execution"] == "blocked"
+                        {
+                            *browser_feedback = Some(reply.feedback);
+                            return Err(reply.text);
+                        }
+                        return Err(error);
+                    }
+                };
                 if name == "read_session_reference" {
                     return references.store(reference_id, text);
                 }
@@ -676,7 +696,7 @@ impl ToolExecutor<ToolInvocation> for IslandToolHandler {
         }
 
         // 直调会优先输出 structuredContent，只有 exec 同时保留原文与结构化反馈。
-        if matches!(source, ToolCallSource::CodeMode { .. }) && result.success() {
+        if matches!(source, ToolCallSource::CodeMode { .. }) {
             result.structured_content = feedback;
         }
         Ok(boxed_tool_output(McpToolOutput {

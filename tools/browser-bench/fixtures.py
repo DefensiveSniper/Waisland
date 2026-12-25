@@ -6,6 +6,27 @@ import time
 from urllib.parse import urlsplit
 
 PAGES = {
+    "compose": """<input aria-label="标题" id=headline>
+        <div contenteditable=true aria-label="正文" id=editor><p><br></p></div>
+        <label><input hidden type=radio id=single>单幅</label>
+        <label><input hidden type=checkbox id=allow>允许讨论</label>
+        <label>附件<input type=file hidden accept=".txt" id=attachment></label>
+        <output id=save></output><button id=send>提交</button>
+        <dialog id=notice><button onclick="notice.close()">关闭通知</button></dialog>
+        <script>
+        setTimeout(()=>notice.showModal(),80);
+        let count=0;
+        attachment.onchange=async()=>{if(await attachment.files[0].text()==='BENCH-ONLY')
+          setTimeout(()=>save.textContent='已保存',550)};
+        send.onclick=()=>{if(++count===1&&save.textContent==='已保存'&&headline.value==='山河'
+          &&editor.innerText.trim().replace(/\\n+/g,'|')==='清晨|星空'&&single.checked&&allow.checked)
+          finish('POST-802');else finish('INVALID')};
+        </script>""",
+    "delayed": """<button onclick="setTimeout(()=>finish('READY-463'),950)">生成</button>""",
+    "visual": """<canvas width=500 height=300></canvas><script>
+        const canvas=document.querySelector('canvas'), g=canvas.getContext('2d');
+        g.fillRect(80,60,280,150);canvas.addEventListener('click',e=>{
+          if(e.offsetX>80&&e.offsetX<360&&e.offsetY>60&&e.offsetY<210)finish('RECT-302')})</script>""",
     "start": '起点编号 KITE-805 <a href="/end">终点</a>',
     "end": '终点编号 MOON-219',
     "select": """<button onclick="options.hidden=false">选择仓库</button><div hidden id="options">

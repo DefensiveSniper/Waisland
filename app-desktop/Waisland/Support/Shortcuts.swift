@@ -60,6 +60,7 @@ struct KeyCombo: Equatable {
     // MARK: - Defaults
 
     static let defaultSummon = KeyCombo(keyCode: UInt16(kVK_Space), modifiers: .option, keyLabel: "Space")
+    static let defaultCaptureRegion = KeyCombo(keyCode: UInt16(kVK_ANSI_S), modifiers: [.control, .option], keyLabel: "S")
     static let defaultCollapse = KeyCombo(keyCode: UInt16(kVK_Escape), modifiers: [], keyLabel: "Esc")
     static let defaultQuit = KeyCombo(keyCode: UInt16(kVK_ANSI_Q), modifiers: .command, keyLabel: "Q")
     static let defaultNewSession = KeyCombo(keyCode: UInt16(kVK_ANSI_T), modifiers: .command, keyLabel: "T")
@@ -112,8 +113,10 @@ final class ShortcutManager {
 
     /// Set by the app on launch — invoked when the global summon hotkey fires.
     var onSummon: (() -> Void)?
+    var onCaptureRegion: (() -> Void)?
 
     private var hotkey: GlobalHotkey?
+    private var captureHotkey: GlobalHotkey?
 
     private func combo(_ key: String, _ fallback: KeyCombo) -> KeyCombo {
         guard let raw = UserDefaults.standard.string(forKey: key), let c = KeyCombo.decode(raw) else { return fallback }
@@ -121,6 +124,7 @@ final class ShortcutManager {
     }
 
     var summon: KeyCombo { combo(SettingsKeys.shortcutSummon, .defaultSummon) }
+    var captureRegion: KeyCombo { combo(SettingsKeys.shortcutCaptureRegion, .defaultCaptureRegion) }
     var collapse: KeyCombo { combo(SettingsKeys.shortcutCollapse, .defaultCollapse) }
     var quit: KeyCombo { combo(SettingsKeys.shortcutQuit, .defaultQuit) }
     var newSession: KeyCombo { combo(SettingsKeys.shortcutNewSession, .defaultNewSession) }
@@ -156,6 +160,14 @@ final class ShortcutManager {
         let combo = summon
         hotkey = GlobalHotkey(keyCode: UInt32(combo.keyCode), modifiers: combo.carbonModifiers, id: 1) { [weak self] in
             self?.onSummon?()
+        }
+    }
+
+    func reloadCaptureRegion() {
+        captureHotkey = nil
+        let combo = captureRegion
+        captureHotkey = GlobalHotkey(keyCode: UInt32(combo.keyCode), modifiers: combo.carbonModifiers, id: 2) { [weak self] in
+            self?.onCaptureRegion?()
         }
     }
 }

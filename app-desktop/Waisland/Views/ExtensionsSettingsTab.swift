@@ -36,7 +36,7 @@ private struct ExtMcpSection: View {
                 Label(errorMsg, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else if servers.isEmpty {
-                Text("还没有配置 MCP 服务器。在 wai 的 config.toml 里的 [mcp_servers] 段添加。")
+                Text("还没有配置 MCP 服务器。")
                     .foregroundStyle(.secondary)
             }
             ForEach(servers.indices, id: \.self) { i in

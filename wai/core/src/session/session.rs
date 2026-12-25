@@ -1025,6 +1025,29 @@ impl Session {
                 let mut guard = network_policy_decider_session.write().await;
                 *guard = Arc::downgrade(&sess);
             }
+            // 附件按分叉快照复制，查找或复制失败时仍保留主会话副本。
+            if !config.ephemeral && !session_configuration.session_source.is_non_root_agent()
+                && let InitialHistory::Forked(items) = &initial_history
+                && let (Some(source), Some(target_file)) = (forked_from_id, rollout_path.clone())
+            {
+                let copy_steps = async {
+                    let Some(source_file) = wai_rollout::find_thread_path_by_id_str(
+                        config.codex_home.as_path(), &source.to_string(), sess.state_db().as_deref(),
+                    ).await? else {
+                        return Ok(());
+                    };
+                    let turns = items.iter().filter_map(|item| match item {
+                        RolloutItem::EventMsg(EventMsg::TurnStarted(turn)) => Some(turn.turn_id.clone()),
+                        _ => None,
+                    }).collect();
+                    tokio::task::spawn_blocking(move || {
+                        crate::tools::handlers::fork_computer_steps(&source_file, &target_file, source, thread_id, turns)
+                    }).await?
+                };
+                if let Err(error) = copy_steps.await {
+                    tracing::warn!(%source, %thread_id, %error, "failed to copy computer steps during fork");
+                }
+            }
             // Dispatch the SessionConfiguredEvent first and then report any errors.
             // If resuming, include converted initial messages in the payload so UIs can render them immediately.
             let initial_messages = initial_history.get_event_msgs();

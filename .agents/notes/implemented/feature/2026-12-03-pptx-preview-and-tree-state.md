@@ -11,6 +11,10 @@ Status: implemented
 
 ## Decision
 
+- 从下载记录或终端进入时，文件管理器按本地路径复用标签，单次展开文件树并定位到目标。目录项沿用树根的父路径表示，避免系统枚举时换用卷上的物理路径而丢失选区。读盘后按排序后的行定位，保留原标签的编辑状态和全局收展偏好。
+
+- 文件树以每行实际显示的前导箭头为展开和收起的点击区域，随层级缩进移动。连续点击箭头时每次按下都切换一次，刷新后按指针实际位置恢复悬停高亮。点击目录图标或名称只高亮目录，保留预览中的文件和编辑状态。双击名称进入目录。文件单击预览、双击固定。
+
 - **PPTX 接入 `OfficePreview` 网页渲染**：
   - `OfficeFormat` 新增 `pptx`，50 MB 以内的 `.pptx` 由 `FilePreviewKind.classify` 分派至 `.office(.pptx)`，复用 `wai-office://app/preview.html` 沙盒预览；超过上限或解析/渲染失败时仍退回 `QuickLookPreview`。
   - 在 `app-desktop/Resources/office/` 随包引入 Apache-2.0 协议的 `@aiden0z/pptx-renderer@1.4.0` 独立浏览器 ESM 产物（`pptx-renderer.browser.es.js`）及许可证文件，不依赖外部二进制进程。

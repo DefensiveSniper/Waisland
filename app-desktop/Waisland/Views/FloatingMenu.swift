@@ -248,10 +248,11 @@ final class FloatingMenu {
         if let id = state.highlighted, !next.contains(where: { $0.id == id }) { state.highlighted = nil }
     }
 
-    private func activate(_ id: UUID) {
+    private func activate(_ id: UUID, x: CGFloat? = nil) {
         guard let item = items.first(where: { $0.id == id }), !item.isHeader else { return }
+        let action = DeskMenu.action(for: item, pointerX: state.hovered == id ? x : nil, width: state.size.width)
         close()
-        DispatchQueue.main.async { item.action() }
+        DispatchQueue.main.async { action() }
     }
 
     // MARK: 指针
@@ -260,17 +261,17 @@ final class FloatingMenu {
     fileprivate func pointerMoved(y: CGFloat?) {
         let next = y.flatMap(itemID(y:))
         if state.highlighted != next { state.highlighted = next }
+        if state.hovered != next { state.hovered = next }
     }
 
-    fileprivate func pointerReleased(y: CGFloat) {
-        if let id = itemID(y: y) { activate(id) }
+    fileprivate func pointerReleased(at point: NSPoint) {
+        if let id = itemID(y: point.y) { activate(id, x: point.x) }
     }
 
     fileprivate func scrolled(_ event: NSEvent, y: CGFloat) {
         let step = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 8
         setScroll(state.scroll - step)
-        let next = itemID(y: y)
-        if state.highlighted != next { state.highlighted = next }
+        pointerMoved(y: y)
     }
 
     private func itemID(y: CGFloat) -> UUID? {
@@ -287,14 +288,14 @@ final class FloatingMenu {
         let point = NSEvent.mouseLocation
         if hypot(point.x - pressPoint.x, point.y - pressPoint.y) > 4 { dragged = true }
         let frame = panel.frame
-        let id = frame.contains(point) ? itemID(y: frame.maxY - point.y) : nil
+        let y = frame.contains(point) ? frame.maxY - point.y : nil
         if type == .rightMouseDragged {
-            if state.highlighted != id { state.highlighted = id }
+            pointerMoved(y: y)
             return
         }
         rightHeld = false
         guard dragged, CACurrentMediaTime() - pressedAt > Self.dragHold else { return }   // 点一下就松手:菜单留着等选
-        if let id { activate(id) } else { close() }
+        if let id = y.flatMap(itemID(y:)) { activate(id, x: point.x - frame.minX) } else { close() }
     }
 
     // MARK: 键盘
@@ -325,6 +326,7 @@ final class FloatingMenu {
         guard !rows.isEmpty else { return }
         let index = rows.firstIndex { $0.item.id == state.highlighted }
         let next = index.map { ($0 + step + rows.count) % rows.count } ?? (step > 0 ? 0 : rows.count - 1)
+        state.hovered = nil
         state.highlighted = rows[next].item.id
         let height = panel.frame.height
         if rows[next].top - DeskMenu.padding < state.scroll {
@@ -340,6 +342,7 @@ private final class FloatingMenuState: ObservableObject {
     @Published var items: [DeskMenuItem] = []
     @Published var size: CGSize = .zero
     @Published var highlighted: UUID?
+    @Published var hovered: UUID?
     @Published var scroll: CGFloat = 0
 }
 
@@ -347,7 +350,7 @@ private struct FloatingMenuContent: View {
     @ObservedObject var state: FloatingMenuState
 
     var body: some View {
-        DeskMenu(items: state.items, highlighted: state.highlighted, size: state.size, scroll: state.scroll,
+        DeskMenu(items: state.items, highlighted: state.highlighted, hovered: state.hovered, size: state.size, scroll: state.scroll,
                  castsShadow: false)
     }
 }
@@ -398,8 +401,8 @@ private final class FloatingMenuInput: NSView {
     override func mouseExited(with event: NSEvent) { owner?.pointerMoved(y: nil) }
     override func mouseDown(with event: NSEvent) { owner?.pointerMoved(y: y(event)) }
     override func mouseDragged(with event: NSEvent) { owner?.pointerMoved(y: y(event)) }
-    override func mouseUp(with event: NSEvent) { owner?.pointerReleased(y: y(event)) }
+    override func mouseUp(with event: NSEvent) { owner?.pointerReleased(at: convert(event.locationInWindow, from: nil)) }
     override func rightMouseDown(with event: NSEvent) { owner?.pointerMoved(y: y(event)) }
-    override func rightMouseUp(with event: NSEvent) { owner?.pointerReleased(y: y(event)) }
+    override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
     override func scrollWheel(with event: NSEvent) { owner?.scrolled(event, y: y(event)) }
 }

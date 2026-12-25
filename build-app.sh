@@ -36,6 +36,11 @@ cp "$BIN_DIR/Waisland" "$APP/Contents/MacOS/WAI"
 cp "$ROOT/app-desktop/App/Info.plist" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName $BUNDLE_ID.url" "$APP/Contents/Info.plist"
+# 发布流程用 WAI_VERSION 传入 tag 里的版本号;要在签名前写,签名后再改会破坏封签
+if [ -n "${WAI_VERSION:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $WAI_VERSION" "$APP/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $WAI_VERSION" "$APP/Contents/Info.plist"
+fi
 [ -f "$ROOT/app-desktop/Resources/AppIcon.icns" ] && cp "$ROOT/app-desktop/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # 合并后的统一 WAI 身份/基础指令 = 内核的 wai/models-manager/prompt.md(同一份已 include_str!
 # 进 BASE_INSTRUCTIONS,全模型归一指向它)。这里把同一文件拷进 bundle 供岛作 model_instructions_file

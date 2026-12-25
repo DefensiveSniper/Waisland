@@ -5,7 +5,23 @@ enum OverlayEvent: Equatable {
     case nested(String, String)
     case cellEnd(String, Bool, String?)
     case progress(String)
-    case step(String, Bool, String?, String?, String?)
+    case step(ComputerStep)
+
+    struct ComputerStep: Equatable {
+        let ownerID: String?
+        let stepID: String
+        let completedAt: Date
+        let action: String
+        let ok: Bool
+        let app: String?
+        let label: String?
+        let cell: String?
+        let duration: TimeInterval
+        let input: String
+        let output: String
+        let imagePath: String?
+        let inlineImage: Bool
+    }
 
     init?(_ obj: [String: Any]) {
         func field(_ key: String) -> String? {
@@ -14,8 +30,16 @@ enum OverlayEvent: Equatable {
         guard field("thread") != nil else { return nil }
         switch field("kind") {
         case "step":
-            guard let action = field("action"), let ok = obj["ok"] as? Bool else { return nil }
-            self = .step(action, ok, field("app"), field("label"), field("cell"))
+            guard let id = field("stepId"), let end = obj["completedAtMs"] as? Double,
+                  let action = field("action"), let ok = obj["ok"] as? Bool,
+                  let ms = obj["durationMs"] as? Double, ms >= 0,
+                  let input = field("input"), let output = obj["output"] as? String else { return nil }
+            self = .step(ComputerStep(ownerID: field("ownerId"), stepID: id,
+                                      completedAt: Date(timeIntervalSince1970: end / 1000),
+                                      action: action, ok: ok, app: field("app"), label: field("label"),
+                                      cell: field("cell"), duration: ms / 1000, input: input,
+                                      output: output, imagePath: field("imagePath"),
+                                      inlineImage: obj["inlineImage"] as? Bool == true))
         case "cell":
             guard let cell = field("cell"), let call = field("callId") else { return nil }
             self = .cell(cell, call, field("description"), field("source") ?? "")
@@ -44,8 +68,8 @@ enum OverlayEvent: Equatable {
             bridge?.finishCodeModeCell(cellID: cell, ok: ok, output: output)
         case let .progress(text):
             bridge?.injectCodeModeProgress(text: text)
-        case let .step(action, ok, app, label, cell):
-            bridge?.injectComputerStep(action: action, ok: ok, app: app, label: label, cell: cell)
+        case let .step(step):
+            bridge?.injectComputerStep(step)
         }
     }
 }

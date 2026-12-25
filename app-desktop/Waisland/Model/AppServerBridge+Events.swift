@@ -76,6 +76,8 @@ extension AppServerBridge {
                 } else if let id = item["id"] as? String {
                     _ = parentCallID(forNested: id, completed: true)
                 }
+                let objects = Self.panelObjects(item)
+                if !objects.isEmpty { turn.yield(.panelObjects(objects)) }
                 if let text = Self.tellUserText(item) { turn.yield(.tellUser(text)) }
                 switch type {
                 case "userMessage":

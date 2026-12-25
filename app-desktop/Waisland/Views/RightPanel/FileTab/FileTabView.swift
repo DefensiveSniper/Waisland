@@ -26,10 +26,6 @@ final class FileTabNSView: FlippedNSView, RightPanelTabContentLifecycle {
         }
         set { UserDefaults.standard.set(Double(newValue), forKey: Self.listWidthKey) }
     }
-    private var listCollapsed: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.listCollapsedKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.listCollapsedKey) }
-    }
 
     private var dragStartWidth: CGFloat?
     private var dragWidth: CGFloat?
@@ -47,7 +43,8 @@ final class FileTabNSView: FlippedNSView, RightPanelTabContentLifecycle {
     init(session: FileTabSession, surface: SurfaceState?) {
         self.session = session
         self.surface = surface
-        let collapsed = UserDefaults.standard.bool(forKey: Self.listCollapsedKey)
+        let collapsed = session.pendingListReveal == nil && UserDefaults.standard.bool(forKey: Self.listCollapsedKey)
+        self.slideTargetCollapsed = collapsed
         self.slideProgress = collapsed ? 1 : 0
         self.slideSettled = collapsed
 
@@ -107,6 +104,11 @@ final class FileTabNSView: FlippedNSView, RightPanelTabContentLifecycle {
     }
 
     func panelTabWillShow() {
+        if session.pendingListReveal != nil, slideTargetCollapsed {
+            toolbar.setListCollapsed(false)
+            animateListSlide(collapsed: false)
+        }
+        fileListView.scheduleScrollRestoreIfNeeded()
         contentArea.panelTabWillShow()
     }
 
@@ -176,13 +178,14 @@ final class FileTabNSView: FlippedNSView, RightPanelTabContentLifecycle {
     }
 
     private func toggleListCollapsed() {
-        let next = !listCollapsed
-        listCollapsed = next
+        let next = !slideTargetCollapsed
+        UserDefaults.standard.set(next, forKey: Self.listCollapsedKey)
         toolbar.setListCollapsed(next)
         animateListSlide(collapsed: next)
     }
 
     private func animateListSlide(collapsed: Bool) {
+        slideTargetCollapsed = collapsed
         slideDisplayLink?.invalidate()
         slideDisplayLink = nil
         if collapsed {
@@ -208,7 +211,6 @@ final class FileTabNSView: FlippedNSView, RightPanelTabContentLifecycle {
         }
         slideFrom = slideProgress
         slideTo = target
-        slideTargetCollapsed = collapsed
         slideStartTime = CACurrentMediaTime()
 
         if !slideHoverSuppressed {
@@ -1033,7 +1035,7 @@ private final class FileTabContentNSView: FlippedNSView {
 
         marqueeRegion.items = { [weak session] in
             guard let session, session.canMarquee else { return [] }
-            return [DeskMenuItem(title: "框选回复", icon: "rectangle.dashed") { session.marqueeOn = true }]
+            return [DeskMenuItem(title: "框选引用", icon: "rectangle.dashed") { session.marqueeOn = true }]
         }
         stageContainer.addSubview(marqueeRegion)
         ContextMenuRouter.register(marqueeRegion)

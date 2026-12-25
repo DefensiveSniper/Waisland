@@ -25,6 +25,7 @@ final class PageReplyWatcher {
     var onMoved: (() -> Void)?
     /// 网页上按下了鼠标:点选元素后的「回复」据此收起(文字选区由选区变化自己收)
     var onPointerDown: (() -> Void)?
+    var onControlClick: ((String, Bool) -> Void)?
 
     private let cdp: CDPChannel
     private var installed = false
@@ -81,6 +82,11 @@ final class PageReplyWatcher {
             switch message["kind"] as? String {
             case "moved": onMoved?(); return
             case "down": onPointerDown?(); return
+            case "control":
+                if let label = message["label"] as? String {
+                    onControlClick?(String(label.prefix(64)), message["action"] as? Bool == true)
+                }
+                return
             default: break
             }
             guard let text = message["text"] as? String, !text.isEmpty,
@@ -247,6 +253,17 @@ final class PageReplyWatcher {
               last: box(lineBox(rects[rects.length - 1], range.endContainer), o), url: location.href});
       };
       addEventListener('pointerdown', () => post({kind: 'down'}), true);
+      addEventListener('click', e => {
+        if (!e.isTrusted) return;
+        const el = e.composedPath().find(n => n.matches?.('button,input[type=submit],a[href],[role=button],[role=menuitem],[role=tab]'));
+        if (!el || el.isContentEditable || el.querySelector('input,textarea,[contenteditable]')) return;
+        const label = (el.getAttribute('aria-label') || el.innerText || '').trim().slice(0,64);
+        const action = el.matches('button,input[type=submit],[role=button],[role=menuitem]') && !el.matches('[role=tab]');
+        if (label || el.type === 'submit') post({kind:'control', label:label || '提交表单', action});
+      }, true);
+      addEventListener('submit', e => {
+        if (e.isTrusted) post({kind:'control', label:'提交表单', action:true});
+      }, true);
       addEventListener('mouseup', () => setTimeout(report, 0), true);
       addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift' || e.metaKey) report(); }, true);
       document.addEventListener('selectionchange', () => {

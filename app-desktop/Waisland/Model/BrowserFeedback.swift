@@ -452,3 +452,93 @@ extension BrowserDriver {
         return done
     }
 }
+
+extension BrowserDriver {
+    // 同进程跨源子框也有独立脚本上下文，按实际框架树检查，避免跨来源读取父页面。
+    func containsVisibleText(_ text: String) async throws -> Bool {
+        let encoded = String(decoding: try JSONEncoder().encode(text), as: UTF8.self)
+        let script = """
+        (() => {
+          const roots=[document], text=\(encoded);
+          for(const root of roots) {
+            if(root.body?.innerText.includes(text))return true;
+            for(const el of root.querySelectorAll('*')){
+              if(el.shadowRoot && el.checkVisibility())roots.push(el.shadowRoot);
+              if(root.host && el.innerText?.includes(text) && el.checkVisibility())return true;
+            }
+          }
+          return false;
+        })()
+        """
+        for session in [nil] + frameSessions.values.map(Optional.some) {
+            let tree = try await cdp.call("Page.getFrameTree", session: session)
+            guard let root = tree["frameTree"] as? [String: Any] else { throw Failure(message: "无法核验框架树") }
+            var frames = [root]
+            while let frame = frames.popLast() {
+                guard let data = frame["frame"] as? [String: Any], let id = data["id"] as? String else { continue }
+                if data["parentId"] != nil, frameSessions[id] == nil {
+                    let owner = try await cdp.call("DOM.getFrameOwner", ["frameId": id], session: session)
+                    guard let backend = owner["backendNodeId"] as? Int,
+                          let box = try? await cdp.call("DOM.getBoxModel", ["backendNodeId": backend], session: session),
+                          let model = box["model"] as? [String: Any], (model["width"] as? Int ?? 0) > 0,
+                          (model["height"] as? Int ?? 0) > 0 else { continue }
+                }
+                let context = try await world(frame: id, session: session, main: session == nil && data["parentId"] == nil)
+                let reply = try await cdp.call("Runtime.evaluate", ["expression": script, "returnByValue": true,
+                                                                     "contextId": context], session: session)
+                guard let hit = (reply["result"] as? [String: Any])?["value"] as? Bool else {
+                    throw Failure(message: "页面变化，未能核对等待条件")
+                }
+                if hit { return true }
+                frames += frame["childFrames"] as? [[String: Any]] ?? []
+            }
+        }
+        return false
+    }
+
+    // 等待只观察页面，命中后才生成完整快照，避免轮询改写编号和历史。
+    func wait(until condition: [String: String], timeout: Int) async throws {
+        guard let state = condition["state"], condition.count == 2, (1...20000).contains(timeout),
+              condition.values.allSatisfy({ !$0.isEmpty }) else { throw Failure(message: "等待条件或超时参数无效") }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { try await self.observe(condition, state: state) }
+            group.addTask {
+                try await Task.sleep(for: .milliseconds(timeout))
+                throw Failure(message: "等待条件超时，勿重复提交")
+            }
+            defer { group.cancelAll() }
+            try await group.next()
+        }
+    }
+
+    private func observe(_ condition: [String: String], state: String) async throws {
+        let target = try condition["ref"].map(ref)
+        let document = cdp.page.document
+        repeat {
+            try Task.checkCancellation()
+            if cdp.page.closed { throw Failure(message: "标签已关闭") }
+            if cdp.page.readable {
+                if let original = condition["url"], state == "urlChanged" {
+                    if try await href(session: nil) != original { return }
+                } else if let target, ["visible","hidden","enabled","checked"].contains(state) {
+                    guard cdp.page.document == document else { throw Failure(message: "文档已更换，请重新观察") }
+                    let object = try? await objectID(of: target)
+                    if let object {
+                        let result = try await callOn(object, session: target.session, """
+                            function(){
+                              const c=this.control||this, visible=this.isConnected && this.getClientRects().length>0 &&
+                                this.checkVisibility({opacityProperty:true,visibilityProperty:true});
+                              return {visible,hidden:!visible,enabled:visible&&!c.matches(':disabled,[aria-disabled=true]'),
+                                checked:this.isConnected&&(c.checked||c.getAttribute('aria-checked')==='true')};
+                            }
+                            """)
+                        if result[state] as? Bool == true { return }
+                    } else if state == "hidden" { return }
+                } else if let text = condition["text"], ["visible","hidden"].contains(state) {
+                    if try await containsVisibleText(text) == (state == "visible") { return }
+                } else { throw Failure(message: "等待条件与目标不匹配") }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        } while true
+    }
+}

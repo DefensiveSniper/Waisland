@@ -756,6 +756,8 @@ struct ApprovalBanner: View {
         case .command:     "WAI 想执行"
         case .fileChange:  "WAI 想改文件"
         case .permissions: "WAI 想要额外权限"
+        case .mcp where request.subject == "browser_click": "WAI 想打开文件选择器"
+        case .mcp where request.subject == "browser_upload": "WAI 想向网页提供文件"
         case .mcp:         request.subject.map { "WAI 想调用 \($0)" } ?? "WAI 想调用工具"
         }
     }

@@ -24,17 +24,13 @@ extension SessionCenter {
         return ended
     }
 
-    /// 跑一轮 agent turn 的通用机制（普通发送与「教我做」in-session 蒸馏共用）：
-    /// 落「用户气泡 + 空助手气泡」→ 把 `agent.reply` 的事件流渲染进助手气泡。
-    /// 调用方负责发送音效、清空输入、进 turn 前的展开/收起；本方法只管气泡与流式收尾。
-    /// `userBubble` 是展示给用户看的文字，`agentInput` 是真正发给模型的整串（可不同）。
-    /// `islandNotice` = 岛投递的通知/任务轮:只进模型上下文,不落用户气泡;正文不上屏,
-    /// 模型调 tell_user 才对用户开口,一句没说就整轮撤掉、不响铃。`userBubble` 此时只作回复的反馈归属。
-    /// `completion` 在本轮结束(含中止、流断)时带这一轮的文字回调一次。
+    /// 发起一轮对话并在结束或中止时回调一次。展示文字与模型输入分开传递。
+    /// 通知轮隐藏输入和内部正文，只展示执行步骤、交互卡、报错与 tell_user 的消息。
     func runAgentTurn(on chat: ChatSession, userBubble: String, agentInput: [AgentInputItem],
                       imagePaths: [String] = [], filePaths: [String] = [], islandNotice: Bool = false,
                       reusing reusedReply: ChatMessage? = nil,
                       adopting kernelStream: AsyncStream<AgentEvent>? = nil,
+                      panelResult: InternalRollContext.Snapshot? = nil,
                       completion: ChatSession.TurnCompletion? = nil) {
         guard !isShuttingDown, !chat.isBusy, !chat.isReconfiguring else { return }
         let isFirstSideUserTurn = chat.role == .side && !islandNotice && kernelStream == nil
@@ -117,9 +113,20 @@ extension SessionCenter {
                                        imagePaths: imagePaths, filePaths: filePaths)
         }
 
+        let context = notice ? panelResult : BrowserTools.panel?.context(for: chat)
+        if !islandNotice, kernelStream == nil, context != nil {
+            BrowserTools.panel?.roll.consumeChanges(chat.id)
+        }
         chat.streamTask = Task { [agent = chat.agent] in
             guard chat.turnGeneration == generation, !Task.isCancelled else { return }
-            let stream = kernelStream ?? agent.reply(inputItems: agentInput)
+            let stream: AsyncStream<AgentEvent>
+            if let kernelStream {
+                stream = kernelStream
+            } else if let bridge = agent as? AppServerBridge {
+                stream = bridge.reply(inputItems: agentInput, roll: context)
+            } else {
+                stream = agent.reply(inputItems: agentInput)
+            }
             let initialText: String?
             if case .text(let text)? = agentInput.first { initialText = text } else { initialText = nil }
             await consumeTurn(stream, on: chat, generation: generation, model: model,

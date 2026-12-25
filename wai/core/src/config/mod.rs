@@ -3117,7 +3117,13 @@ impl Config {
             &mut startup_warnings,
         )?;
 
-        let mcp_servers = constrain_mcp_servers(cfg.mcp_servers.clone(), mcp_servers.as_ref())
+        // 纯文本任务无人审批，在合并所有配置层后阻止启动外部连接器。
+        let configured_servers = if cfg.island_lane.as_deref() == Some("text_only") {
+            HashMap::new()
+        } else {
+            cfg.mcp_servers.clone()
+        };
+        let mcp_servers = constrain_mcp_servers(configured_servers, mcp_servers.as_ref())
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{e}")))?;
 
         let network_permission_profile = constrained_permission_profile.get().clone();

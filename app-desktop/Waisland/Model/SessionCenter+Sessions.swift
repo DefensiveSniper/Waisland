@@ -213,6 +213,8 @@ extension SessionCenter {
         let main = mainChat
         guard !main.isReconfiguring, !mainContextInFlight, !main.hasRunningBackgroundWork else { return }
         if main.isBusy { cancel(main) }
+        BrowserTools.panel?.cancelCollaboration(main.id)
+        BrowserTools.panel?.roll.forget(main.id)
         if let old = main.threadID { retireOversizedFromExtraction(old) }   // 超大旧线程不再交给内核整条抽取
         pendingMainNotices = []
         pendingMainContext = []
@@ -312,7 +314,7 @@ extension SessionCenter {
                 startSidechatWrapup(chat)
             }
             if allowHibernate, !chat.isDormant, !isForeground(chat), idle > timeout,
-               chat.draftInput.isEmpty, chat.draftAttachments.isEmpty {
+               chat.draftInput.isEmpty, chat.draftQuotes.isEmpty, chat.draftAttachments.isEmpty {
                 hibernate(chat)
             }
         }
@@ -365,6 +367,8 @@ extension SessionCenter {
     /// 关闭侧聊或科研会话:停流停进程并移出数组，科研会话写入归档标记以免重启复活；主会话不可关闭。
     func closeSession(_ chat: ChatSession) {
         guard chat.role == .side || chat.role == .research else { return }
+        BrowserTools.panel?.cancelCollaboration(chat.id)
+        BrowserTools.panel?.roll.forget(chat.id)
         if chat.role == .side {
             startSidechatWrapup(chat)
         } else if let runID = chat.researchRunID {
@@ -405,7 +409,12 @@ extension SessionCenter {
                 return
             }
             guard let url = SessionLookup.summary(forThread: threadID)?.fileURL else { return }
-            try? FileManager.default.removeItem(at: url)
+            do {
+                try ComputerStepHistory.remove(for: url)
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                NSLog("WAI deleteSideChat: %@", error.localizedDescription)
+            }
         }
     }
 
@@ -595,7 +604,7 @@ extension SessionCenter {
         return message
     }
 
-    /// rollout → 岛会话。岛投递的通知/任务轮在 `SessionStore.transcript` 解析时已滤掉(只留模型的回复)。
+    /// 恢复历史会话，通知轮的用户可见内容与执行步骤已由解析器筛选。
     static func rebuildTranscript(_ transcript: [SessionMessage]) -> [ChatMessage] {
         transcript.map(chatMessage(from:))
     }

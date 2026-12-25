@@ -89,6 +89,7 @@ enum SettingsKeys {
 
     // 快捷键 — user-rebindable combos (encoded "carbonMods:keyCode", see KeyCombo)
     static let shortcutSummon = "shortcut.summon"
+    static let shortcutCaptureRegion = "shortcut.captureRegion"
     static let shortcutCollapse = "shortcut.collapse"
     static let shortcutQuit = "shortcut.quit"
     static let shortcutNewSession = "shortcut.newSession"
@@ -127,8 +128,7 @@ enum SettingsKeys {
     static let skysightEnabled = "skysight.enabled"      // L3 被动活动记忆:观察前台 app/标题 → 被动上下文 (默认关,隐私)
     static let skysightModel = "skysight.model"          // 后台归纳用的模型;空 = 用该 Provider/内核默认
     static let skysightIntervalMinutes = "skysight.intervalMinutes" // 触发频率(分钟):10/30/45/60,默认10
-    // 后台摘要模型的独立 Provider(与对话模型分开;Key 走钥匙串 ProviderSecret.skysight*)。
-    // baseURL 留空 = 跟随内核默认(~/.wai/config.toml),不另起 provider。
+    // 后台摘要未选择独立提供商时，沿用对话模型的整套配置。
     static let skysightBaseURL = "skysight.baseURL"
     static let skysightWireApi = "skysight.wireApi"
     static let skysightFetchedModels = "skysight.fetchedModels"

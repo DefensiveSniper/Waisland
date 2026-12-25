@@ -137,6 +137,25 @@ fn http_mcp(url: &str) -> McpServerConfig {
 }
 
 #[tokio::test]
+async fn text_only_excludes_configured_mcp_servers() -> std::io::Result<()> {
+    let home = tempdir()?;
+    for lane in [Some("text_only"), None] {
+        let mut settings = ConfigToml {
+            island_lane: lane.map(str::to_owned),
+            ..Default::default()
+        };
+        settings
+            .mcp_servers
+            .insert("docs".into(), http_mcp("https://example.com/mcp"));
+        let config =
+            Config::load_from_base_config_with_overrides(settings, ConfigOverrides::default(), home.abs())
+                .await?;
+        assert_eq!(config.mcp_servers.get().contains_key("docs"), lane.is_none());
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn load_config_normalizes_relative_cwd_override() -> std::io::Result<()> {
     let expected_cwd = AbsolutePathBuf::relative_to_current_dir("nested")?;
     let codex_home = tempdir()?;

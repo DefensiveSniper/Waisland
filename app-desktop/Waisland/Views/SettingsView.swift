@@ -709,6 +709,11 @@ struct ShortcutsSettingsTab: View {
                         ShortcutManager.shared.reloadSummon()   // rebind the global hotkey
                     }
                 }
+                LabeledContent("区域截图到会话") {
+                    ShortcutRecorder(storageKey: SettingsKeys.shortcutCaptureRegion, fallback: .defaultCaptureRegion) { _ in
+                        ShortcutManager.shared.reloadCaptureRegion()
+                    }
+                }
                 LabeledContent("语音输入") {
                     StaticShortcutChip(label: KeyCombo.voiceHoldDisplay)
                 }
@@ -757,12 +762,13 @@ struct ShortcutsSettingsTab: View {
 
     private func resetShortcuts() {
         let defaults = UserDefaults.standard
-        for key in [SettingsKeys.shortcutSummon, SettingsKeys.shortcutCollapse,
+        for key in [SettingsKeys.shortcutSummon, SettingsKeys.shortcutCaptureRegion, SettingsKeys.shortcutCollapse,
                     SettingsKeys.shortcutQuit, SettingsKeys.shortcutNewSession,
                     SettingsKeys.shortcutCloseSession] {
             defaults.removeObject(forKey: key)   // absent → recorders fall back to defaults
         }
         ShortcutManager.shared.reloadSummon()    // re-register the global hotkey at its default
+        ShortcutManager.shared.reloadCaptureRegion()
     }
 }
 

@@ -64,7 +64,7 @@ pub(super) async fn unarchive_thread(
         message: format!("failed to unarchive thread: {err}"),
     })?;
     let restored_path = dest_dir.join(&file_name);
-    std::fs::rename(&canonical_archived_path, &restored_path).map_err(|err| {
+    super::helpers::move_rollout(&canonical_archived_path, restored_path.as_path()).map_err(|err| {
         ThreadStoreError::Internal {
             message: format!("failed to unarchive thread: {err}"),
         }
@@ -123,6 +123,7 @@ mod tests {
         let thread_id = ThreadId::from_string(&uuid.to_string()).expect("valid thread id");
         let archived_path = write_archived_session_file(home.path(), "2025-01-03T13-00-00", uuid)
             .expect("archived session file");
+        std::fs::create_dir(archived_path.with_extension("computer")).expect("steps");
 
         let thread = store
             .unarchive_thread(ArchiveThreadParams { thread_id })
@@ -135,6 +136,8 @@ mod tests {
             .join("sessions/2025/01/03")
             .join(archived_path.file_name().expect("file name"));
         assert!(restored_path.exists());
+        assert!(restored_path.with_extension("computer").is_dir());
+        assert!(!archived_path.with_extension("computer").exists());
         assert_eq!(thread.thread_id, thread_id);
         assert_eq!(thread.rollout_path, Some(restored_path));
         assert_eq!(thread.archived_at, None);

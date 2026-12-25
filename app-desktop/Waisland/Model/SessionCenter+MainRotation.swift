@@ -24,6 +24,7 @@ extension SessionCenter {
         guard DisplayWake.isAwake else { return }   // 合盖时的短暂唤醒里不发请求,开盖后下一分钟再换
         let main = mainChat
         guard !schedulingPaused, !mainContextInFlight, main.isIdle, !main.isDormant, !main.hasRunningBackgroundWork else { return }
+        guard BrowserTools.panel?.roll.waits.values.contains(where: { $0.chat == main.id }) != true else { return }
         if finishPendingMainRotation() { return }
         // 交接还没被一轮收下:等用户开口(或下一条通知轮)带过去,不再换线程
         if MainThreadHistory.pendingHandoff != nil { deliverMainHandoff(); return }

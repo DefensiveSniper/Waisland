@@ -24,6 +24,26 @@ final class DesktopToolDispatcher {
         if let outcome = await TerminalTools.call(name, args, island: island, caller: caller) { return outcome }
         if let outcome = await SpaceTools.call(name, args) { return outcome }
         switch name {
+        case "internal_file_check":
+            guard expectedRole != nil, let caller, let panel = BrowserTools.panel,
+                  let paths = args["paths"] as? [String] else { return .fail("文件核对所需的会话已失效。") }
+            return panel.roll.checks.checkFiles(paths, for: caller, panel: panel)
+        case "internal_context":
+            guard let caller, let snapshot = BrowserTools.panel?.context(for: caller, target: str("target")) else {
+                return .done("当前会话没有相关操作。")
+            }
+            return .done(snapshot.application + "\n" + snapshot.untrusted)
+        case "internal_watch":
+            guard expectedRole != nil, let caller, let island, let panel = BrowserTools.panel,
+                  [.main, .side, .research].contains(caller.role) else { return .fail("需要有效的桌面会话。") }
+            return await panel.watch(args: args, chat: caller, center: island.center, permission: permission)
+        case "internal_unwatch":
+            guard let caller, let id = str("id"), let roll = BrowserTools.panel?.roll,
+                  let wait = roll.waits.values.first(where: { $0.chat == caller.id && $0.id.uuidString == id }) else {
+                return .fail("该会话没有这项等待。")
+            }
+            roll.stop(tab: wait.tab)
+            return .done("已停止等待。")
         case "wiki_search":
             let q = (str("query") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else { return .fail("query 不能为空。") }

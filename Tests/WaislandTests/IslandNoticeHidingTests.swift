@@ -1,7 +1,7 @@
 import XCTest
 @testable import Waisland
 
-/// 岛投给主会话的通知/任务轮只进模型上下文:resume 与设置页会话详情都不把它放回屏幕。
+/// 历史恢复时分开处理通知的内部内容、工具步骤和用户消息。
 final class IslandNoticeHidingTests: XCTestCase {
 
     private let notice = """
@@ -53,7 +53,36 @@ final class IslandNoticeHidingTests: XCTestCase {
         ])
     }
 
-    /// 通知轮:正文不上屏,只留 tell_user 的话;一句没说的整轮不出现。
+    func testNoticeScreenshotRequiresVisibleReply() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("rollout.jsonl")
+        let dir = ComputerStepHistory.directory(for: url)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var lines = [#"{"type":"session_meta","payload":{"id":"t"}}"#]
+        for turn in ["silent", "spoken", "last"] {
+            lines += [
+                #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"\#(turn)"}}"#,
+                #"{"type":"event_msg","payload":{"type":"user_message","message":"<island_notice body=\"hidden\">内部</island_notice>"}}"#,
+                #"{"type":"response_item","payload":{"type":"function_call","name":"computer","call_id":"call","arguments":"{}"}}"#
+            ]
+            let row = #"{"kind":"step","thread":"t","stepId":"step","ownerId":"call","action":"get_app_state","ok":true,"input":"{}","output":"tree","completedAtMs":1000,"durationMs":42,"inlineImage":true,"imagePath":"\#(turn).jpg"}"#
+            try row.write(to: dir.appendingPathComponent(turn + ".steps"), atomically: true, encoding: .utf8)
+            try Data().write(to: dir.appendingPathComponent(turn + ".jpg"))
+            if turn == "spoken" {
+                lines.append(#"{"type":"response_item","payload":{"type":"function_call","name":"tell_user","call_id":"say","arguments":"{\"text\":\"已完成\"}"}}"#)
+            }
+            lines.append(#"{"type":"event_msg","payload":{"type":"task_complete"}}"#)
+        }
+        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        let messages = SessionStore.transcript(of: url)
+        XCTAssertEqual(messages.map(\.text), ["", "已完成", ""])
+        XCTAssertEqual(messages.map(\.imagePaths), [[], [dir.appendingPathComponent("spoken.jpg").path], []])
+        XCTAssertEqual(messages.map(\.turnID), ["silent", "spoken", "last"])
+        XCTAssertEqual(messages.first?.steps.first?.output, "tree")
+    }
+
+    /// 通知轮只显示工具步骤和 tell_user 送达的文字。
     func testHiddenBodyTurnsShowOnlyToldText() throws {
         func line(_ type: String, _ payload: [String: Any]) -> String {
             let obj: [String: Any] = ["timestamp": "2026-12-02T08:00:00.000Z", "type": type, "payload": payload]
@@ -79,8 +108,13 @@ final class IslandNoticeHidingTests: XCTestCase {
             line("event_msg", ["type": "task_complete"]),
             line("event_msg", ["type": "task_started", "turn_id": "c"]),
             line("event_msg", ["type": "user_message", "message": silent]),
+            line("response_item", ["type": "reasoning", "content": [["text": "内部"]]]),
             line("event_msg", ["type": "agent_message", "message": "知道了。"]),
             call("c3", "remember", ["key": "k", "value": "v"]),
+            line("event_msg", ["type": "task_complete"]),
+            line("event_msg", ["type": "task_started", "turn_id": "d"]),
+            line("event_msg", ["type": "user_message", "message": silent]),
+            line("response_item", ["type": "reasoning", "content": [["text": "内部"]]]),
             line("event_msg", ["type": "task_complete"]),
         ]
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("notice-\(UUID().uuidString).jsonl")
@@ -89,7 +123,8 @@ final class IslandNoticeHidingTests: XCTestCase {
 
         let messages = SessionStore.transcript(of: url)
         XCTAssertEqual(messages.map { "\($0.role):\($0.text)" },
-                       ["user:你好", "assistant:你好呀", "assistant:工单 t1 的报告写好了。"])
-        XCTAssertEqual(messages.last?.steps.map(\.id), ["c1"], "tell_user 不出步骤行,同轮的其它步骤留着")
+                       ["user:你好", "assistant:你好呀", "assistant:工单 t1 的报告写好了。", "assistant:"])
+        XCTAssertEqual(messages.suffix(2).map { $0.steps.map(\.id) }, [["c1"], ["c3"]])
+        XCTAssertNil(messages.last?.feedbackIntent)
     }
 }

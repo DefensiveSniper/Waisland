@@ -64,6 +64,7 @@ final class SpaceWebView: WKWebView {
     let spaceID: String
     let folder: URL
     private let bridge: SpaceBridge
+    private nonisolated(unsafe) var inputMonitor: Any?
     private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
 
     /// 最近一次载入以来的报错与 wai.fetch 失败(space_inspect 回给 WAI)
@@ -92,6 +93,15 @@ final class SpaceWebView: WKWebView {
         content.addScriptMessageHandler(WeakReplyHandler(bridge), contentWorld: .page, name: "wai")
         super.init(frame: .zero, configuration: configuration)
         bridge.webView = self
+        // 空间脚本可自行写状态，只有能对应到本窗口原生输入的成功保存才属于人工操作。
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            guard let self, let window = self.window, window.isKeyWindow, event.window === window,
+                  let content = window.contentView else { return event }
+            let target = event.type == .keyDown ? window.firstResponder as? NSView
+                : content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+            if target === self || target?.isDescendant(of: self) == true { self.bridge.lastInput = .now }
+            return event
+        }
         navigationDelegate = bridge
         uiDelegate = bridge
         isInspectable = true
@@ -109,6 +119,7 @@ final class SpaceWebView: WKWebView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
         if let obs = themeObserver {
             NotificationCenter.default.removeObserver(obs)
         }
@@ -246,6 +257,7 @@ final class SpaceFiles: NSObject, WKURLSchemeHandler {
 /// `window.wai` 的原生一侧,外加导航与报错。消息只认这个空间自己主框架发来的;限制都在这里做,不靠注入脚本自查。
 @MainActor
 final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate {
+    var lastInput: ContinuousClock.Instant?
     let spaceID: String
     let folder: URL
     weak var webView: WKWebView?
@@ -331,7 +343,9 @@ final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
             guard !key.isEmpty else { return replyHandler(nil, "key 不能为空") }
             let raw = body["value"] as? String
             let url = stateURL
-            ioQueue.async {
+            let manual = lastInput.map { $0.duration(to: .now) < .seconds(2) } == true
+            lastInput = nil
+            ioQueue.async { [weak self] in
                 var state = Self.loadState(at: url)
                 if let raw,
                    let value = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: [.fragmentsAllowed]),
@@ -342,7 +356,10 @@ final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
                 }
                 do {
                     try Self.saveState(state, to: url)
-                    DispatchQueue.main.async { replyHandler(true, nil) }
+                    DispatchQueue.main.async { [weak self] in
+                        if manual { self?.recordChange("保存状态") }
+                        replyHandler(true, nil)
+                    }
                 } catch {
                     let message = error.localizedDescription
                     DispatchQueue.main.async { replyHandler(nil, message) }
@@ -388,6 +405,13 @@ final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
     }
 
     /// 弹系统选文件框,选中的复制进 `files/`,回相对路径。弹框本身就是用户确认。
+    private func recordChange(_ action: String) {
+        guard let panel = BrowserTools.panel, panel.activeScope == .shared,
+              let viewer = panel.roll.viewer(in: .shared) else { return }
+        panel.roll.changed(.space(spaceID), tab: nil, viewer: viewer, action: .state,
+                           summary: "用户在空间 space-\(spaceID) \(action)")
+    }
+
     private func importFiles(types: [String], reply: @escaping (Any?, String?) -> Void) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
@@ -397,11 +421,11 @@ final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
         if !kinds.isEmpty { panel.allowedContentTypes = kinds }
         let folder = folder
         let ioQueue = ioQueue
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK else { return reply([String](), nil) }
             let urls = panel.urls
             let target = folder.appendingPathComponent("files", isDirectory: true)
-            ioQueue.async {
+            ioQueue.async { [weak self] in
                 try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
                 var paths: [String] = []
                 for source in urls {
@@ -413,7 +437,11 @@ final class SpaceBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
                         continue
                     }
                 }
-                DispatchQueue.main.async { reply(paths, nil) }
+                let imported = paths
+                DispatchQueue.main.async { [weak self] in
+                    if !imported.isEmpty { self?.recordChange("导入文件") }
+                    reply(imported, nil)
+                }
             }
         }
         if let window = webView?.window, window.isVisible {

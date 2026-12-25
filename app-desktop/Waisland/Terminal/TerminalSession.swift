@@ -30,6 +30,7 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
     let reply = PageReply()
     weak var replySurface: SurfaceState?
 
+    var onCommandRecord: ((TerminalRecorder.CommandRecord) -> Void)?
     var onCwdChange: ((URL) -> Void)?
     var onStateChange: (() -> Void)?
 
@@ -168,6 +169,7 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
         recorder.onRecord = { [weak self] record in
             guard let self else { return }
             self.lastCommand = record
+            self.onCommandRecord?(record)
             self.logHandle?.appendCommand(record)
             self.onStateChange?()
         }
@@ -189,7 +191,7 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
         let rect = CGRect(x: max(12, bounds.midX - 60), y: max(12, bounds.midY - 20), width: 120, height: 24)
         reply.documentSelected(PageReply.Anchor(target: .text(selected), first: rect, last: rect))
         if let surface = replySurface {
-            reply.open(target: PageReply.defaultTarget(surface))
+            reply.open(target: PageReply.defaultTarget(surface), source: replySourceLine())
         }
     }
 
@@ -324,6 +326,7 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
     var hasMarks: Bool { recorder.hasSeenMarks }
 
     var userIsActive: Bool {
+        if userTouchedLine && lineGoesToShell { return true }
         if recorder.hasSeenMarks, recorder.hasUncommittedUserInput { return true }
         return Date().timeIntervalSince(lastUserInputAt) < 3.0
     }
@@ -356,14 +359,14 @@ final class TerminalSession: NSObject, ObservableObject, TerminalViewDelegate, L
     }
 
     func currentCwdResolved() -> URL {
-        if let marked = recorder.cwd, !marked.isEmpty {
-            return URL(fileURLWithPath: marked)
-        }
-        let pid = activePID()
-        if pid > 1, let path = Self.processCwd(pid: pid) {
-            return URL(fileURLWithPath: path)
-        }
-        return cwd
+        localShellDirectory ?? cwd
+    }
+
+    /// 从本地 shell 进程取实际目录，终端输出里的路径可能来自远端主机。
+    var localShellDirectory: URL? {
+        guard let process, process.running, !isExited, !tornDown, process.shellPid > 1,
+              let path = Self.processCwd(pid: process.shellPid), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     }
 
     func currentCommandOutput(maxLines: Int = 120) -> String? {

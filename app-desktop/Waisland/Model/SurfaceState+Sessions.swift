@@ -7,10 +7,10 @@ extension SurfaceState {
 
     // MARK: - 新建 / 切换
 
-    /// 「新建」= 开一条侧聊(主会话永不清空)。当前已是一条空白侧聊时原地复用,只清草稿。
+    /// 空白侧聊可以原地复用，已有文字、附件或注释的草稿仍保留在原会话。
     func newConversation() {
         guard !isReconfiguringAgent else { return }
-        if selectedChat.role == .side, selectedChat.isIdle, selectedChat.messages.isEmpty {
+        if selectedChat.role == .side, selectedChat.isIdle, selectedChat.messages.isEmpty, !hasMessage {
             clearComposer()
             return
         }
@@ -49,11 +49,13 @@ extension SurfaceState {
         slashClose()
         let previous = selectedChat
         previous.draftInput = input
+        previous.draftQuotes = replyQuotes
         previous.draftAttachments = attachments
         previous.draftComposerExtraHeight = composerExtraHeight
         SessionReadMarks.markViewed(previous.threadID)   // 切走前它一直被看着
 
         input = chat.draftInput
+        replyQuotes = chat.draftQuotes
         attachments = chat.draftAttachments
         composerExtraHeight = chat.draftComposerExtraHeight
         chat.unread = false

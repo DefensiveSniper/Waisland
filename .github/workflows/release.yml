@@ -1,0 +1,139 @@
+# 推送 v1.2.3 形式的 tag:编译、签名并发布 GitHub Release。
+# 手动运行:同样编译签名,只把安装包留作运行产物,供试装。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  # 发布专用证书,由 tools/make-release-cert.sh 生成。换证书会让用户重新授权,所以核对指纹。
+  WAISLAND_SIGN_ID: Waisland Release Signing
+  SIGN_CERT_SHA1: ${{ vars.WAISLAND_SIGN_CERT_SHA1 }}
+
+jobs:
+  macos:
+    runs-on: xcode-27
+    timeout-minutes: 300
+    permissions:
+      # 读取草稿 Release 里的浏览器内核、创建 Release 都要写权限
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 检查版本号与配置
+        env:
+          BUNDLE_ID: ${{ vars.WAISLAND_BUNDLE_ID }}
+          HAS_CERT: ${{ secrets.WAISLAND_SIGN_P12 != '' && secrets.WAISLAND_SIGN_P12_PASSWORD != '' }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag 要写成 v1.2.3"; exit 1; }
+            echo "WAI_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "ZIP=WAI-$GITHUB_REF_NAME-macos-arm64.zip" >> "$GITHUB_ENV"
+          else
+            echo "ZIP=WAI-test-macos-arm64.zip" >> "$GITHUB_ENV"
+          fi
+          [ -n "$BUNDLE_ID" ] || { echo "::error::缺仓库变量 WAISLAND_BUNDLE_ID"; exit 1; }
+          [ -n "$SIGN_CERT_SHA1" ] || { echo "::error::缺仓库变量 WAISLAND_SIGN_CERT_SHA1"; exit 1; }
+          [ "$HAS_CERT" = true ] || { echo "::error::缺 WAISLAND_SIGN_P12 或 WAISLAND_SIGN_P12_PASSWORD"; exit 1; }
+          echo "WAISLAND_BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+
+      # 原包放在本仓库的草稿 Release 里,只有协作者能看到;按 fetch-cef.sh 里的 SHA-256 找
+      - name: 取浏览器内核
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(sed -n 's/^SHA256="\(.*\)"$/\1/p' tools/fetch-cef.sh)"
+          asset="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.draft) | .assets[] | select(.digest == \"sha256:$sha\") | .id][0] // empty")"
+          [ -n "$asset" ] || { echo "::error::草稿 Release 里没有 SHA-256 为 $sha 的浏览器内核"; exit 1; }
+          gh api -H "Accept: application/octet-stream" \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/cef.tar.bz2"
+          CEF_ARCHIVE="$RUNNER_TEMP/cef.tar.bz2" tools/fetch-cef.sh
+
+      # 仓库里的 cargo 配置指向国内镜像,runner 直连 crates.io
+      - name: 编译内核
+        working-directory: wai
+        run: |
+          printf '[net]\ngit-fetch-with-cli = true\n' > .cargo/config.toml
+          rustup toolchain install
+          cargo build --release --locked -p wai-app-server
+
+      - name: 导入签名证书
+        env:
+          P12: ${{ secrets.WAISLAND_SIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.WAISLAND_SIGN_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          pw="$(openssl rand -hex 16)"
+          printf '%s' "$P12" | base64 -D > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$pw" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pw" "$keychain"
+          security import "$RUNNER_TEMP/sign.p12" -f pkcs12 -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+
+      - name: 编译应用并签名
+        run: ./build-app.sh
+
+      # build-app.sh 缺内核、缺浏览器、缺证书时只告警,发布时一律算失败
+      - name: 检查安装包
+        run: |
+          app=build/WAI.app
+          for f in MacOS/WAI Helpers/wai-app-server Helpers/wai-hook \
+                   "Frameworks/Chromium Embedded Framework.framework"; do
+            [ -e "$app/Contents/$f" ] || { echo "::error::安装包缺 $f"; exit 1; }
+          done
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for f in "$app" "$app/Contents/Helpers/wai-app-server" "$app/Contents/Helpers/wai-hook"; do
+            codesign -d -r- "$f" 2>&1 | grep -qF "certificate leaf = H\"$SIGN_CERT_SHA1\"" ||
+              { echo "::error::$f 不是用固定的发布证书签的"; exit 1; }
+          done
+          for f in "$app/Contents/MacOS/WAI" "$app/Contents/Helpers/"*; do
+            if otool -L "$f" | tail -n +2 | grep -E '/opt/homebrew|/usr/local|/Users/'; then
+              echo "::error::$f 依赖了构建机上的库"; exit 1
+            fi
+          done
+
+      - name: 打包
+        run: |
+          ditto -c -k --keepParent build/WAI.app "$ZIP"
+          shasum -a 256 "$ZIP" | tee "$ZIP.sha256"
+
+      - name: 保存试装包
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: WAI-test
+          path: ${{ env.ZIP }}*
+          retention-days: 7
+
+      # 说明取自 tag 所指提交的正文,后面接安装步骤
+      - name: 发布 Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { git log -1 --format=%b; echo; cat .github/release-install.md; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --verify-tag \
+            --title "Waisland $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: 删除签名钥匙串
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

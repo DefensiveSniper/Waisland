@@ -1,11 +1,45 @@
 import AppKit
 import SwiftUI
 
-/// 选中会话里的文字后「回复」:引用的格式、选区上方的浮动按钮、输入框上的引用条、气泡里的引用块。
+/// 选中会话里的文字后「引用」:引用的格式、选区上方的浮动按钮、输入框上的引用条、气泡里的引用块。
 ///
 /// 发出去的是普通 Markdown 引用 —— 引用逐行加「> 」,空一行接正文。模型读得懂;
 /// 气泡按同一格式拆回「引用 + 正文」,历史会话从记录里还原也是同一串,不用另存字段。
-enum ReplyQuote {
+struct ReplyQuote: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+    var note = ""
+    var image: URL?
+    var source = ""
+    var label = ""
+    var includesSource = true
+
+    var content: String {
+        let location = [includesSource ? source : "", label].filter { !$0.isEmpty }.joined(separator: " ")
+        return [text, location].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// 框选图按引用顺序排在普通附件前，图号只对有图的引用递增。
+    static func compose(_ quotes: [ReplyQuote], body: String) -> String {
+        guard !quotes.isEmpty else { return body }
+        var imageIndex = 0
+        var blocks = quotes.enumerated().map { index, item in
+            var title = quotes.count > 1 ? "引用 \(index + 1)" : ""
+            if item.image != nil {
+                imageIndex += 1
+                title += title.isEmpty ? "附图 \(imageIndex)" : "（附图 \(imageIndex)）"
+            }
+            let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let quote = compose(quote: item.content, body: note)
+            return (title.isEmpty ? "" : title + "\n") + quote.trimmingCharacters(in: .newlines)
+        }
+        if !body.isEmpty {
+            let label = quotes.count > 1 || !quotes[0].note.isEmpty ? "补充说明\n" : ""
+            blocks.append(label + body)
+        }
+        return blocks.joined(separator: "\n\n")
+    }
+
     static func compose(quote: String, body: String) -> String {
         let quoted = quote.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.isEmpty ? ">" : "> " + $0 }
@@ -39,10 +73,24 @@ private struct QuoteReplyTargetKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// 会话正文里选中文字后「回复」交给谁;nil(岛、右侧预览、放大查看)时不弹按钮。
+    /// 会话正文里选中文字后「引用」交给谁;nil(岛、右侧预览、放大查看)时不弹按钮。
     var quoteReplyTarget: SurfaceState? {
         get { self[QuoteReplyTargetKey.self] }
         set { self[QuoteReplyTargetKey.self] = newValue }
+    }
+}
+
+extension SelectableMarkdownTextView {
+    var availableQuoteTranscript: TranscriptContainerNSView? {
+        guard quoteReplyTarget != nil else { return nil }
+        var ancestor = superview
+        while let view = ancestor {
+            if let transcript = view as? TranscriptContainerNSView {
+                return transcript.isEditingSelection ? nil : transcript
+            }
+            ancestor = view.superview
+        }
+        return nil
     }
 }
 
@@ -68,8 +116,9 @@ final class SelectionReplyPopup {
     /// 选区定下来后调:选中了文字、且这段正文有回复去处就弹出(或挪到新位置);
     /// 这段正文的选区没了就收起。
     func refresh(for textView: SelectableMarkdownTextView) {
-        guard textView.quoteReplyTarget != nil, let window = textView.window,
-              window.firstResponder === textView, !Self.selectedText(in: textView).isEmpty else {
+        guard let window = textView.window,
+              window.firstResponder === textView, !Self.selectedText(in: textView).isEmpty,
+              textView.availableQuoteTranscript != nil else {
             if owner === textView { hide() }
             return
         }
@@ -155,15 +204,18 @@ final class SelectionReplyPopup {
                                             queue: .main, using: close))
     }
 
-    /// 放在选区第一行的正上方、横向居中;上方放不下(选区贴着可视区顶)就放到最后一行下方。
+    private func selectionRects(in textView: SelectableMarkdownTextView) -> (first: NSRect, last: NSRect)? {
+        let range = textView.selectedRange()
+        guard range.length > 0 else { return nil }
+        let first = textView.firstRect(forCharacterRange: range, actualRange: nil)
+        let last = textView.firstRect(forCharacterRange: NSRange(location: NSMaxRange(range) - 1, length: 1),
+                                      actualRange: nil)
+        return (first, last)
+    }
+
     private func position() {
         guard let textView = owner, let window = textView.window, let panel else { return }
-        let range = textView.selectedRange()
-        guard range.length > 0 else { return hide() }
-        var actual = NSRange()
-        let first = textView.firstRect(forCharacterRange: range, actualRange: &actual)
-        let last = textView.firstRect(forCharacterRange: NSRange(location: NSMaxRange(range) - 1, length: 1),
-                                      actualRange: &actual)
+        guard let (first, last) = selectionRects(in: textView) else { return hide() }
         let visible: NSRect = {
             if let clip = textView.enclosingScrollView?.contentView {
                 return window.convertToScreen(clip.convert(clip.bounds, to: nil))
@@ -182,23 +234,24 @@ final class SelectionReplyPopup {
         panel.alphaValue = onScreen ? 1 : 0
     }
 
-    /// 点了回复:引用交给输入框,收起选区,光标落进输入框
     func reply(from source: SelectableMarkdownTextView? = nil) {
-        guard let textView = source ?? owner, let target = textView.quoteReplyTarget else { return hide() }
+        guard let textView = source ?? owner, let surface = textView.quoteReplyTarget,
+              let window = textView.window, let (first, last) = selectionRects(in: textView),
+              let transcript = textView.availableQuoteTranscript else { return hide() }
         let text = Self.selectedText(in: textView)
-        let window = textView.window
         hide()
         guard !text.isEmpty else { return }
-        target.startReply(quoting: text)
-        textView.collapseSelection()
-        if let window, let composer = window.contentView?.firstEditableComposer() {
-            window.makeFirstResponder(composer)
-            composer.setSelectedRange(NSRange(location: (composer.string as NSString).length, length: 0))
-        }
+        let overlay = transcript.selectionEditor(for: surface)
+        let anchor = PageReply.Anchor(target: .text(text),
+                                      first: overlay.convert(window.convertFromScreen(first), from: nil),
+                                      last: overlay.convert(window.convertFromScreen(last), from: nil))
+        textView.keepSelection(for: overlay.reply)
+        overlay.reply.documentSelected(anchor)
+        overlay.reply.open(target: PageReply.defaultTarget(surface), source: "")
     }
 }
 
-private extension NSView {
+extension NSView {
     /// 窗口里的输入框(可编辑、显示着的那个)
     func firstEditableComposer() -> SubmittableTextView? {
         if let field = self as? SubmittableTextView, field.isEditable, !field.isHiddenOrHasHiddenAncestor {
@@ -217,11 +270,11 @@ private final class ReplyPopupButton: NSView {
     private let action: () -> Void
     private var hovering = false { didSet { needsDisplay = true } }
     private var pressed = false { didSet { needsDisplay = true } }
-    private let title = NSAttributedString(string: "回复", attributes: [
+    private let title = NSAttributedString(string: "引用", attributes: [
         .font: NSFont.systemFont(ofSize: 12, weight: .medium),
         .foregroundColor: NSColor.white.withAlphaComponent(0.92),
     ])
-    private let icon: NSImage? = NSImage(systemSymbolName: "arrowshape.turn.up.left", accessibilityDescription: "回复")?
+    private let icon: NSImage? = NSImage(systemSymbolName: "arrowshape.turn.up.left", accessibilityDescription: "引用")?
         .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(hierarchicalColor: .white)))
 

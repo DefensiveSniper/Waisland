@@ -15,8 +15,10 @@ class SurfaceState: ObservableObject {
     }
 
     @Published var input: String = ""
-    /// 在会话里选中文字点了「回复」、还没发出去的引用;发送时以 Markdown 引用放在正文前
-    @Published var replyQuote: String?
+    @Published var replyQuotes: [ReplyQuote] = []
+    var hasMessage: Bool {
+        !replyQuotes.isEmpty || !attachments.isEmpty || !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
     /// Files/images staged in the composer (shown as thumbnails), sent on submit.
     @Published var attachments: [Attachment] = []
     /// Slash 面板与 `/resume` 会话选择器共享一个互斥状态，切换时不会经过无覆盖层的中间态。
@@ -407,7 +409,7 @@ class SurfaceState: ObservableObject {
     func attachDocument() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.canChooseFiles = true
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
@@ -415,15 +417,30 @@ class SurfaceState: ObservableObject {
     }
 
     /// `freshPaste`:这些文件是刚为本次输入生成的(粘贴、Appshot),发送前移除即删。
-    func attach(urls: [URL], freshPaste: Bool = false) {
-        for url in urls where !attachments.contains(where: { $0.url == url }) {
-            attachments.append(Attachment(url: url, isFreshPaste: freshPaste))
-        }
+    func attach(urls: [URL], freshPaste: Bool = false, batch: Attachment.Batch? = nil) {
+        appendAttachments(urls.map { Attachment(url: $0, isFreshPaste: freshPaste, batch: batch) })
         reveal()
     }
 
+    private func appendAttachments(_ items: [Attachment]) {
+        var paths = Set(attachments.map { $0.url.path })
+        let additions = items.filter { paths.insert($0.url.path).inserted }
+        if !additions.isEmpty { attachments += additions }
+    }
+
+    /// 菜单展开期间可能切会话或撤掉附件。只移动仍在原草稿中的这一批，保留截图文件。
+    func moveAttachments(_ batch: Attachment.Batch, to target: ChatSession) {
+        guard target !== selectedChat, center.chatSessions.contains(where: { $0 === target }) else { return }
+        let moving = attachments.filter { $0.batch == batch }
+        guard !moving.isEmpty else { return }
+        attachments.removeAll { $0.batch == batch }
+        switchTo(target)
+        appendAttachments(moving)
+    }
+
     func removeAttachment(_ attachment: Attachment) {
-        attachments.removeAll { $0.id == attachment.id }
+        guard let index = attachments.firstIndex(where: { $0.id == attachment.id }) else { return }
+        attachments.remove(at: index)
         // 粘贴出来、还没发出去就被移除的图,没有任何消息引用它,顺手删掉。
         // 只认本次粘贴生成的:从访达拖回来的旧图可能还被已发消息引用。
         if attachment.isFreshPaste {
@@ -479,15 +496,19 @@ class SurfaceState: ObservableObject {
             performSubmittedSlash(spec)
             return
         }
+        sendDraft()
+    }
+
+    /// 选区气泡直接提交消息，只有在主输入框提交时才解析斜杠命令。
+    func sendDraft() {
+        guard !isReconfiguringAgent, hasMessage, selectedChat.isIdle || selectedChat.canSteer else { return }
         let typed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attached = attachments
-        guard !typed.isEmpty || !attached.isEmpty else { return }
-        let text = replyQuote.map { ReplyQuote.compose(quote: $0, body: typed) } ?? typed
-        guard selectedChat.isIdle || selectedChat.canSteer else { return }
+        let attached = replyQuotes.compactMap { $0.image.map { Attachment(url: $0, isFreshPaste: true) } } + attachments
+        let text = ReplyQuote.compose(replyQuotes, body: typed)
         SoundPlayer.shared.play(.submit)   // 8-bit input-confirm blip
 
         input = ""
-        replyQuote = nil
+        replyQuotes = []
         composerExtraHeight = 0          // 清空输入 → 窗口回到单行基准高度
         attachments = []
         // 回答中发送:只插进当前轮;岛不收起,用户还在看它干活。
@@ -503,9 +524,11 @@ class SurfaceState: ObservableObject {
                             imagePaths: payload.imagePaths, filePaths: payload.filePaths)
     }
 
-    /// 会话里选中文字点了「回复」:引用挂到输入框上方,发送时带上
-    func startReply(quoting text: String) {
-        replyQuote = text
+    func removeQuote(id: ReplyQuote.ID) {
+        guard let index = replyQuotes.firstIndex(where: { $0.id == id }) else { return }
+        if let image = replyQuotes.remove(at: index).image {
+            try? FileManager.default.removeItem(at: image)
+        }
     }
 
     /// 点未送达的草稿:撤回输入框改(附件一并回到暂存区)。
@@ -536,6 +559,7 @@ class SurfaceState: ObservableObject {
     /// 清空输入框草稿(主会话被重置时)。
     func clearComposer() {
         input = ""
+        replyQuotes = []
         attachments = []
         composerExtraHeight = 0
     }
@@ -544,6 +568,7 @@ class SurfaceState: ObservableObject {
     func showMainAfterClose() {
         let next = center.mainChat
         input = next.draftInput
+        replyQuotes = next.draftQuotes
         attachments = next.draftAttachments
         composerExtraHeight = next.draftComposerExtraHeight
         next.unread = false

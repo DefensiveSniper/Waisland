@@ -20,6 +20,26 @@
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>发送给 WAI</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>sendFilesToWAI</string>
+            <key>NSPortName</key>
+            <string>WAI</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.file-url</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+    </array>
     <!-- Background agent: no Dock icon, no menu bar. -->
     <key>LSUIElement</key>
     <true/>

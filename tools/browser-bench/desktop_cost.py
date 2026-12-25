@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import statistics
 import time
 
@@ -17,7 +18,7 @@ SCENARIOS = [
     ("short", "arrow", "snapshot", {}),
     ("receipt", "arrow", "press", {"key":"Home", "snapshot":False}),
     ("key", "arrow", "press", {"key":"Home", "snapshot":True}),
-    ("click", "switcher", "click", {"ref":"e1", "snapshot":True}),
+    ("click", "switcher", "click", {"snapshot":True}),
     ("gallery", "gallery", "snapshot", {}),
     ("truncated", "many", "snapshot", {}),
     ("full", "many", "snapshot", {"max_chars":90000}),
@@ -42,21 +43,26 @@ def sample(host, method, args):
     body = text.partition("\n\n")[2]
     if args.get("snapshot", True) != ("RootWebArea" in body):
         raise ValueError(f"unexpected snapshot from {method}")
+    body = re.sub(r"\[ref=e\d+\]", "[ref]", body)
     return dict(ms=ms, chars=len(body), sha256=hashlib.sha256(body.encode()).hexdigest(),
                 state=feedback.get("snapshot"))
 
 
 def measure(hosts, origin, page, method, args, orders, block_size=1):
-    for host in hosts.values():
-        call(host, "navigate", {"tab":"t1", "url":origin + "/" + page})
+    options = {}
+    for arm, host in hosts.items():
+        body, _, _ = call(host, "navigate", {"tab":"t1", "url":origin + "/" + page})
+        options[arm] = dict(args)
+        if method == "click":
+            options[arm]["ref"] = re.search(r"ref=(e\d+)", body)[1]
         for _ in range(3):
-            sample(host, method, args)
+            sample(host, method, options[arm])
     pairs = []
     for order in orders:
         block = [{} for _ in range(block_size)]
         for arm in order:
             for pair in block:
-                pair[arm] = sample(hosts[arm], method, args)
+                pair[arm] = sample(hosts[arm], method, options[arm])
         for pair in block:
             if pair["A"]["sha256"] != pair["B"]["sha256"]:
                 raise ValueError(f"{page} snapshot differs in pair {len(pairs) + 1}")

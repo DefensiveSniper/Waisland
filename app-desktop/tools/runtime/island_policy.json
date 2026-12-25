@@ -82,23 +82,30 @@
     "teach_mode"
   ],
   "interactiveOnly": [
+    "internal_context",
+    "internal_watch",
+    "internal_unwatch",
     "space_delete",
     "wiki_withdraw"
   ],
   "ownConfirmation": [
     "credential_request",
     "credential_save",
+    "internal_watch",
     "browser_click",
     "browser_fill",
+    "browser_upload",
     "browser_press"
   ],
   "serialReads": [
     "tell_user",
     "ticket_read",
+    "browser_wait",
     "browser_screenshot",
     "space_inspect"
   ],
   "internalTools": {
-    "credential_use_confirm": "credential_request"
+    "credential_use_confirm": "credential_request",
+    "internal_file_check": "internal_context"
   }
 }

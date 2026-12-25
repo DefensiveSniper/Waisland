@@ -224,7 +224,11 @@ where
         let Some(path) = config_path_for_layer(layer, config_toml_file) else {
             continue;
         };
-        let contents = match tokio::fs::read_to_string(&path).await {
+        let source = match crate::desktop_user_config(&path).await {
+            Some(result) => result,
+            None => tokio::fs::read_to_string(&path).await,
+        };
+        let contents = match source {
             Ok(contents) => contents,
             Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
             Err(err) => {
@@ -309,7 +313,7 @@ pub fn format_config_error(error: &ConfigError, contents: &str) -> String {
 }
 
 pub fn format_config_error_with_source(error: &ConfigError) -> String {
-    match std::fs::read_to_string(&error.path) {
+    match crate::read_user_config(&error.path) {
         Ok(contents) => format_config_error(error, &contents),
         Err(_) => format_config_error(error, ""),
     }

@@ -20,23 +20,40 @@ struct TranscriptLinkRouter: Equatable {
             openWikiPage(page)
             return true
         }
-        if SpacesModel.openLink(link) { return true }   // wai-space://<编号>:切到空间页
+        let caller = panel.roll.focusedChat
+        if SpacesModel.openLink(link) {
+            let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
+            if openWikiPage == nil, let caller, let id = url?.host?.lowercased(), SpaceLibrary.isValidID(id) {
+                panel.roll.participated(.space(id), tab: nil, by: caller, action: .focus,
+                                        summary: "用户从会话打开空间 space-\(id)", source: .user)
+            }
+            return true
+        }
         guard let kind = Self.target(forLink: link, bases: baseDirectories) else { return false }
-        panel.open(kind)
+        open(kind)
         return true
     }
 
     /// 路径小标签(会话正文与输入框):文件与文件夹都开成文件标签,HTML 也在文件标签里预览
     @MainActor
     func openFileTab(_ url: URL) {
-        panel.open(.file(url))
+        open(.file(url))
     }
 
     @MainActor
     func openInlineCode(_ code: String) -> Bool {
         guard let kind = Self.target(forInlineCode: code, bases: baseDirectories) else { return false }
-        panel.open(kind)
+        open(kind)
         return true
+    }
+
+    @MainActor
+    private func open(_ kind: RightPanelTab.Kind) {
+        panel.open(kind)
+        guard openWikiPage == nil, case .file(let url) = kind, let chat = panel.roll.focusedChat,
+              let tab = panel.selectedTab, panel.accepts(chat) else { return }
+        panel.roll.participated(.file(url.standardizedFileURL), tab: tab.id, by: chat, action: .focus,
+                                summary: "用户从会话打开 f-\(tab.id.uuidString) \(url.path)", source: .user)
     }
 }
 

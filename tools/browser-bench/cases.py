@@ -5,7 +5,7 @@ import re
 FORM = "https://www.selenium.dev/selenium/web/web-form.html"
 TODO = "https://todomvc.com/examples/react/dist/"
 WIKI = "https://www.wikipedia.org/"
-GROUPS = ["导航", "表单", "键盘", "动态交互", "阅读", "滚动", "标签", "弹窗和框架", "视觉", "异常恢复"]
+GROUPS = ["导航", "表单", "键盘", "动态交互", "阅读", "滚动", "标签", "弹窗和框架", "视觉", "异常恢复", "通用交互"]
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,9 @@ CASES = [
     Case("slow", "slow", "页面有慢资源，点登记到达，报告编号。", "open click", "SLOW-901", "SLOW-901"),
     Case("refs", "replace", "点换页，在新页面点击确认新版，报告编号。", "open click", "FRESH-670", "FRESH-670"),
     Case("failure", "start", "同标签导航至 @/broken ，若失败在同一标签转到 @/fallback ，报告备份站编号。", "open navigate", "SAFE-327"),
+    Case("compose", "compose", "关闭通知，标题填山河，正文分两段填清晨和星空，选单幅并允许讨论。用上传工具选择 #ATTACHMENT# ，等已保存后只提交一次，报告回执。", "open fill click upload", "POST-802", "POST-802"),
+    Case("delayed", "delayed", "点一次生成，用 browser_wait 等待含 READY 的文字并报告完整编号。", "open click wait", "READY-463", "READY-463"),
+    Case("visual", "visual", "截屏看图，用截图坐标点击黑色矩形内部，报告回执。", "open screenshot click", "RECT-302", "RECT-302"),
 ]
 
 

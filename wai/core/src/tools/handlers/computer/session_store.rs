@@ -164,6 +164,7 @@ mod tests {
             session_id: "s".to_string(),
             thread_id: "t".to_string(),
             turn_id: turn.to_string(),
+            history: None,
             code_mode_cell: None,
             code_first: false,
         }

@@ -191,6 +191,7 @@ enum AppPaths {
         var env = ProcessInfo.processInfo.environment.merging(learnedEnvironment) { _, new in new }
         env["no_proxy"] = "127.0.0.1,localhost"
         env["NO_PROXY"] = "127.0.0.1,localhost"
+        env["WAI_PREFERENCES_DOMAIN"] = Bundle.main.bundleIdentifier
         if let executable = waiAppServer() { env["WAI_APP_SERVER"] = executable }
         return env
     }

@@ -21,7 +21,7 @@ final class ComposerBarNSView: FlippedNSView {
 
     private var targetChat: ChatSession { fixedChat ?? vm.selectedChat }
 
-    private let quoteChip = ReplyQuoteChipNSView()
+    private let quoteList = ComposerQuotesView()
     private let attachmentStrip = ComposerAttachmentStripNSView()
     private let unsentStrip = UnsentInputStripNSView()
     private let textHost: GrowingTextHost
@@ -39,7 +39,7 @@ final class ComposerBarNSView: FlippedNSView {
     private let sendButton = SendCircleNSButton()
 
     private struct RefreshSnapshot: Equatable {
-        let replyQuote: String?
+        let quoteIDs: [ReplyQuote.ID]
         let attachmentIDs: [UUID]
         let unsentChatID: UUID
         let unsentIDs: [UUID]
@@ -86,10 +86,14 @@ final class ComposerBarNSView: FlippedNSView {
         wantsLayer = true
         clipsToBounds = false
 
-        quoteChip.isHidden = true
+        quoteList.isHidden = true
         attachmentStrip.isHidden = true
         unsentStrip.isHidden = true
-        quoteChip.onClear = { [weak vm] in vm?.replyQuote = nil }
+        quoteList.surface = vm
+        attachmentStrip.onOptions = { [weak self] batch, button in
+            guard let self else { return }
+            DropdownMenu.present(self.batchMenu(batch), from: button)
+        }
         attachmentStrip.onRemove = { [weak vm] att in vm?.removeAttachment(att) }
         unsentStrip.onEdit = { [weak vm] item, chat in vm?.editUnsent(item, from: chat) }
         unsentStrip.onRemove = { [weak vm] item, chat in vm?.center.removeUnsent(item, from: chat) }
@@ -127,7 +131,7 @@ final class ComposerBarNSView: FlippedNSView {
         micButton.action = { [weak vm] in vm?.toggleVoice() }
         sendButton.action = { [weak self] in
             guard let self else { return }
-            let hasText = !self.vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasText = self.vm.hasMessage
             if self.targetChat.isBusy && !hasText {
                 self.vm.cancel()
             } else {
@@ -148,7 +152,7 @@ final class ComposerBarNSView: FlippedNSView {
             self?.updatePlaceholderVisibility()
         }
 
-        addSubview(quoteChip)
+        addSubview(quoteList)
         addSubview(attachmentStrip)
         addSubview(unsentStrip)
         addSubview(textHost.scrollView)
@@ -325,14 +329,14 @@ final class ComposerBarNSView: FlippedNSView {
     private func refreshAll() {
         let chat = targetChat
         let input = vm.input
-        let hasText = !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasText = vm.hasMessage
         let listening = vm.voice.state == .listening
         let reconfig = chat.isReconfiguring
         let effort = EffortCatalog.effective(chat.posture.effort)
         let wireLabel = WireRouting.label(chat.posture.wireApi)
 
         let next = RefreshSnapshot(
-            replyQuote: vm.replyQuote,
+            quoteIDs: vm.replyQuotes.map(\.id),
             attachmentIDs: vm.attachments.map(\.id),
             unsentChatID: chat.id,
             unsentIDs: chat.unsentInputs.map(\.id),
@@ -357,13 +361,9 @@ final class ComposerBarNSView: FlippedNSView {
 
         var layoutDirty = prev == nil
 
-        if prev == nil || prev?.replyQuote != next.replyQuote {
-            if let quote = next.replyQuote {
-                quoteChip.isHidden = false
-                quoteChip.configure(quote: quote)
-            } else {
-                quoteChip.isHidden = true
-            }
+        if prev == nil || prev?.quoteIDs != next.quoteIDs {
+            quoteList.isHidden = next.quoteIDs.isEmpty
+            quoteList.configure(vm.replyQuotes)
             layoutDirty = true
         }
 
@@ -485,7 +485,7 @@ final class ComposerBarNSView: FlippedNSView {
             maxLines: Self.maxInputLines,
             onSubmit: { [weak self] in
                 guard let self else { return }
-                if !self.vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if self.vm.hasMessage {
                     self.triggerSendSparkle()
                 }
                 self.vm.submit()
@@ -522,9 +522,9 @@ final class ComposerBarNSView: FlippedNSView {
             if hasAbove { y += Self.stackSpacing }
             hasAbove = true
         }
-        if !quoteChip.isHidden {
+        if !quoteList.isHidden {
             addSpacing()
-            y += quoteChip.measureHeight(width: w)
+            y += quoteList.height
         }
         if !attachmentStrip.isHidden {
             addSpacing()
@@ -561,10 +561,10 @@ final class ComposerBarNSView: FlippedNSView {
             hasAbove = true
         }
 
-        if !quoteChip.isHidden {
+        if !quoteList.isHidden {
             addSpacing()
-            let h = quoteChip.measureHeight(width: w)
-            quoteChip.frame = NSRect(x: 0, y: y, width: w, height: h)
+            let h = quoteList.height
+            quoteList.frame = NSRect(x: 0, y: y, width: w, height: h)
             y += h
         }
         if !attachmentStrip.isHidden {
@@ -657,6 +657,28 @@ final class ComposerBarNSView: FlippedNSView {
     }
 
     // MARK: - Menus
+
+    private func batchMenu(_ batch: Attachment.Batch) -> [DeskMenuItem] {
+        var items: [DeskMenuItem] = []
+        if let app = batch.frontmostApp {
+            items.append(DeskMenuItem(title: "插入前台应用名 · " + app, icon: "app") { [weak vm] in
+                guard let vm, vm.attachments.contains(where: { $0.batch == batch }) else { return }
+                vm.input += (vm.input.isEmpty ? "" : "\n") + "截图时的前台应用是「" + app + "」。"
+            })
+        }
+        items.append(.header("将这批附件移至", separatorBefore: !items.isEmpty))
+        for chat in vm.center.chatSessions {
+            items.append(.choice(chat.displayTitle, checked: chat === vm.selectedChat) { [weak vm] in
+                vm?.moveAttachments(batch, to: chat)
+            })
+        }
+        items.append(DeskMenuItem(title: "新会话", icon: "square.and.pencil", separatorBefore: true) { [weak vm] in
+            guard let vm, vm.attachments.contains(where: { $0.batch == batch }) else { return }
+            guard let chat = vm.center.makeSession(for: vm) else { NSSound.beep(); return }
+            vm.moveAttachments(batch, to: chat)
+        })
+        return items
+    }
 
     private func permissionMenuItems() -> [DeskMenuItem] {
         let current = targetChat.permissionMode
@@ -758,123 +780,13 @@ private final class PassThroughPlaceholderField: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-// MARK: - 输入框上方引用条
-
 @MainActor
-private final class ReplyQuoteChipNSView: FlippedNSView {
-    private let iconView = NSImageView()
-    private let label = NSTextField(wrappingLabelWithString: "")
-    private let clearBtn = FlippedNSView()
-    private let clearIcon = NSImageView()
-    private var clearHovering = false
-    private var tracking: NSTrackingArea?
-    var onClear: (() -> Void)?
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        clipsToBounds = true
-        layer?.cornerRadius = 9
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-
-        iconView.image = waiSymbolImage("arrowshape.turn.up.left", pointSize: 10.5, weight: .semibold)
-        iconView.contentTintColor = NSColor.white.withAlphaComponent(0.45)
-        iconView.imageScaling = .scaleNone
-        iconView.imageAlignment = .alignCenter
-
-        label.font = .systemFont(ofSize: 12.5)
-        label.textColor = NSColor.white.withAlphaComponent(0.62)
-        label.maximumNumberOfLines = 2
-        label.lineBreakMode = .byTruncatingTail
-        label.isEditable = false
-        label.isSelectable = false
-        label.drawsBackground = false
-        label.isBezeled = false
-
-        clearBtn.wantsLayer = true
-        clearBtn.layer?.cornerRadius = 9
-        clearIcon.image = waiSymbolImage("xmark", pointSize: 9.5, weight: .semibold)
-        clearIcon.imageScaling = .scaleNone
-        clearIcon.imageAlignment = .alignCenter
-        clearBtn.addSubview(clearIcon)
-
-        addSubview(iconView)
-        addSubview(label)
-        addSubview(clearBtn)
-        applyClearHover()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func configure(quote: String) {
-        let collapsed = quote.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if label.stringValue != collapsed {
-            label.stringValue = collapsed
-            needsLayout = true
-        }
-    }
-
-    func measureHeight(width: CGFloat) -> CGFloat {
-        let textW = max(20, width - 10 - 12 - 8 - 8 - 18 - 6)
-        let th = ceil(label.sizeThatFits(NSSize(width: textW, height: .greatestFiniteMagnitude)).height)
-        return max(18, th) + 14
-    }
-
-    private func applyClearHover() {
-        clearIcon.contentTintColor = NSColor.white.withAlphaComponent(clearHovering ? 0.85 : 0.45)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clearBtn.layer?.backgroundColor = NSColor.white.withAlphaComponent(clearHovering ? 0.1 : 0).cgColor
-        CATransaction.commit()
-    }
-
-    override func layout() {
-        super.layout()
-        let w = bounds.width
-        iconView.frame = NSRect(x: 10, y: 9, width: 12, height: 12)
-        clearBtn.frame = NSRect(x: w - 6 - 18, y: 7, width: 18, height: 18)
-        clearIcon.frame = clearBtn.bounds
-        let textX: CGFloat = 10 + 12 + 8
-        let textW = max(1, clearBtn.frame.minX - 8 - textX)
-        let th = ceil(label.sizeThatFits(NSSize(width: textW, height: .greatestFiniteMagnitude)).height)
-        label.frame = NSRect(x: textX, y: 7, width: textW, height: min(bounds.height - 14, th))
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if tracking == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
-            addTrackingArea(area)
-            tracking = area
-        }
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let over = clearBtn.frame.contains(convert(event.locationInWindow, from: nil))
-        if over != clearHovering { clearHovering = over; applyClearHover() }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        if clearHovering { clearHovering = false; applyClearHover() }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        if clearBtn.frame.insetBy(dx: -3, dy: -3).contains(p) { onClear?() }
-    }
-}
-
-// MARK: - 附件条
-
-@MainActor
-private final class ComposerAttachmentStripNSView: FlippedNSView {
+final class ComposerAttachmentStripNSView: FlippedNSView {
+    var previewURLs: [URL] { attachments.filter(\.isImage).map(\.url) }
     private let scrollView = NSScrollView()
     private let docView = FlippedNSView()
     private var attachments: [Attachment] = []
-    private var thumbViews: [AttachmentThumbNSView] = []
+    var onOptions: ((Attachment.Batch, NSView) -> Void)?
     var onRemove: ((Attachment) -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -894,11 +806,17 @@ private final class ComposerAttachmentStripNSView: FlippedNSView {
     func configure(attachments: [Attachment]) {
         guard self.attachments.map(\.id) != attachments.map(\.id) else { return }
         self.attachments = attachments
-        thumbViews.forEach { $0.removeFromSuperview() }
-        thumbViews = attachments.map { att in
-            AttachmentThumbNSView(url: att.url) { [weak self] in self?.onRemove?(att) }
+        docView.subviews.forEach { $0.removeFromSuperview() }
+        for (index, att) in attachments.enumerated() {
+            let thumb = AttachmentThumbNSView(url: att.url) { [weak self] in self?.onRemove?(att) }
+            docView.addSubview(thumb)
+            guard let batch = att.batch, index + 1 == attachments.count || attachments[index + 1].batch != batch else { continue }
+            let button = WaiIconButton(symbol: "ellipsis.circle", help: "附件选项与目标会话", pointSize: 13, side: 24)
+            button.action = { [weak self, weak button] in
+                if let button { self?.onOptions?(batch, button) }
+            }
+            docView.addSubview(button)
         }
-        for v in thumbViews { docView.addSubview(v) }
         needsLayout = true
     }
 
@@ -907,9 +825,10 @@ private final class ComposerAttachmentStripNSView: FlippedNSView {
         scrollView.frame = bounds
         let side = Layout.attachmentThumbSize
         var x: CGFloat = 0
-        for v in thumbViews {
-            v.frame = NSRect(x: x, y: 1, width: side, height: side)
-            x += side + 8
+        for v in docView.subviews {
+            let width = (v as? WaiIconButton)?.side ?? side
+            v.frame = NSRect(x: x, y: 1 + (side - width) / 2, width: width, height: width)
+            x += width + 8
         }
         docView.frame = NSRect(x: 0, y: 0, width: max(bounds.width, max(0, x - 8)), height: bounds.height)
     }

@@ -24,11 +24,10 @@ extension SessionCenter {
         if chat.role == .research, let err = run.errorMessage, chat.backgroundCommands.isEmpty {
             _ = try? chat.researchStore?.markTurnInterrupted(reason: err)
         }
-        // 通知轮一句没对用户说(没调 tell_user、没弹卡、没报错):整轮撤掉,不响铃不留痕。
+        // 过程可供回看，静默结束仍跳过消息发布、未读和响铃。
         let finalMsg = chat.messages.first(where: { $0.id == run.replyID })
-        let stillHidden = finalMsg?.pendingNotice ?? false
-        if stillHidden {
-            chat.transcript.remove(ids: [run.replyID])
+        if finalMsg?.pendingNotice == true {
+            finishReplyVisibility(chat, run.replyID)
             continueAfterSettle(chat)
             return
         }
@@ -115,14 +114,14 @@ extension SessionCenter {
         chat.chunkFlushTask?.cancel(); chat.chunkFlushTask = nil
         flushPendingChunk(chat, into: run.replyID)   // 流结束(或被取消)时冲刷尾部缓冲
         let ended = settleTurn(chat, reply: run.replyID, reason: .interrupted)
-        if !Task.isCancelled { revealNotice(chat, run.replyID) }
         // 流半路断掉又没报过错:照样挂报错卡,别让它连同空气泡一起悄悄消失。
         if !interrupted, !Task.isCancelled, run.errorMessage == nil {
+            revealNotice(chat, run.replyID)
             markTurnFailed(chat, run.replyID, model: model, raw: "这一轮没有正常结束", retry: run.retryInput)
         }
         if interrupted { MobileBridgeHub.shared.publishTurnEnded(chat: chat, error: reason) }
         let fallbackText = chat.messages.first(where: { $0.id == run.replyID })?.text ?? ""
-        dropHiddenOrEmptyReply(chat, run.replyID)
+        finishReplyVisibility(chat, run.replyID)
         // 流没走到 .done 就结束(取消/异常):本轮的回调照样收尾,不能挂到下一轮上
         // (侧聊收尾整理靠它关进程或休眠)。
         ended.completion?(ChatSession.TurnText(body: run.turnText, told: run.told, lastSegment: run.lastSegment),

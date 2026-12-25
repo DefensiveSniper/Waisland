@@ -94,7 +94,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// 网页的容器视图。焦点落在它里面,就是网页在接键盘。
 @interface WAICEFHostView : NSView
-@property(nonatomic, copy, nullable) void (^onUserInput)(void);
+@property(nonatomic, copy, nullable) BOOL (^onUserInput)(void);
 @end
 
 /// 一个网页标签。浏览器挂在 hostView 里;hostView 由 Swift 在面板与停放窗口之间挪,

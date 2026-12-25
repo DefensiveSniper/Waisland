@@ -106,7 +106,10 @@ final class BrowserPickerView: FlippedNSView {
                       let file = await Task.detached(priority: .userInitiated, operation: { PastedImageStore.savePNG(png) }).value {
                 anchor = .init(target: .region(label: "框选区域", text: "", image: file), first: rect, last: rect)
             } else { anchor = nil }
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, reply.picking else {
+                if case .region(_, _, let file)? = anchor?.target { try? FileManager.default.removeItem(at: file) }
+                return
+            }
             selection = nil
             if let anchor { reply.finishPicking(anchor) }
             else { MarqueeArt.update(box, rect: nil) }

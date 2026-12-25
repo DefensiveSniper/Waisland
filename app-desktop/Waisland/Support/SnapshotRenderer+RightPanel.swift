@@ -1,4 +1,5 @@
 import AppKit
+import CEFBridge
 import SwiftUI
 import WebKit
 
@@ -10,7 +11,25 @@ extension SnapshotRenderer {
         snapshotPageReply(dir: dir)
         snapshotBrowserSuggestions(dir: dir)
         snapshotFileMenus(dir: dir)
-        let names = ["panel-file-code", "panel-file-markdown", "panel-browser-local"]
+        if wanted("panel-download-menus") {
+            let downloads = BrowserDownloads()
+            for (index, name) in ["说明.md", "资料归档与项目说明文件.zip"].enumerated() {
+                let item = WAICEFDownload()
+                item.identifier = UInt32(index)
+                item.path = name
+                item.isComplete = true
+                downloads.update(item)
+            }
+            let items = BrowserToolbarMenus.downloadItems(session: BrowserSession(url: nil), downloads: downloads)
+            captureView(name: "panel-download-menus", dir: dir, size: CGSize(width: DeskMenu.width(items) * 2 + 48, height: 210)) {
+                HStack(spacing: 16) {
+                    DeskMenu(items: items)
+                    DeskMenu(items: items, highlighted: items[2].id, hovered: items[2].id)
+                }
+                .padding(16)
+            }
+        }
+        let names = ["panel-file-code", "panel-file-markdown", "panel-browser-local", "panel-browser-control"]
         // 知识库投稿总览与单份详情:读本机真实事件流,要等子进程回来
         capturePanel(name: "panel-wiki-submissions", dir: dir, expectsWebView: false, settle: 3) { model in
             model.open(.detail(.wikiSubmissions))
@@ -62,7 +81,7 @@ extension SnapshotRenderer {
         defer { try? FileManager.default.removeItem(at: fixtures) }
         let page = writeBrowserFixture(in: fixtures)
 
-        // 三张图同一排标签(网页在左一组,代码、Markdown 在右一组),只换选中项
+        // 网页与文件使用同一排标签，操作态额外展示当前控制权。
         let picks: [String: RightPanelTab.Kind] = ["panel-file-code": .file(code),
                                                    "panel-file-markdown": .file(markdown),
                                                    "panel-browser-local": .web(page)]
@@ -73,6 +92,9 @@ extension SnapshotRenderer {
                 model.open(.web(page))
                 if let pick = picks[name], let tab = model.tabs.first(where: { $0.kind.dedupeKey == pick.dedupeKey }) {
                     model.select(tab.id)
+                }
+                if name == "panel-browser-control", let tab = model.selectedTab {
+                    _ = try? model.browserSession(for: tab).control.begin("填写表单", caller: UUID())
                 }
             }
         }
@@ -225,7 +247,7 @@ extension SnapshotRenderer {
             try? Data("x\n".utf8).write(to: folder.appendingPathComponent(name))
         }
         let session = FileTabSession(url: folder)
-        captureView(name: "panel-file-menus", dir: dir, size: CGSize(width: 540, height: 290)) {
+        captureView(name: "panel-file-menus", dir: dir, size: CGSize(width: 540, height: 340)) {
             HStack(alignment: .top, spacing: 16) {
                 DeskMenu(items: FileListMenu.blank(session: session, readable: true))
                 DeskMenu(items: FileListMenu.folder(folder.appendingPathComponent("docs"), session: session))
@@ -311,6 +333,25 @@ extension SnapshotRenderer {
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         host.layoutSubtreeIfNeeded()
 
+        // CEF 的合成表面不会进入 AppKit 离屏位图。将该帧放回网页层，保留原生浮层的层级。
+        if name == "panel-browser-control", let tab = model.selectedTab {
+            let session = model.browserSession(for: tab)
+            if let web = session.browser?.hostView, let container = web.superview {
+                var finished = false
+                let capture = Task { @MainActor in
+                    defer { finished = true }
+                    guard let shot = try? await BrowserDriver(cdp: session.cdp).capture(),
+                          let image = NSImage(data: shot.png), !Task.isCancelled else { return }
+                    let content = NSImageView(frame: web.frame)
+                    content.image = image
+                    content.imageScaling = .scaleAxesIndependently
+                    container.addSubview(content, positioned: .above, relativeTo: web)
+                }
+                let limit = Date().addingTimeInterval(3)
+                while !finished && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+                capture.cancel()
+            }
+        }
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         for webView in visibleWebViews(in: host) {

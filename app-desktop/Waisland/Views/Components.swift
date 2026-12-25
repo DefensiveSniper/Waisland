@@ -290,9 +290,7 @@ struct PlanModePill: View {
 struct SendButton: View {
     @ObservedObject var vm: SurfaceState
 
-    private var hasText: Bool {
-        !vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    private var hasText: Bool { vm.hasMessage }
 
     var body: some View {
         // 回答中:有字就发(插进当前轮),没字才是停止。

@@ -364,7 +364,7 @@ extension SessionCenter {
 
     // MARK: - 审批与提问:挂到用户正看着的会话上
 
-    func forwardBotApproval(_ chat: ChatSession, _ request: ApprovalRequest) {
+    func forwardBotApproval(_ chat: ChatSession, _ request: ApprovalRequest) -> ApprovalRequest {
         let source = forwardedSource(chat)
         let reason = request.reason.map { "来自\(source)：\($0)" } ?? "来自\(source)"
         var wrappedID: UUID?
@@ -381,7 +381,7 @@ extension SessionCenter {
         chat.present(wrapped)   // 工单自己显示「等你回答」;点开时卡也在它身上
         MobileBridgeHub.shared.publishApproval(wrapped, chat: chat)
         let target = attentionChat
-        guard target !== chat else { botCluster.bump(); return }
+        guard target !== chat else { botCluster.bump(); return wrapped }
         let offScreen = !isOnScreen(target)   // 先取:attend 可能把岛展开
         if target.present(wrapped) {
             playSessionSound(.approval, for: target)
@@ -390,6 +390,7 @@ extension SessionCenter {
         NotificationManager.shared.notifyApproval(command: wrapped.command, sessionTitle: chat.displayTitle,
                                                   threadID: target.threadID, sessionIsBackground: offScreen)
         botCluster.bump()
+        return wrapped
     }
 
     func forwardBotUserInput(_ chat: ChatSession, _ request: UserInputRequest) {

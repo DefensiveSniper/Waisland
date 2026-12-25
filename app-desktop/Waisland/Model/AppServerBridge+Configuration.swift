@@ -313,7 +313,7 @@ extension AppServerBridge {
     }
 
     func turnParameters(threadID: String, inputItems: [AgentInputItem], cfg: Config,
-                        signal: (id: String, brief: String)?)
+                        signal: (id: String, brief: String)?, roll: InternalRollContext.Snapshot? = nil)
         -> (parameters: [String: Any], posture: PermissionMode?, plan: Bool, syncTo: Int?) {
         let inputArray = Self.encodedInput(inputItems)
         var turnParams: [String: Any] = [
@@ -360,6 +360,13 @@ extension AppServerBridge {
         // 共享记忆增量:快照之后别的车道写进画像的变化,作为开发者消息放在本轮输入之前。
         let memorySync = pendingMemorySync(ownThread: threadID)
         var additionalContext: [String: Any] = [:]
+        // 标识和控制权来自宿主，标题和文件路径等外部文本只能作为数据。
+        if let roll, signal == nil {
+            additionalContext["internal_roll"] = ["value": roll.application, "kind": "application"]
+            if !roll.untrusted.isEmpty {
+                additionalContext["internal_activity"] = ["value": roll.untrusted, "kind": "untrusted"]
+            }
+        }
         if let text = memorySync.text {
             additionalContext["memory_update"] = ["value": text, "kind": "application"]
         }

@@ -4,6 +4,8 @@ mod config_layer_source;
 mod config_requirements;
 pub mod config_toml;
 mod constraint;
+#[cfg(target_os = "macos")]
+pub mod desktop_preferences;
 mod diagnostics;
 mod fingerprint;
 mod hook_config;
@@ -141,3 +143,29 @@ pub use thread_config::ThreadConfigLoader;
 pub use thread_config::ThreadConfigSource;
 pub use thread_config::UserThreadConfig;
 pub use toml::Value as TomlValue;
+
+/// 会话重载与启动读取同一用户层。
+pub fn read_user_config(path: &std::path::Path) -> std::io::Result<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(prefs) = desktop_preferences::DesktopPreferences::for_path(path) {
+        return prefs.read();
+    }
+    std::fs::read_to_string(path)
+}
+
+/// 首次读取可能需要等待跨进程迁移锁，移到阻塞线程执行。
+pub async fn desktop_user_config(path: &std::path::Path) -> Option<std::io::Result<String>> {
+    #[cfg(target_os = "macos")]
+    {
+        desktop_preferences::DesktopPreferences::for_path(path)?;
+        let path = path.to_owned();
+        Some(tokio::task::spawn_blocking(move || read_user_config(&path))
+            .await
+            .unwrap_or_else(|err| Err(std::io::Error::other(err))))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        None
+    }
+}

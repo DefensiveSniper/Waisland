@@ -260,7 +260,8 @@ enum SessionStore {
     /// 全量解析一个会话为消息序列。同步阻塞(大文件可达十几 MB)—— 放后台线程。
     /// `imageRoot`:用户原图已不在时,从 rollout 补回的图写到哪(见 `PastedImageStore`)。
     static func transcript(of url: URL,
-                           imageRoot: URL = PastedImageStore.root) -> [SessionMessage] {
+                           imageRoot: URL = PastedImageStore.root,
+                           sourceRollout: URL? = nil) -> [SessionMessage] {
         guard let content = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         var messages: [SessionMessage] = []
         var lastUserIntent: String?
@@ -288,6 +289,7 @@ enum SessionStore {
         var execReportsByCall: [String: ExecReport] = [:]
         var threadID: String?
         var turnID: String?
+        var computerSteps: [String: [AgentStep]]?
         // 生成图像一次落两条:event_msg 的 image_generation_end(带落盘路径)与
         // response_item 的 image_generation_call(不带)。按 call_id 合成一行。
         var imageStepByCall: [String: Int] = [:]
@@ -308,15 +310,15 @@ enum SessionStore {
         }
         var turnReceipts: [CardReceipt] = []
 
-        // 时间:task_started 先于本轮的 user_message 落盘,而上一轮要到这条 user_message 才收档,
-        // 所以新一轮的开始时刻先记在 pending 里,收完上一轮再换成当前轮的。
+        // 轮次开始时间由首条用户消息复用，同轮后续插话取各自时间。
         var pendingTurnStart: Date?
         var turnStart: Date?
         var turnEnd: Date?
 
-        // 通知轮(包裹带 body="hidden"):正文不上屏,只显示 tell_user 的话;一句没说又没卡片就整轮不出现。
+        // 通知轮只展示工具步骤和明确交给用户的内容。
         // 后台命令报告注入这一轮后,余下部分按普通轮显示。
         var hiddenBody = false
+        var noticeImages: [String] = []
         // 普通轮里 tell_user 的话:接在这一轮回复末尾(与实时一致)
         var toldAtEnd: [String] = []
 
@@ -349,16 +351,21 @@ enum SessionStore {
         func finishTurn() {
             for text in toldAtEnd { appendSegment(text, at: turnEnd) }
             toldAtEnd = []
-            let hiddenNothing = hiddenBody && !assistantInTurn && turnReceipts.isEmpty
+            let silent = hiddenBody && !assistantInTurn && turnReceipts.isEmpty
             hiddenBody = false
-            if !turnSteps.isEmpty || !turnReceipts.isEmpty, !assistantInTurn, !hiddenNothing {
+            if !turnSteps.isEmpty || !turnReceipts.isEmpty, !assistantInTurn {
                 var message = SessionMessage(role: .assistant, text: "",
-                                             feedbackIntent: lastUserIntent, steps: turnSteps,
+                                             feedbackIntent: silent ? nil : lastUserIntent, steps: turnSteps,
                                              threadID: threadID, turnID: turnID,
                                              createdAt: turnStart, finishedAt: turnEnd)
                 message.receipts = turnReceipts
                 messages.append(message)
+                assistantInTurn = true
             }
+            if !silent {
+                for path in noticeImages { attachImage(path) }
+            }
+            noticeImages.removeAll()
             turnSteps = []
             turnReceipts = []
             questionArgsByCall = [:]
@@ -373,6 +380,8 @@ enum SessionStore {
         }
         // 对齐实时 .image 事件:并入本轮 assistant 气泡的 imagePaths,尚无气泡才新建仅图片气泡。
         func attachImage(_ path: String) {
+            // 截图不能单独揭示静默通知，轮次可见后再并入同一条回复。
+            if hiddenBody { noticeImages.append(path); return }
             if assistantInTurn, let last = messages.last, last.role == .assistant {
                 guard !last.imagePaths.contains(path) else { return }
                 messages[messages.count - 1].imagePaths.append(path)
@@ -425,14 +434,12 @@ enum SessionStore {
             case "event_msg":
                 switch payload["type"] as? String {
                 case "task_started":
-                    // 上一轮已经收场又起一轮、却不会有 user_message:内核自己起的那一轮(后台命令结束报告)。
-                    // 先把上一轮收档,这一轮的回复另起一条。岛起的轮随后的 user_message 收档时这里已是空的。
-                    if turnEnd != nil {
-                        finishTurn()   // 也把通知轮标记清掉:内核起的那一轮照常显示
-                        turnStart = stamp
-                        turnEnd = nil
-                    }
+                    // 时间戳可能缺失，切换轮次 ID 前先将纯步骤回复归入原轮次。
+                    finishTurn()
+                    turnStart = stamp
+                    turnEnd = nil
                     turnID = payload["turn_id"] as? String
+                    computerSteps = nil
                     pendingTurnStart = stamp
                 case "task_complete", "turn_aborted":
                     turnEnd = stamp
@@ -550,12 +557,22 @@ enum SessionStore {
                                                  rawInput: payload["input"] as? String,
                                                  namespace: payload["namespace"] as? String)
                     else { break }
-                    made.step.startedAt = stamp
-                    stepIndexByCall[id] = (turnSteps.count, made.kind)
-                    turnSteps.append(made.step)
-                    // exec 的子行:嵌套调用不入 rollout,静态解析 JS 源码是这条链唯一的
-                    // 子行来源(实时链走内核下发的 cell↔call 归属,天然不对称)。
-                    turnSteps.append(contentsOf: execChildSteps(parent: made.step))
+                    if computerSteps == nil, name == "exec" || name == "computer" {
+                        computerSteps = ComputerStepHistory.read(thread: threadID, turn: turnID, rollout: sourceRollout ?? url)
+                    }
+                    let actions = computerSteps?.removeValue(forKey: id) ?? []
+                    if name == "computer", !actions.isEmpty {
+                        // 直调和批量动作已有完整终态，父调用输出不能覆盖单步结果。
+                        turnSteps.append(contentsOf: actions)
+                    } else {
+                        made.step.startedAt = stamp
+                        stepIndexByCall[id] = (turnSteps.count, made.kind)
+                        turnSteps.append(made.step)
+                        turnSteps.append(contentsOf: execChildSteps(parent: made.step, actions: actions))
+                    }
+                    for action in actions where action.inlineComputerImage {
+                        if let path = action.imagePath { attachImage(path) }
+                    }
                     syncSteps()
                 case "function_call_output", "custom_tool_call_output":
                     guard let callID = payload["call_id"] as? String,
@@ -604,6 +621,7 @@ enum SessionStore {
                     }
                     syncSteps()
                 case "reasoning":
+                    guard !hiddenBody else { break }
                     syntheticSeq += 1
                     let texts = { (key: String) in
                         ((payload[key] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }
@@ -732,8 +750,7 @@ enum SessionStore {
         }
     }
 
-    /// 岛投给内核的通知/任务轮(`<island_notice>` / `<island_job>` 包裹)只进模型上下文:包裹那条用户消息去掉。
-    /// 回复在 `transcript(of:)` 里已经只剩 tell_user 的话。
+    /// 移除系统投递的输入，保留执行步骤与面向用户的回复。
     static func hidingIslandNotices(_ messages: [SessionMessage]) -> [SessionMessage] {
         messages.filter { !($0.role == .user && isIslandNotice($0.text)) }
     }
@@ -752,16 +769,16 @@ enum SessionStore {
     /// 输出回填时的失败词形分派:命令类取输出尾行,补丁类固定「补丁未能应用」。
     enum RolloutStepKind { case command, patch, other }
 
-    /// exec 父行 → 静态子行(每个 `tools.*` 调用一行)。非 exec 或无调用则为空。
-    /// 子行 id 用父行 id 派生,保证 resume 多次重建同一会话时 id 稳定。
-    /// internal 供单测锁两条链的词形一致。
-    static func execChildSteps(parent: AgentStep) -> [AgentStep] {
-        guard let source = parent.raw, CodeModeSummarizer.isExecSource(source) else { return [] }
+    /// 电脑操作按执行顺序重放，其他工具保留脚本中的位置。
+    static func execChildSteps(parent: AgentStep, actions: [AgentStep] = []) -> [AgentStep] {
+        guard let source = parent.raw, CodeModeSummarizer.isExecSource(source) else { return actions }
         let calls = CodeModeSummarizer.toolCalls(source)
         // 单调用程序:父行的行尾已经是那次调用的摘要,再铺一行只是把同一件事说两遍
         // (输入逐字相同、又没有输出可给)。
-        guard calls.count > 1 else { return [] }
-        return calls.enumerated().compactMap { index, call in
+        guard calls.count > 1 else { return actions }
+        var pending = actions[...]
+        let children: [AgentStep] = calls.enumerated().compactMap { index, call in
+            if call.name == "computer", !actions.isEmpty { return pending.popFirst() }
             guard !nonStepTools.contains(call.name) else { return nil }
             // 子行的输入原文 = 这一次调用本身;详情窗据此铺全文,不再退回行内那句摘要。
             let callSource = CodeModeSummarizer.callSource(call)
@@ -779,6 +796,7 @@ enum SessionStore {
             child.kind = AgentStep.kind(forTool: call.name)
             return child
         }
+        return children + pending
     }
 
     /// 不算步骤的工具:规划、提问、权限申请。与实时链 stepTypes 的裁定一致 ——
@@ -840,7 +858,7 @@ enum SessionStore {
         case "computer":
             return (AgentStep(id: id, title: AppServerBridge.computerStatusLabel,
                               detail: args["action"] as? String,
-                              state: .done, failureNote: nil), .other)
+                              state: .done, failureNote: nil, raw: AppServerBridge.prettyJSON(args)), .other)
         default:
             // MCP 的 server 名在 rollout 里只存在于 namespace(形如 `mcp__<server>`)。
             // 行内摘要与悬停全文都走实时链同一条 toolCallDetail,两条链的词形必须一致。

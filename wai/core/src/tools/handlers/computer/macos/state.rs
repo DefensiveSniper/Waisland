@@ -513,6 +513,7 @@ pub(super) fn get_app_state(
         window: early_window,
         frame: early_frame,
         cell: scope.code_mode_cell.as_deref(),
+        history: scope.history.as_ref(),
     });
 
     let mut entries: Vec<Entry> = Vec::new();
@@ -893,6 +894,7 @@ pub(super) fn get_app_state(
 
     match image {
         Ok((image_url, _, _)) => Ok(ActionResult::State {
+            screenshot: None,
             tree,
             image_url: Some(image_url),
         }),
@@ -901,6 +903,7 @@ pub(super) fn get_app_state(
                 "\n\n(no screenshot: {e} — act by element_index from the tree above)"
             ));
             Ok(ActionResult::State {
+                screenshot: None,
                 tree,
                 image_url: None,
             })

@@ -197,8 +197,10 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // 选中会话文字点了「回复」:引用条挂在最上面,发送时带上
-            if let quote = vm.replyQuote {
-                ReplyQuoteChip(quote: quote) { vm.replyQuote = nil }
+            ForEach(vm.replyQuotes) { quote in
+                ReplyQuoteChip(quote: [quote.content, quote.note].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                    vm.removeQuote(id: quote.id)
+                }
             }
             // Staged files/images show as thumbnails above the input (not raw paths).
             if !vm.attachments.isEmpty {

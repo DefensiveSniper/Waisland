@@ -400,6 +400,13 @@ impl ToolExecutor<ToolInvocation> for ApplyPatchHandler {
                         Ok(boxed_tool_output(ApplyPatchToolOutput::from_text(content)))
                     }
                     InternalApplyPatchInvocation::DelegateToRuntime(apply) => {
+                        let mut runtime = ApplyPatchRuntime::prepare(
+                            &session,
+                            &turn,
+                            &turn_environment,
+                            &file_paths,
+                        )
+                        .await?;
                         let changes = convert_apply_patch_to_protocol(&apply.action);
                         let emitter = ToolEmitter::apply_patch_for_environment(
                             changes.clone(),
@@ -427,7 +434,6 @@ impl ToolExecutor<ToolInvocation> for ApplyPatchHandler {
                         };
 
                         let mut orchestrator = ToolOrchestrator::new();
-                        let mut runtime = ApplyPatchRuntime::new();
                         let tool_ctx = ToolCtx {
                             session: session.clone(),
                             turn: turn.clone(),
@@ -569,6 +575,13 @@ pub(crate) async fn intercept_apply_patch(
                     Ok(Some(FunctionToolOutput::from_text(content, Some(true))))
                 }
                 InternalApplyPatchInvocation::DelegateToRuntime(apply) => {
+                    let mut runtime = ApplyPatchRuntime::prepare(
+                        &session,
+                        &turn,
+                        &turn_environment,
+                        &approval_keys,
+                    )
+                    .await?;
                     let changes = convert_apply_patch_to_protocol(&apply.action);
                     let emitter = ToolEmitter::apply_patch_for_environment(
                         changes.clone(),
@@ -596,7 +609,6 @@ pub(crate) async fn intercept_apply_patch(
                     };
 
                     let mut orchestrator = ToolOrchestrator::new();
-                    let mut runtime = ApplyPatchRuntime::new();
                     let tool_ctx = ToolCtx {
                         session: session.clone(),
                         turn: turn.clone(),

@@ -16,6 +16,93 @@ fn test_turn_environment(environment_id: &str) -> crate::session::turn_context::
     }
 }
 
+#[tokio::test]
+async fn desktop_rechecks_the_same_targets_before_writing() {
+    use wai_protocol::dynamic_tools::DynamicToolCallOutputContentItem;
+    use wai_protocol::dynamic_tools::DynamicToolResponse;
+    use wai_protocol::protocol::EventMsg;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("target").abs();
+    let (session, mut turn, events) =
+        crate::session::tests::make_session_and_context_with_rx().await;
+    Arc::make_mut(&mut Arc::get_mut(&mut turn).unwrap().config).island_lane = Some("side".into());
+    *session.active_turn.lock().await = Some(crate::state::ActiveTurn::default());
+    let ctx = ToolCtx {
+        session: session.clone(),
+        turn: turn.clone(),
+        call_id: "patch".into(),
+        tool_name: wai_tools::ToolName::plain("apply_patch"),
+    };
+    let mut action = ApplyPatchAction::new_add_for_test(&path, "hello".into());
+    action.patch = "*** Begin Patch\n*** Add File: target\n+hello\n*** End Patch".into();
+    let req = ApplyPatchRequest {
+        turn_environment: test_turn_environment(wai_exec_server::LOCAL_ENVIRONMENT_ID),
+        action,
+        file_paths: vec![path.clone()],
+        changes: HashMap::new(),
+        exec_approval_requirement: ExecApprovalRequirement::Skip {
+            bypass_sandbox: false,
+            proposed_execpolicy_amendment: None,
+        },
+        additional_permissions: None,
+        permissions_preapproved: false,
+    };
+    let attempt = SandboxAttempt {
+        sandbox: SandboxType::None,
+        permissions: &PermissionProfile::Disabled,
+        enforce_managed_network: false,
+        manager: &SandboxManager::new(),
+        sandbox_cwd: &req.action.cwd,
+        workspace_roots: std::slice::from_ref(&req.action.cwd),
+        codex_linux_sandbox_exe: None,
+        use_legacy_landlock: false,
+        network_denial_cancellation_token: None,
+    };
+    let desktop = async {
+        for token in ["original", "changed", "changed", "changed"] {
+            let event = events.recv().await.unwrap();
+            let EventMsg::IslandToolCallRequest(call) = event.msg else {
+                panic!("expected a desktop file check");
+            };
+            assert_eq!(call.tool, "internal_file_check");
+            assert_eq!(call.arguments, serde_json::json!({"paths": [path]}));
+            session
+                .notify_dynamic_tool_response(
+                    &call.call_id,
+                    DynamicToolResponse {
+                        content_items: vec![DynamicToolCallOutputContentItem::InputText {
+                            text: token.into(),
+                        }],
+                        success: true,
+                    },
+                )
+                .await;
+        }
+    };
+    let patch = async {
+        for changed in [true, false] {
+            let mut runtime =
+                ApplyPatchRuntime::prepare(&session, &turn, &req.turn_environment, &req.file_paths)
+                    .await
+                    .unwrap();
+            let result = runtime.run(&req, &attempt, &ctx).await;
+            if changed {
+                assert!(matches!(result, Err(ToolError::Rejected(_))));
+                assert!(!path.exists());
+            } else {
+                assert_eq!(result.unwrap().exec_output.exit_code, 0);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello\n");
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(desktop, patch)
+    })
+    .await
+    .unwrap();
+}
+
 #[test]
 fn wants_no_sandbox_approval_granular_respects_sandbox_flag() {
     let runtime = ApplyPatchRuntime::new();

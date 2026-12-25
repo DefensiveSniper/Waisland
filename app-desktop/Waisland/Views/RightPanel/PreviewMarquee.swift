@@ -5,7 +5,7 @@ import QuartzCore
 import ScreenCaptureKit
 import WebKit
 
-/// 不能编辑的文件预览上的框选：路径条按钮打开后，拖出一块区域，弹「回复」发进选定的会话。
+/// 文件预览框选后，可将选区截图和注释一起加入会话草稿。
 
 // MARK: - 图形
 
@@ -421,14 +421,17 @@ final class MarqueeCatcherView: NSView {
             NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
                 .flatMap(PastedImageStore.savePNG)
         }.value
-        guard drag == current else { return }
         guard let file else {
-            clear()
+            if drag == current { clear() }
+            return
+        }
+        guard drag == current, let reply else {
+            try? FileManager.default.removeItem(at: file)
             return
         }
         let label = detail.label.isEmpty ? "框选区域" : detail.label + "框选区域"
-        reply?.documentSelected(PageReply.Anchor(target: .region(label: label, text: detail.text, image: file),
-                                                 first: rect, last: rect))
+        reply.documentSelected(PageReply.Anchor(target: .region(label: label, text: detail.text, image: file),
+                                                first: rect, last: rect))
     }
 
     private struct RegionDetail {

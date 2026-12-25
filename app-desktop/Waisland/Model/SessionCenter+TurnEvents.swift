@@ -116,17 +116,7 @@ extension SessionCenter {
             // 「操作屏幕…」= 该会话正在 computer-use:闸空着就补登记(正常已在内核申请时登记)。
             if AppServerBridge.isComputerStatus(s) { claimComputerLease(chat) }
         case .approval(let req):
-            // 工单与定时任务不在前台:卡挂到用户正看着的会话上。
-            if chat.role == .bot || chat.role == .job, !isForeground(chat) { forwardBotApproval(chat, req); break }
-            revealNotice(chat, run.replyID)   // 卡片要有上下文:通知轮的回复带着已做的步骤出现
-            MobileBridgeHub.shared.publishApproval(req, chat: chat)
-            guard chat.present(req) else { break }   // 槽里已有卡:排队,答完再弹
-            playSessionSound(.approval, for: chat)
-            NotificationManager.shared.notifyApproval(
-                command: req.command,
-                sessionTitle: notifySessionTitle(for: chat), threadID: chat.threadID,
-                sessionIsBackground: !isOnScreen(chat))
-            if isForeground(chat) { attend(chat, .approval) } else { chat.unread = true }
+            surfaceApproval(req, in: chat, replyID: run.replyID)
         case .userInput(let req):
             if chat.role == .bot || chat.role == .job, !isForeground(chat) { forwardBotUserInput(chat, req); break }
             revealNotice(chat, run.replyID)
@@ -138,9 +128,13 @@ extension SessionCenter {
                 sessionTitle: notifySessionTitle(for: chat), threadID: chat.threadID,
                 sessionIsBackground: !isOnScreen(chat))
             if isForeground(chat) { attend(chat, .card) } else { chat.unread = true }
+        case .panelObjects(let objects):
+            BrowserTools.panel?.roll.received(objects, by: chat)
         case .stepParent(let child, let parent):
             attachStepParent(chat, child: child, parent: parent)
         case .step(let step):
+            // 静默通知只展示实际执行的工具，内部思考不产生可见步骤。
+            if chat.noticeTurn && step.isThinking { break }
             backgroundTasks.observe(step, in: chat)
             if refillBackgroundStep(chat, step: step) { break }
             upsertStep(chat, run.replyID, step)   // 处理过程行:同 id 覆盖(running→终态)
@@ -192,7 +186,7 @@ extension SessionCenter {
             if let next = applySteer(chat, echoedText: text) {
                 finalizeSteps(chat, run.replyID)
                 chat.transcript.finishStreamingReply(id: run.replyID)
-                dropHiddenOrEmptyReply(chat, run.replyID)
+                finishReplyVisibility(chat, run.replyID)
                 chat.noticeTurn = false   // 用户接话了:这一轮余下部分按普通轮显示
                 run.replyID = next
                 run.publishedSealedCount = 0
@@ -237,6 +231,11 @@ extension SessionCenter {
             }
         case .turnStarted(let threadID, let turnID):
             run.startedTurnID = turnID
+            if let paths = run.retryInput?.filePaths, !paths.isEmpty {
+                BrowserTools.panel?.roll.received(paths.filter { $0.hasPrefix("/") }.map {
+                    .file(URL(fileURLWithPath: $0).standardizedFileURL)
+                }, by: chat)
+            }
             if let ticket = chat.ticketID, !chat.noticeTurn { botCluster.acknowledgeRecovery(ticket) }
             if !threadID.isEmpty { chat.startedThreadID = threadID }
             if chat.role == .main, !threadID.isEmpty { Self.persistMainThreadID(threadID) }
@@ -276,5 +275,23 @@ extension SessionCenter {
         case .done, .interrupted:
             break
         }
+    }
+
+    /// 本地工具与内核共用审批队列。返回实际展示的卡，供超时或关闭时撤回转发副本。
+    @discardableResult
+    func surfaceApproval(_ req: ApprovalRequest, in chat: ChatSession, replyID: UUID? = nil) -> ApprovalRequest {
+        if chat.role == .bot || chat.role == .job, !isForeground(chat) {
+            return forwardBotApproval(chat, req)
+        }
+        if let replyID { revealNotice(chat, replyID) }
+        MobileBridgeHub.shared.publishApproval(req, chat: chat)
+        guard chat.present(req) else { return req }
+        playSessionSound(.approval, for: chat)
+        NotificationManager.shared.notifyApproval(
+            command: req.command,
+            sessionTitle: notifySessionTitle(for: chat), threadID: chat.threadID,
+            sessionIsBackground: !isOnScreen(chat))
+        if isForeground(chat) { attend(chat, .approval) } else { chat.unread = true }
+        return req
     }
 }

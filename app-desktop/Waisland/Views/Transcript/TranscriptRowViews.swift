@@ -393,7 +393,7 @@ final class AttachmentThumbNSView: HoverTrackingNSView {
         } else {
             layer?.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
             layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
-            docIcon.image = waiSymbolImage("doc.fill", pointSize: Self.side * 5 / 16, weight: .regular)
+            docIcon.image = waiSymbolImage(url.hasDirectoryPath ? "folder.fill" : "doc.fill", pointSize: Self.side * 5 / 16, weight: .regular)
             docIcon.contentTintColor = NSColor.white.withAlphaComponent(0.65)
             docIcon.imageScaling = .scaleNone
             docIcon.imageAlignment = .alignCenter
@@ -458,6 +458,7 @@ final class AttachmentThumbNSView: HoverTrackingNSView {
     }
 
     private func presentEnlarged(_ image: NSImage) {
+        if DesktopImagePreview.present(from: self, url: url, image: image) { return }
         if let popover, popover.isShown {
             popover.performClose(nil)
             return
@@ -1283,7 +1284,7 @@ final class MessageActionBarNSView: FlippedNSView {
 final class TranscriptMessageRowNSView: FlippedNSView {
     private var slotID: UUID
     private var message: ChatMessage
-    private var turn: TranscriptTurn?
+    private(set) var turn: TranscriptTurn?
     private var dividerDate: Date?
     private var envSnapshot: TranscriptRowEnvSnapshot
     private var actionBridge: TranscriptActionBridge
@@ -1426,7 +1427,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
     }
 
     private func handleMessageMutated() {
-        if wasStreaming && !message.isStreaming {
+        if wasStreaming && !message.isStreaming && (!message.text.isEmpty || !message.receipts.isEmpty) {
             expandedLanes.removeAll()
         }
         wasStreaming = message.isStreaming
@@ -1470,7 +1471,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
             dividerView?.isHidden = true
         }
 
-        if message.pendingNotice {
+        if message.pendingNotice && message.steps.isEmpty {
             hideAllMessageViews()
             return
         }
@@ -1679,13 +1680,19 @@ final class TranscriptMessageRowNSView: FlippedNSView {
         longUserCard?.isHidden = true
         removeUserBubbleCornerAccent()
 
-        let media = GeneratedImageMedia.partition(for: message)
-        let generatedTiles = media.tiles
-        let attachments = media.attachments
         let stepPresenter: ((AgentStep) -> Void)? = envSnapshot.hasDesktopStepPresenter
             ? { [weak bridge = actionBridge] step in bridge?.desktopStepPresenter?(step) }
             : nil
 
+        if message.pendingNotice {
+            hideAllMessageViews()
+            showStepLane(message.steps, index: 0, presenter: stepPresenter)
+            return
+        }
+
+        let media = GeneratedImageMedia.partition(for: message)
+        let generatedTiles = media.tiles
+        let attachments = media.attachments
         let aligned = message.segmentsAligned
         let sealed = aligned ? message.sealedSegments : []
         let tail = aligned ? message.streamingTail : message.text
@@ -1764,14 +1771,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
             }
 
             if !message.isStreaming, !trailing.isEmpty {
-                let laneIndex = sealed.count
-                let isOpen = open.contains(laneIndex)
-                let lane = ensureTrailingLaneView()
-                lane.isHidden = false
-                lane.configure(steps: trailing, expanded: isOpen, live: nil,
-                               progress: isOpen ? 1 : 0, followsLatest: false,
-                               desktopStepPresenter: stepPresenter,
-                               onToggle: { [weak self] in self?.toggleLane(laneIndex) })
+                showStepLane(trailing, index: sealed.count, presenter: stepPresenter)
             } else {
                 trailingLaneView?.isHidden = true
             }
@@ -1789,13 +1789,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
             } else if !message.isStreaming, !message.steps.isEmpty {
                 liveStepsView?.isHidden = true
                 idleHeaderView?.isHidden = true
-                let isOpen = open.contains(0)
-                let lane = ensureTrailingLaneView()
-                lane.isHidden = false
-                lane.configure(steps: message.steps, expanded: isOpen, live: nil,
-                               progress: isOpen ? 1 : 0, followsLatest: false,
-                               desktopStepPresenter: stepPresenter,
-                               onToggle: { [weak self] in self?.toggleLane(0) })
+                showStepLane(message.steps, index: 0, presenter: stepPresenter)
             } else if attachments.isEmpty, generatedTiles.isEmpty, message.isStreaming {
                 liveStepsView?.isHidden = true
                 trailingLaneView?.isHidden = true
@@ -1868,12 +1862,16 @@ final class TranscriptMessageRowNSView: FlippedNSView {
         return v
     }
 
-    private func ensureTrailingLaneView() -> StepLaneRowNSView {
-        if let v = trailingLaneView { return v }
-        let v = StepLaneRowNSView()
-        addSubview(v)
-        trailingLaneView = v
-        return v
+    private func showStepLane(_ steps: [AgentStep], index: Int, presenter: ((AgentStep) -> Void)?) {
+        let lane = trailingLaneView ?? StepLaneRowNSView()
+        if trailingLaneView == nil { addSubview(lane); trailingLaneView = lane }
+        let expanded = SegmentedReplyView.forceExpandForSnapshot || expandedLanes.contains(index)
+        let live = message.isStreaming ? StepLaneLive(mode: .working, session: envSnapshot.liveTurnSession) : nil
+        lane.isHidden = false
+        lane.configure(steps: steps, expanded: expanded, live: live,
+                       progress: expanded ? 1 : 0, followsLatest: live != nil,
+                       desktopStepPresenter: presenter,
+                       onToggle: { [weak self] in self?.toggleLane(index) })
     }
 
     private func syncGeneratedImages(_ items: [GeneratedImageTileItem]) {
@@ -1929,7 +1927,7 @@ final class TranscriptMessageRowNSView: FlippedNSView {
             y += dh + 6
         }
 
-        if message.pendingNotice {
+        if message.pendingNotice && message.steps.isEmpty {
             return max(1, ceil(y))
         }
 

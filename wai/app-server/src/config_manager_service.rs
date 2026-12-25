@@ -326,7 +326,9 @@ impl ConfigManager {
                 .with_edits(config_edits)
                 .apply()
                 .await
-                .map_err(|err| ConfigManagerError::anyhow("failed to persist config.toml", err))?;
+                .map_err(|err| {
+                    ConfigManagerError::anyhow("failed to persist user configuration", err)
+                })?;
         }
 
         let overridden = first_overridden_edit(&updated_layers, &effective, &parsed_segments);
@@ -363,6 +365,19 @@ impl ConfigManager {
 async fn create_empty_user_layer(
     config_toml: &AbsolutePathBuf,
 ) -> Result<ConfigLayerEntry, ConfigManagerError> {
+    if let Some(result) = wai_config::desktop_user_config(config_toml.as_path()).await {
+        let text = result
+            .map_err(|e| ConfigManagerError::io("failed to read desktop preferences", e))?;
+        let config = toml::from_str(&text)
+            .map_err(|e| ConfigManagerError::toml("invalid desktop preferences", e))?;
+        return Ok(ConfigLayerEntry::new(
+            ConfigLayerSource::User {
+                file: config_toml.clone(),
+                profile: None,
+            },
+            config,
+        ));
+    }
     let SymlinkWritePaths {
         read_path,
         write_path,

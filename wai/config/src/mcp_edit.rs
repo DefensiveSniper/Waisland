@@ -21,7 +21,11 @@ pub async fn load_global_mcp_servers(
     codex_home: &Path,
 ) -> std::io::Result<BTreeMap<String, McpServerConfig>> {
     let config_path = codex_home.join(CONFIG_TOML_FILE);
-    let raw = match tokio::fs::read_to_string(&config_path).await {
+    let source = match crate::desktop_user_config(&config_path).await {
+        Some(result) => result,
+        None => tokio::fs::read_to_string(&config_path).await,
+    };
+    let raw = match source {
         Ok(raw) => raw,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(err) => return Err(err),
@@ -92,6 +96,16 @@ impl ConfigEditsBuilder {
 
     fn apply_blocking(self) -> std::io::Result<()> {
         let config_path = self.codex_home.join(CONFIG_TOML_FILE);
+        #[cfg(target_os = "macos")]
+        if let Some(prefs) = crate::desktop_preferences::DesktopPreferences::for_path(&config_path) {
+            return prefs.update(|text| {
+                let mut doc = text.parse::<DocumentMut>().map_err(std::io::Error::other)?;
+                if let Some(servers) = self.mcp_servers.as_ref() {
+                    replace_mcp_servers(&mut doc, servers);
+                }
+                Ok(((), Some(doc.to_string())))
+            });
+        }
         let mut doc = read_or_create_document(&config_path)?;
         if let Some(servers) = self.mcp_servers.as_ref() {
             replace_mcp_servers(&mut doc, servers);

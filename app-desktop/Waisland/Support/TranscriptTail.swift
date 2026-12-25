@@ -25,7 +25,7 @@ enum TranscriptTail {
         let firstLine = head[..<firstBreak]
         var best: [SessionMessage]?
         for tailBytes in tailSizes where UInt64(tailBytes) < size {
-            guard let messages = parseTail(handle, size: size, tailBytes: tailBytes, firstLine: firstLine) else { continue }
+            guard let messages = parseTail(handle, size: size, tailBytes: tailBytes, firstLine: firstLine, sourceRollout: url) else { continue }
             best = messages
             if messages.count >= minimum { break }
         }
@@ -34,7 +34,7 @@ enum TranscriptTail {
 
     /// 从一轮开始的那一行起(task_started 先于这一轮的用户消息落盘)截到文件尾,接在首行后面解析
     private static func parseTail(_ handle: FileHandle, size: UInt64, tailBytes: Int,
-                                  firstLine: Data) -> [SessionMessage]? {
+                                  firstLine: Data, sourceRollout: URL) -> [SessionMessage]? {
         try? handle.seek(toOffset: size - UInt64(tailBytes))
         // 截下来的第一行多半是半行,从第一个换行之后找
         guard let tail = try? handle.readToEnd(),
@@ -51,7 +51,7 @@ enum TranscriptTail {
             .appendingPathComponent("wai-transcript-tail-\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: temp) }
         guard (try? piece.write(to: temp)) != nil else { return nil }
-        let messages = SessionStore.transcript(of: temp)
+        let messages = SessionStore.transcript(of: temp, sourceRollout: sourceRollout)
         return messages.isEmpty ? nil : messages
     }
 

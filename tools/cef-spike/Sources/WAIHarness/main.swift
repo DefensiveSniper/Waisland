@@ -105,6 +105,12 @@ func attempt(_ step: String, _ body: () async throws -> String) async {
 }
 
 @MainActor
+func fillField(_ driver: BrowserDriver, _ id: String, text: String, hosts: [String]? = nil) async throws -> String {
+    let field = try await driver.field(id, allowedHosts: hosts)
+    return try await driver.fill(id, text: text, allowedHosts: hosts, insert: false, approved: field)
+}
+
+@MainActor
 func run(cache: String) async {
     let delegateBefore = NSApp.delegate.map { ObjectIdentifier($0) }
     let menuBefore = NSApp.mainMenu.map { ObjectIdentifier($0) }
@@ -563,25 +569,25 @@ func run(cache: String) async {
     }
     await attempt("click.main") { try await driver.click(mainButton) }
     await attempt("click.frame") { try await driver.click(frameButton) }
-    await attempt("fill.user") { try await driver.fill(user, text: "alice", allowedHosts: nil) }
+    await attempt("fill.user") { try await fillField(driver, user, text: "alice") }
     await values("fill.user")
-    await attempt("fill.pass.rightHost") { try await driver.fill(pass, text: "s3cr!t", allowedHosts: ["127.0.0.1"]) }
+    await attempt("fill.pass.rightHost") { try await fillField(driver, pass, text: "s3cr!t", hosts: ["127.0.0.1"]) }
     await values("fill.pass.rightHost")
-    await attempt("fill.pass.wrongHost") { try await driver.fill(pass, text: "LEAK", allowedHosts: ["example.com"]) }
+    await attempt("fill.pass.wrongHost") { try await fillField(driver, pass, text: "LEAK", hosts: ["example.com"]) }
     await values("fill.pass.wrongHost")
     await attempt("fill.frame.frameHostOnly") {
-        try await driver.fill(frameInput, text: "LEAK", allowedHosts: ["localhost"])
+        try await fillField(driver, frameInput, text: "LEAK", hosts: ["localhost"])
     }
     await values("fill.frame.frameHostOnly")
     await attempt("fill.frame.bothHosts") {
-        try await driver.fill(frameInput, text: "bob", allowedHosts: ["localhost", "127.0.0.1"])
+        try await fillField(driver, frameInput, text: "bob", hosts: ["localhost", "127.0.0.1"])
     }
     await values("fill.frame.bothHosts")
-    await attempt("fill.notAnInput") { try await driver.fill(mainButton, text: "x", allowedHosts: nil) }
+    await attempt("fill.notAnInput") { try await fillField(driver, mainButton, text: "x") }
     await values("fill.notAnInput")
     await attempt("press.tab") { try await driver.press("Tab") }
     await values("press.tab")
-    await attempt("scroll") { try await driver.scroll(dy: 200) }
+    await attempt("scroll") { try await driver.scroll(dy: 200).receipt }
     await attempt("snapshot.after") { try await driver.snapshot() }
     await attempt("text") { String(try await driver.text().prefix(200)) }
     await attempt("screenshot") { "\(try await driver.screenshot().count) bytes" }

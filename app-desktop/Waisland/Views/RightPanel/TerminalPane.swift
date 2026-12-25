@@ -47,6 +47,12 @@ final class TerminalPaneNSView: FlippedNSView, RightPanelTabContentLifecycle {
                     session?.beginAskWAIWithSelection()
                 })
             }
+            if self.session.localShellDirectory != nil {
+                items.append(DeskMenuItem(title: "在内置文件管理器中打开", icon: "folder") { [weak self] in
+                    guard let self, let folder = self.session.localShellDirectory else { return }
+                    self.model.openInFileManager(folder, from: self.tabID)
+                })
+            }
             items.append(DeskMenuItem(title: "清屏", icon: "trash") { [weak session = self.session] in
                 session?.clearScreen()
             })

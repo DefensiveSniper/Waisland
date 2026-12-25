@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// 一个网页标签的进程内 DevTools 通道:发 CDP 命令等结果,收事件。全在主线程。
 @MainActor
@@ -8,15 +9,24 @@ final class CDPChannel {
         var errorDescription: String? { message }
     }
 
+    var validateInput: (() throws -> Void)?
     /// 把一条 JSON 交给浏览器;浏览器还没建好时返回 false。
     var sendRaw: (String) -> Bool = { _ in false }
     let page = BrowserPageState()
+    private let captureLog = Logger(subsystem: "Waisland", category: "BrowserCapture")
+    var capturing = false
+    private var captureID: Int?
     private var nextID = 0
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private var listeners: [UUID: (String, String?, [String: Any]) -> Void] = [:]
 
     func call(_ method: String, _ params: [String: Any] = [:], session: String? = nil,
               timeout: TimeInterval = 15, interruptOnChange: Bool = false) async throws -> [String: Any] {
+        // 多步点击、编辑选区与上传都可能在 await 期间被用户接管。
+        if method.hasPrefix("Input.") || method == "Runtime.callFunctionOn" ||
+            ["DOM.focus", "DOM.scrollIntoViewIfNeeded", "DOM.setFileInputFiles"].contains(method) {
+            try validateInput?()
+        }
         nextID += 1
         let id = nextID
         var message: [String: Any] = ["id": id, "method": method, "params": params]
@@ -28,22 +38,33 @@ final class CDPChannel {
             page.interruptRender = { [weak self] in self?.pending.removeValue(forKey: id)?.resume(returning: [:]) }
         }
         defer { if interruptOnChange { page.interruptRender = nil } }
-        return try await withCheckedThrowingContinuation { continuation in
-            pending[id] = continuation
-            guard sendRaw(json) else {
-                pending.removeValue(forKey: id)
-                continuation.resume(throwing: Failure(message: "浏览器还没准备好"))
-                return
+        let screenshot = method == "Page.captureScreenshot"
+        if screenshot {
+            captureID = id
+            captureLog.debug("capture request=\(id) pending=\(self.pending.count)")
+        }
+        defer { if screenshot { captureID = nil } }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending[id] = continuation
+                guard sendRaw(json) else {
+                    pending.removeValue(forKey: id)
+                    continuation.resume(throwing: Failure(message: "浏览器还没准备好"))
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                    self?.pending.removeValue(forKey: id)?.resume(throwing: Failure(message: "\(method) 超时"))
+                }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
-                self?.pending.removeValue(forKey: id)?.resume(throwing: Failure(message: "\(method) 超时"))
-            }
+        } onCancel: {
+            Task { @MainActor in self.pending.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
         }
     }
 
     func handle(_ data: Data) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         if let id = object["id"] as? Int {
+            if captureID == id { captureLog.debug("capture reply=\(id) bytes=\(data.count)") }
             guard let continuation = pending.removeValue(forKey: id) else { return }
             if let error = object["error"] as? [String: Any] {
                 continuation.resume(throwing: Failure(message: error["message"] as? String ?? "浏览器返回了错误"))
@@ -55,7 +76,13 @@ final class CDPChannel {
         guard let method = object["method"] as? String else { return }
         let params = object["params"] as? [String: Any] ?? [:]
         let session = object["sessionId"] as? String
-        if session == nil { page.handle(method, params) }
+        if session == nil {
+            let previous = page.document
+            page.handle(method, params)
+            if page.document != previous, let captureID {
+                pending.removeValue(forKey: captureID)?.resume(throwing: Failure(message: "截图期间页面已切换"))
+            }
+        }
         for listener in listeners.values { listener(method, session, params) }
     }
 
@@ -65,6 +92,8 @@ final class CDPChannel {
         listeners[id] = listener
         return id
     }
+
+    func unsubscribe(_ id: UUID) { listeners.removeValue(forKey: id) }
 
     /// 浏览器关了:还在等的调用全部失败返回。
     func failAll(_ message: String) {
@@ -96,7 +125,7 @@ final class BrowserDriver {
         let name: String
     }
 
-    struct Owner {
+    struct Owner: Hashable {
         let session: String?
         let backendNodeId: Int
     }
@@ -106,13 +135,27 @@ final class BrowserDriver {
     var sensitiveValues: Set<String> = []
     private var prepared = false
     /// 跨域框的 session:frameId(= 目标 id) → sessionId
-    private var frameSessions: [String: String] = [:]
+    private(set) var frameSessions: [String: String] = [:]
     private var snapshotDocument: Int?
     private var history = BrowserSnapshotHistory()
+    private var nextRef = 0
+    private var identifiers: [Owner: String] = [:]
+    var contexts: [Owner: Int] = [:]
+    private var mainWorld: (document: Int, frame: String, context: Int)?
+    var shot: Shot?
+    private var objectGroup = UUID().uuidString
+    var effect: Effect?
     private var refs: [String: Ref] = [:]
 
     init(cdp: CDPChannel) {
         self.cdp = cdp
+    }
+
+    func invalidateTargets() {
+        snapshotDocument = nil
+        identifiers.removeAll()
+        refs.removeAll()
+        shot = nil
     }
 
     private func prepare() async throws {
@@ -122,6 +165,16 @@ final class BrowserDriver {
         }
         try await autoAttach(session: nil)
         prepared = true
+    }
+
+    // 主文档连续读取复用隔离环境，子框可独立导航，按当前框架重新获取。
+    func world(frame: String, session: String?, main: Bool) async throws -> Int {
+        let document = cdp.page.document
+        if main, let mainWorld, mainWorld.document == document, mainWorld.frame == frame { return mainWorld.context }
+        let result = try await cdp.call("Page.createIsolatedWorld", ["frameId": frame, "worldName": "wai.snapshot"], session: session)
+        guard let context = result["executionContextId"] as? Int else { throw Failure(message: "框架上下文已变化") }
+        if main { mainWorld = (document, frame, context) }
+        return context
     }
 
     private func autoAttach(session: String?) async throws {
@@ -145,6 +198,18 @@ final class BrowserDriver {
         }
     }
 
+    // 编号在标签内单调增长，快照只保留当前仍可操作的引用。
+    func register(_ target: Ref) -> String {
+        let key = Owner(session: target.session, backendNodeId: target.backendNodeId)
+        if identifiers[key] == nil {
+            nextRef += 1
+            identifiers[key] = "e\(nextRef)"
+        }
+        let id = identifiers[key]!
+        refs[id] = target
+        return id
+    }
+
     // MARK: 快照
 
     /// 无障碍树压成一行一个元素:`- 角色 "名字" [ref=e12]`,可操作的带编号。超长截断。
@@ -156,11 +221,12 @@ final class BrowserDriver {
         -> (text: String, state: BrowserSnapshotHistory.State, highlights: [String]) {
         try await prepare()
         let document = cdp.page.document
+        if snapshotDocument != document { identifiers.removeAll() }
         snapshotDocument = nil
         refs.removeAll()
+        contexts.removeAll()
         var lines: [String] = []
-        var counter = 0
-        try await render(session: nil, depth: 0, owners: [], lines: &lines, counter: &counter)
+        try await render(session: nil, depth: 0, owners: [], lines: &lines)
         guard document == cdp.page.document else { throw Failure(message: "读取期间页面已切换，请重新取快照") }
         snapshotDocument = document
         var used = 0
@@ -181,181 +247,9 @@ final class BrowserDriver {
         return (out, change.state, change.highlights)
     }
 
-    private static let interactiveRoles: Set<String> = [
-        "button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch", "slider",
-        "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "tab", "treeitem", "listbox",
-        "textField", "TextField", "PopUpButton",
-    ]
-    private static let skippedRoles: Set<String> = ["none", "generic", "InlineTextBox", "LineBreak", "presentation"]
-    /// iframe 元素的角色。网页给 iframe 写了 role="presentation" 或 "none" 时(Azure 门户就是),
-    /// Chromium 报 IframePresentational,框里的内容照样要展开。
-    private static let frameRoles: Set<String> = ["Iframe", "IframePresentational"]
-    private static let urlRoles: Set<String> = ["link", "image", "img"]
-    /// 地址要到页面元素上读的:视频、音频,以及懒加载还没换上真图的图片
-    private static let mediaRoles: Set<String> = ["image", "img", "video", "audio"]
-
-    /// 网址去掉 https:// 头,快照里省点地方
-    private static func shortURL(_ url: String) -> String {
-        url.hasPrefix("https://") ? String(url.dropFirst(8)) : url
-    }
-
-    /// 图片、视频、音频的真实地址(无障碍树里没有,或只有懒加载的占位图)
-    private func mediaSource(_ backend: Int, session: String?) async -> String? {
-        guard let resolved = try? await cdp.call("DOM.resolveNode", ["backendNodeId": backend], session: session),
-              let objectID = (resolved["object"] as? [String: Any])?["objectId"] as? String,
-              let value = try? await callOn(objectID, session: session,
-                                            "function() { return {src: (\(Self.sourceFunction))(this)}; }"),
-              let src = value["src"] as? String, !src.isEmpty else { return nil }
-        return src
-    }
-
-    /// 页面里的 JS 函数:元素的真实地址。懒加载的图片 src 是一张占位小图,真地址在 data-src 一类属性里。
-    private static let sourceFunction = """
-    (el) => {
-      const abs = (u) => { try { const a = new URL(u, el.baseURI).href; return /^https?:/.test(a) ? a : ''; } catch (e) { return ''; } };
-      const first = (list) => { for (const u of list) { const a = u && abs(u.trim()); if (a) return a; } return ''; };
-      const real = (u) => u && /^https?:/.test(u) ? u : '';
-      const lazy = ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-url', 'data-echo', 'data-actualsrc']
-        .map((n) => el.getAttribute(n));
-      const set = (el.getAttribute('data-srcset') || '').split(',')[0].trim().split(' ')[0];
-      return real(el.currentSrc) || real(el.src) || first(lazy) || first([set])
-        || real((el.querySelector && el.querySelector('source') || {}).src) || '';
-    }
-    """
-
-    /// frameID:同一个进程里的子框(同源、srcdoc)。不给时取这个 session 的主框。
-    private func render(session: String?, frameID: String? = nil, depth: Int, owners: [Owner], lines: inout [String],
-                        counter: inout Int) async throws {
-        let tree = try await cdp.call("Accessibility.getFullAXTree", frameID.map { ["frameId": $0] } ?? [:],
-                                      session: session)
-        let nodes = tree["nodes"] as? [[String: Any]] ?? []
-        var byID: [String: [String: Any]] = [:]
-        for node in nodes { if let id = node["nodeId"] as? String { byID[id] = node } }
-        guard let root = nodes.first(where: { $0["parentId"] == nil }) ?? nodes.first else { return }
-        try await walk(root, byID: byID, session: session, depth: depth, owners: owners, lines: &lines,
-                       counter: &counter)
-    }
-
-    private func walk(_ node: [String: Any], byID: [String: [String: Any]], session: String?, depth: Int,
-                      owners: [Owner], lines: inout [String], counter: inout Int) async throws {
-        let children = (node["childIds"] as? [String] ?? []).compactMap { byID[$0] }
-        let ignored = node["ignored"] as? Bool ?? false
-        let role = Self.axValue(node["role"]) ?? ""
-        let name = mask(Self.axValue(node["name"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let backend = node["backendDOMNodeId"] as? Int
-
-        if !ignored, Self.frameRoles.contains(role), let backend {
-            // 统计、广告用的看不见的框:不列,里面的内容也不展开
-            if let box = try? await cdp.call("DOM.getBoxModel", ["backendNodeId": backend], session: session),
-               let model = box["model"] as? [String: Any],
-               (model["width"] as? Double ?? 0) * (model["height"] as? Double ?? 0) < 16 {
-                return
-            }
-            counter += 1
-            let ref = "e\(counter)"
-            refs[ref] = Ref(session: session, backendNodeId: backend, owners: owners, role: "iframe",
-                            name: Self.clip(name, 40))
-            lines.append(Self.indent(depth) + "- iframe\(name.isEmpty ? "" : " \"\(Self.clip(name, 80))\"") [ref=\(ref)]")
-            if let frame = try? await cdp.call("DOM.describeNode", ["backendNodeId": backend], session: session),
-               let frameID = (frame["node"] as? [String: Any])?["frameId"] as? String {
-                // 跨域框:内容在另一个 session 里,点击坐标要加上框在父页面里的位置
-                if let child = frameSessions[frameID] {
-                    try await render(session: child, depth: depth + 1,
-                                     owners: owners + [Owner(session: session, backendNodeId: backend)],
-                                     lines: &lines, counter: &counter)
-                    return
-                }
-                // 同一进程的框(同源、srcdoc):主框的树里只有框本身,里面的内容要按框单独取;坐标已在主页面视口里
-                if children.isEmpty {
-                    try await render(session: session, frameID: frameID, depth: depth + 1, owners: owners,
-                                     lines: &lines, counter: &counter)
-                    return
-                }
-            }
-            for c in children {
-                try await walk(c, byID: byID, session: session, depth: depth + 1, owners: owners, lines: &lines,
-                               counter: &counter)
-            }
-            return
-        }
-
-        var nextDepth = depth
-        if !ignored, !Self.skippedRoles.contains(role), role != "RootWebArea" || !name.isEmpty {
-            if role == "StaticText" {
-                if !name.isEmpty { lines.append(Self.indent(depth) + "- text: " + Self.clip(name, 200)) }
-            } else {
-                var line = Self.indent(depth) + "- " + role
-                if !name.isEmpty { line += " \"\(Self.clip(name, 120))\"" }
-                if let value = Self.axValue(node["value"]).map(mask), !value.isEmpty, value != name {
-                    line += " value=\"\(Self.clip(value, 80))\""
-                }
-                // 链接与媒体带上地址:不点开也知道链到哪、图和视频在哪
-                let kind = role.lowercased()
-                if let url = Self.property(node, "url"), url.hasPrefix("http"), Self.urlRoles.contains(kind) {
-                    line += " url=\"\(Self.clip(mask(Self.shortURL(url)), 100))\""
-                } else if Self.mediaRoles.contains(kind), let backend,
-                          let url = await mediaSource(backend, session: session) {
-                    line += " url=\"\(Self.clip(mask(Self.shortURL(url)), 100))\""
-                }
-                line += Self.states(node)
-                let focusable = Self.property(node, "focusable") == "true"
-                if let backend, Self.interactiveRoles.contains(role) || focusable {
-                    counter += 1
-                    let ref = "e\(counter)"
-                    refs[ref] = Ref(session: session, backendNodeId: backend, owners: owners,
-                                    role: role, name: Self.clip(name, 40))
-                    line += " [ref=\(ref)]"
-                }
-                lines.append(line)
-            }
-            nextDepth = depth + 1
-        }
-        if role == "StaticText" { return }   // 文字节点的子节点是逐行的 InlineTextBox
-        for c in children {
-            try await walk(c, byID: byID, session: session, depth: nextDepth, owners: owners, lines: &lines,
-                           counter: &counter)
-        }
-    }
-
-    private func mask(_ s: String) -> String {
-        sensitiveValues.reduce(s) { text, secret in
-            secret.count < 4 ? text : text.replacingOccurrences(of: secret, with: "••••")
-        }
-    }
-
-    private static func axValue(_ any: Any?) -> String? {
-        guard let dict = any as? [String: Any], let value = dict["value"] else { return nil }
-        if let s = value as? String { return s }
-        if let n = value as? NSNumber { return n.stringValue }
-        return nil
-    }
-
-    private static func property(_ node: [String: Any], _ name: String) -> String? {
-        let props = node["properties"] as? [[String: Any]] ?? []
-        guard let p = props.first(where: { $0["name"] as? String == name }) else { return nil }
-        return axValue(p["value"])
-    }
-
-    private static func states(_ node: [String: Any]) -> String {
-        var out = ""
-        for (key, label) in [("checked", "checked"), ("selected", "selected"), ("expanded", "expanded"),
-                             ("disabled", "disabled"), ("focused", "focused")] {
-            if let v = property(node, key), v == "true" || v == "mixed" { out += " [\(label)\(v == "mixed" ? "=mixed" : "")]" }
-        }
-        if let level = property(node, "level") { out += " [level=\(level)]" }
-        return out
-    }
-
-    private static func indent(_ depth: Int) -> String { String(repeating: "  ", count: min(depth, 24)) }
-
-    private static func clip(_ s: String, _ n: Int) -> String {
-        let flat = s.replacingOccurrences(of: "\n", with: " ")
-        return flat.count > n ? String(flat.prefix(n)) + "…" : flat
-    }
-
     // MARK: 操作
 
-    private func ref(_ id: String) throws -> Ref {
+    func ref(_ id: String) throws -> Ref {
         let key = id.hasPrefix("@") ? String(id.dropFirst()) : id
         guard snapshotDocument == cdp.page.document, let ref = refs[key] ?? refs["e" + key] else {
             throw Failure(message: "没有编号 \(id):页面可能变了,先重新取一次快照")
@@ -363,45 +257,8 @@ final class BrowserDriver {
         return ref
     }
 
-    /// 元素中心点在主页面视口里的坐标(CSS 像素)。先把套着它的框、再把它自己滚进视口。
-    private func center(of ref: Ref) async throws -> (Double, Double) {
-        for owner in ref.owners {
-            _ = try? await cdp.call("DOM.scrollIntoViewIfNeeded", ["backendNodeId": owner.backendNodeId],
-                                    session: owner.session)
-        }
-        _ = try? await cdp.call("DOM.scrollIntoViewIfNeeded", ["backendNodeId": ref.backendNodeId], session: ref.session)
-        let quads = try await cdp.call("DOM.getContentQuads", ["backendNodeId": ref.backendNodeId], session: ref.session)
-        guard let quad = (quads["quads"] as? [[Double]])?.first, quad.count == 8 else {
-            throw Failure(message: "这个元素现在不可见,点不到")
-        }
-        var x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4
-        var y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4
-        // 框里的坐标是相对框自己的视口:加上每一层 iframe 元素内容区在它父页面里的位置
-        for owner in ref.owners.reversed() {
-            let box = try await cdp.call("DOM.getBoxModel", ["backendNodeId": owner.backendNodeId], session: owner.session)
-            guard let content = (box["model"] as? [String: Any])?["content"] as? [Double], content.count == 8 else { break }
-            x += content[0]
-            y += content[1]
-        }
-        return (x, y)
-    }
-
-    func click(_ id: String) async throws -> String {
-        let target = try ref(id)
-        try await cdp.page.prepareClick()
-        let (x, y) = try await center(of: target)
-        for (type, extra) in [("mouseMoved", [String: Any]()),
-                              ("mousePressed", ["button": "left", "clickCount": 1]),
-                              ("mouseReleased", ["button": "left", "clickCount": 1])] {
-            var params: [String: Any] = ["type": type, "x": x, "y": y]
-            params.merge(extra) { a, _ in a }
-            _ = try await cdp.call("Input.dispatchMouseEvent", params)
-        }
-        return "已点击 \(id)"
-    }
-
     /// 网页里 location.href(主页面或某个框)。
-    private func href(session: String?) async throws -> String {
+    func href(session: String?) async throws -> String {
         let r = try await cdp.call("Runtime.evaluate", ["expression": "location.href", "returnByValue": true],
                                    session: session)
         return ((r["result"] as? [String: Any])?["value"] as? String) ?? ""
@@ -425,7 +282,7 @@ final class BrowserDriver {
     ]
 
     /// 要填的输入框:名字、所在网站,以及判断涉不涉及隐私用的类型与属性。
-    struct Field {
+    struct Field: Equatable {
         let name: String
         let site: String
         let type: String
@@ -507,11 +364,25 @@ final class BrowserDriver {
                      hints: info["hints"] as? String ?? "")
     }
 
-    private func objectID(of target: Ref) async throws -> String {
-        let resolved = try await cdp.call("DOM.resolveNode", ["backendNodeId": target.backendNodeId],
-                                          session: target.session)
+    // 每次调用结束就释放对网页节点的强引用，避免长期持有已移除的编辑器。
+    func releaseObjects() {
+        let group = objectGroup
+        objectGroup = UUID().uuidString
+        for session in [nil] + frameSessions.values.map(Optional.some) {
+            Task { _ = try? await cdp.call("Runtime.releaseObjectGroup", ["objectGroup": group], session: session) }
+        }
+    }
+
+    func objectID(of target: Ref) async throws -> String {
+        try await objectID(of: Owner(session: target.session, backendNodeId: target.backendNodeId))
+    }
+
+    func objectID(of key: Owner) async throws -> String {
+        var params: [String: Any] = ["backendNodeId": key.backendNodeId, "objectGroup": objectGroup]
+        if let context = contexts[key] { params["executionContextId"] = context }
+        let resolved = try await cdp.call("DOM.resolveNode", params, session: key.session)
         guard let objectID = (resolved["object"] as? [String: Any])?["objectId"] as? String else {
-            throw Failure(message: "找不到这个输入框")
+            throw Failure(message: "目标节点已失效，请重新读取快照")
         }
         return objectID
     }
@@ -525,51 +396,11 @@ final class BrowserDriver {
         }
     }
 
-    /// 把焦点放进输入框,清空后输入 text。allowedHosts 非 nil(内核换了凭证真值)时,
-    /// 在输入前一刻核对输入框所在框与顶层页面的网址都属于这些网站,对不上就不填。
-    func fill(_ id: String, text: String, allowedHosts: [String]?) async throws -> String {
-        let target = try ref(id)
-        _ = try await center(of: target)   // 只为滚进视口
-        _ = try await cdp.call("DOM.focus", ["backendNodeId": target.backendNodeId], session: target.session)
-        let objectID = try await objectID(of: target)
-        // Chromium 的输入落在框里当前的选区上,不一定是焦点元素:所以只认真正的输入框,
-        // 核对网址之后才把选区放进它(选中原内容,输入时整段替换),输入前后都确认焦点还在它身上。
-        let probe = try await callOn(objectID, session: target.session, """
-            function() {
-              const doc = this.ownerDocument, active = doc.activeElement;
-              const tag = this.tagName, type = (this.type || '').toLowerCase();
-              const textInput = tag === 'INPUT' && !['button', 'submit', 'reset', 'checkbox', 'radio', 'file',
-                'image', 'range', 'color', 'hidden'].includes(type);
-              const editable = (textInput || tag === 'TEXTAREA') ? !this.disabled && !this.readOnly : this.isContentEditable;
-              return {focused: active === this || this.contains(active), editable, href: doc.location.href};
-            }
-            """)
-        guard probe["editable"] as? Bool == true else { throw Failure(message: "\(id) 不是可输入的框,没有输入") }
-        guard probe["focused"] as? Bool == true else { throw Failure(message: "没能把焦点放进 \(id),没有输入") }
-        if let hosts = allowedHosts { try await checkHosts(frameURL: probe["href"] as? String ?? "", hosts) }
-        let ready = try await callOn(objectID, session: target.session, """
-            function() {
-              const doc = this.ownerDocument;
-              if (typeof this.select === 'function') this.select();
-              else { const r = doc.createRange(); r.selectNodeContents(this);
-                     const s = doc.getSelection(); s.removeAllRanges(); s.addRange(r); }
-              return {focused: doc.activeElement === this || this.contains(doc.activeElement)};
-            }
-            """)
-        guard ready["focused"] as? Bool == true else { throw Failure(message: "焦点离开了 \(id),没有输入") }
-        _ = try await cdp.call("Input.insertText", ["text": text])
-        let after = try await callOn(objectID, session: target.session,
-                                     "function() { const a = this.ownerDocument.activeElement; return {focused: a === this || this.contains(a)}; }")
-        guard after["focused"] as? Bool == true else {
-            throw Failure(message: "输入后焦点不在 \(id) 上,文字可能落到了别处;先取快照看一下")
-        }
-        return "已在 \(id) 填入"
-    }
-
     /// 在节点上调一段页面里的函数,返回它的结果对象。
-    private func callOn(_ objectID: String, session: String?, _ function: String) async throws -> [String: Any] {
+    func callOn(_ objectID: String, session: String?, _ function: String, arguments: [Any] = []) async throws -> [String: Any] {
         let r = try await cdp.call("Runtime.callFunctionOn", [
             "objectId": objectID, "returnByValue": true, "functionDeclaration": function,
+            "arguments": arguments.map { ["value": $0] },
         ], session: session)
         if let exception = r["exceptionDetails"] as? [String: Any] {
             throw Failure(message: "页面脚本出错:\(exception["text"] as? String ?? "")")
@@ -614,13 +445,13 @@ final class BrowserDriver {
     }
 
     /// 在视口中间滚动 dy 个像素(正数向下)。
-    func scroll(dy: Double) async throws -> String {
+    func scroll(dy: Double) async throws -> (receipt: String, start: BrowserScrollPosition?) {
         let metrics = try await cdp.call("Page.getLayoutMetrics")
         let viewport = metrics["cssLayoutViewport"] as? [String: Any] ?? [:]
         let x = ((viewport["clientWidth"] as? Double) ?? 800) / 2
         let y = ((viewport["clientHeight"] as? Double) ?? 600) / 2
         _ = try await cdp.call("Input.dispatchMouseEvent", ["type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy])
-        return "已发送滚动输入（\(dy) 像素）"
+        return ("已发送滚动输入（\(dy) 像素）", BrowserScrollPosition(metrics))
     }
 
     /// 页面的可见文字,超长截断;末尾列出图片、视频、音频的地址。
@@ -755,13 +586,4 @@ final class BrowserDriver {
       return {text, media};
     })()
     """
-
-    /// 当前视口的截图(PNG)。
-    func screenshot() async throws -> Data {
-        let r = try await cdp.call("Page.captureScreenshot", ["format": "png"], timeout: 20)
-        guard let b64 = r["data"] as? String, let data = Data(base64Encoded: b64) else {
-            throw Failure(message: "截图失败")
-        }
-        return data
-    }
 }

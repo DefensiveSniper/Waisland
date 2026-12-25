@@ -25,8 +25,8 @@ pub(super) struct CodeModeDispatchBroker {
     dispatch_tx: async_channel::Sender<DispatchMessage>,
     dispatch_rx: async_channel::Receiver<DispatchMessage>,
     dispatch_gates: Arc<Mutex<HashMap<CellId, watch::Sender<bool>>>>,
-    // 即使等待方被取消，运行时关闭回调也会释放审批描述。
-    pub(super) cell_descriptions: Mutex<HashMap<String, String>>,
+    // 与运行时同寿命，跨轮等待也保留原始调用归属。
+    pub(super) cells: Mutex<HashMap<String, super::CellInfo>>,
 }
 
 impl CodeModeDispatchBroker {
@@ -35,7 +35,7 @@ impl CodeModeDispatchBroker {
         Self {
             dispatch_tx,
             dispatch_rx,
-            cell_descriptions: Mutex::new(HashMap::new()),
+            cells: Mutex::new(HashMap::new()),
             dispatch_gates: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -46,8 +46,8 @@ impl CodeModeDispatchBroker {
 
     pub(super) fn close_cell(&self, cell_id: &CellId) {
         remove_dispatch_gate(&self.dispatch_gates, cell_id);
-        if let Ok(mut descriptions) = self.cell_descriptions.lock() {
-            descriptions.remove(cell_id.as_str());
+        if let Ok(mut cells) = self.cells.lock() {
+            cells.remove(cell_id.as_str());
         }
     }
 
@@ -371,18 +371,22 @@ mod lifecycle_tests {
         for id in [&first, &live] {
             broker.mark_cell_ready_for_dispatch(id);
             broker
-                .cell_descriptions
+                .cells
                 .lock()
                 .unwrap()
-                .insert(id.to_string(), id.to_string());
+                .insert(id.to_string(), super::super::CellInfo {
+                    call_id: id.to_string(),
+                    turn_id: "turn".into(),
+                    description: None,
+                });
         }
         broker.cell_closed(&first);
         broker.close_cell(&first);
         let gates = broker.dispatch_gates.lock().unwrap();
         assert!(!gates.contains_key(&first));
         assert!(gates.contains_key(&live));
-        let descriptions = broker.cell_descriptions.lock().unwrap();
-        assert!(!descriptions.contains_key(first.as_str()));
-        assert!(descriptions.contains_key(live.as_str()));
+        let cells = broker.cells.lock().unwrap();
+        assert!(!cells.contains_key(first.as_str()));
+        assert!(cells.contains_key(live.as_str()));
     }
 }

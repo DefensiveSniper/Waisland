@@ -88,6 +88,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         self.present = present ?? { $0.orderWindowFront() }
         super.init()
         center.presentSettings = { [weak self] section in self?.showSettings(section) }
+        navigation.rightPanel.sendToWAI = { [weak self] url in self?.stageFiles([url]) }
         // 首页运行卡片与右侧运行详情的数据:跟着主会话上的定时任务与后台的记忆固结
         RunTracker.shared.attach(center: center) { [weak self] in
             guard let self else { return }
@@ -105,6 +106,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]
         ) { [weak self] event in
             guard let self else { return event }
+            if event.type == .keyDown, self.navigation.imagePreview != nil,
+               let panel = self.modalHost.panel, event.window === panel,
+               panel.attachedSheet == nil, self.navigation.handleImagePreviewKey(event) {
+                return nil
+            }
             if event.type == .keyDown,
                self.handlePanelShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                         eventWindow: event.window) {
@@ -200,6 +206,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         modalHost.detach()
+        navigation.imagePreview = nil
         surface.isOpen = false
         surface.isFocused = false
         surface.voice.stopListening()

@@ -55,7 +55,11 @@ impl CodeModeExecuteHandler {
         exec.session
             .services
             .code_mode_service
-            .register_cell_description(&cell_id, args.description.clone());
+            .register_cell(&cell_id, super::CellInfo {
+                call_id: call_id.clone(),
+                turn_id: exec.turn.sub_id.clone(),
+                description: args.description.clone(),
+            });
         // 岛侧父链路:cell ↔ 本次 exec 调用 + 摘要,岛据此把动作步/进度挂到 exec 卡下。
         crate::tools::handlers::emit_code_mode_cell(
             &exec.session.thread_id().to_string(),

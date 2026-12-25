@@ -6,6 +6,7 @@ enum AgentEvent: Sendable {
     case replaceText(String)      // authoritative completed text for the whole assistant bubble
     case status(String)           // live activity label (reading, running a command, searching…)
     case step(AgentStep)          // 一步处理过程的生命周期快照(同 id 重复推送 = 更新该步)
+    case panelObjects([InternalRollContext.Object])
     case stepParent(child: String, parent: String)  // 工具终态先于归属通知到达时补齐父行。
     case segmentSealed(String)    // 一段正文封板(agentMessage item 完成时的权威全文):
                                   // 多段轮次据此把已完成段固化成独立块、缓存渲染;
@@ -183,6 +184,7 @@ struct AgentStep: Identifiable, Equatable, Sendable {
     var output: String? = nil
     /// 详情窗用:生成图像落盘的本地文件,输出区据此渲染缩略图。
     var imagePath: String? = nil
+    var inlineComputerImage = false
     /// 是否由 `imageGeneration` 链路产生，用于区分 256×256 生图画框与普通 32pt 附图缩略图。
     var isImageGeneration = false
     /// 父步骤 id(code mode:发起本次调用的 exec 行)。nil = 顶层行。
@@ -368,8 +370,10 @@ final class ApprovalRequest: @unchecked Sendable, Identifiable {
     let subject: String?
     /// 卡上先给人看的内容(如邮件);nil = 照常显示 `command`
     let preview: ApprovalPreview?
-    /// 终端写入:卡上必须能看到全文
-    var showsFullCommand: Bool { kind == .mcp && (subject == "terminal_run" || subject == "terminal_send_key") }
+    /// 终端输入与上传文件清单需要能逐项核对。
+    var showsFullCommand: Bool {
+        kind == .mcp && (subject == "terminal_run" || subject == "terminal_send_key" || subject == "browser_upload")
+    }
     let owner: CardOwner
     private let onDecision: (Bool) -> Void
     private let lock = NSLock()
@@ -462,7 +466,7 @@ protocol AgentBridge: Sendable {
     /// 压缩当前线程上下文，并返回实际任务的开始、完成或失败事件流。
     func compactThread() async throws -> AsyncStream<CompactionEvent>
     /// 复刻当前会话（thread/fork）并将后续对话切到复刻出的新线程。
-    func forkThread() async throws
+    @discardableResult func forkThread() async throws -> (sourceID: String, rollout: URL)?
     /// 给这条线程做收尾整理的后台分身:另一个内核进程,起轮时从这条线程 fork 出临时线程。非内核桥没有。
     func wrapupFork(of thread: String, title: String) -> AgentBridge?
     /// 关掉这个桥的进程,不等它退出。
@@ -516,7 +520,7 @@ extension AgentBridge {
     func compactThread() async throws -> AsyncStream<CompactionEvent> {
         throw AgentBridgeError.unsupported
     }
-    func forkThread() async throws { throw AgentBridgeError.unsupported }
+    @discardableResult func forkThread() async throws -> (sourceID: String, rollout: URL)? { throw AgentBridgeError.unsupported }
     func wrapupFork(of thread: String, title: String) -> AgentBridge? { nil }
     func endProcess() {}
     func renameThread(_ name: String) async throws { throw AgentBridgeError.unsupported }

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waisland · 桌面图片预览</title>
+<style>
+/* Pantone Black 6 C、279 C 与纸白 */
+:root{color-scheme:dark;--ink:#101820;--blue:#418fde;--line:#ffffff20;--dim:#ffffff98;font:14px -apple-system,BlinkMacSystemFont,sans-serif;color:#fffffff0;background:var(--ink)}
+*{box-sizing:border-box}
+body,h1,p{margin:0}
+body:has(dialog[open]){overflow:hidden}
+main,footer{width:min(900px,90%);margin:auto}
+header,nav,section,aside,button,.strip{display:flex;align-items:center;gap:12px}
+header,footer{padding:22px 0;color:var(--dim)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:17px;color:white}
+section{padding:36px 0;justify-content:space-between;border-bottom:1px solid var(--line);flex-wrap:wrap}
+small{color:var(--dim);font-size:12px}
+p{margin:10px 0;font-size:16px}
+button{border:0;background:none;cursor:pointer;color:inherit;font:inherit;justify-content:center;border-radius:9px;padding:0;width:36px;height:36px;transition:background .15s,transform .15s}
+button:hover:enabled{background:#ffffff18}
+button:disabled{opacity:.24;cursor:default}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+button img{width:100%;height:100%;object-fit:cover;border-radius:inherit;border:1px solid var(--line)}
+.thumb{width:88px;height:68px;overflow:hidden;background:#0003}
+.thumb:hover{transform:translateY(-2px)}
+dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;color:inherit;background:#0008;overflow:hidden;user-select:none}
+dialog::backdrop{background:#101820bd;backdrop-filter:blur(22px)}
+dialog[open]{display:grid;grid-template-rows:56px 1fr 74px;animation:appear .16s ease-out}
+nav{display:grid;grid-template-columns:1fr auto 1fr;padding:0 18px 0 24px;font-variant-numeric:tabular-nums}
+#name{font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#count{color:var(--dim);font-size:13px}
+aside{justify-self:end;gap:2px}
+#fit{width:62px;font-size:13px}
+#close{margin-left:14px;background:#ffffff12;border-radius:50%}
+#close:hover{background:#ffffff26}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
+#photo{position:absolute;top:50%;left:50%;cursor:zoom-in;box-shadow:0 12px 42px #0005;border-radius:5px}
+#photo.large{cursor:grab}
+#photo.large:active{cursor:grabbing}
+.arrow{position:absolute;top:calc(50% - 22px);width:44px;height:44px;border-radius:50%;background:#ffffff0d;border:1px solid var(--line)}
+.arrow svg{width:24px;height:24px}
+#prev{left:14px}
+#next{right:14px}
+#film{justify-content:center;gap:9px}
+#film .thumb{width:64px;height:44px;border-radius:6px;opacity:.56}
+#film .thumb:hover,#film [aria-current=true]{opacity:1}
+#film .thumb[aria-current=true]{outline:2px solid var(--blue);outline-offset:2px;opacity:1}
+dialog.single{grid-template-rows:56px 1fr 20px}
+.single :is(.arrow,#film,#count){visibility:hidden}
+@keyframes appear{from{opacity:0}}
+@media(max-width:650px){
+nav{padding:0 8px;gap:4px}#name{display:none}nav{grid-template-columns:auto 1fr}
+.arrow{width:32px;height:36px;background:#101820cc}#prev{left:4px}#next{right:4px}
+.thumb{width:60px;height:50px}.strip{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+<header><h1>设计对比</h1>桌面图片预览</header>
+<section><div><small>第 1 轮 · 1 张</small><p>看看记忆图谱的布局。</p></div><div class="strip"></div></section>
+<section><div><small>第 2 轮 · 4 张</small><p>对照这几张截图，看看不同窗口下的阅读体验。</p><small>点击缩略图预览 · ← → 切换本轮图片 · Esc 关闭</small></div><div class="strip"></div></section>
+</main>
+<footer>往轮存档　·　首轮设计</footer>
+<dialog aria-label="图片预览">
+<nav>
+<span id="name"></span><span id="count" aria-live="polite"></span>
+<aside>
+<button id="minus" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="fit" title="适应窗口"></button>
+<button id="plus" title="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="close" autofocus title="关闭 (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</aside>
+</nav>
+<div id="stage">
+<img id="photo" draggable="false" alt="">
+<button id="prev" class="arrow" title="上一张 (←)"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<button id="next" class="arrow" title="下一张 (→)"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<div class="strip" id="film"></div>
+</dialog>
+<script>
+const $ = selector => document.querySelector(selector)
+const modal = $('dialog'), stage = $('#stage'), photo = $('#photo'), film = $('#film')
+const turns = [['memory-graph'], ['panel-documents','desktop-session','panel-browser','mobile-iphone']]
+let group, index, zoom, x, y, drag
+const url = file => '../../media/' + file + '.png'
+function thumbnails(container, files, select) {
+  container.replaceChildren(...files.map((file,i) => {
+    const button = document.createElement('button')
+    button.className = 'thumb'
+    const image = new Image()
+    image.src = url(file)
+    image.alt = file + '.png'
+    button.append(image)
+    button.onclick = () => select(i)
+    return button
+  }))
+}
+function openTurn(files, i) {
+  // 导航只持有打开缩略图所在轮次的图片。
+  group = files
+  modal.classList.toggle('single', files.length === 1)
+  thumbnails(film, files, show)
+  modal.showModal()
+  show(i)
+}
+function show(i) {
+  if (i < 0 || i >= group.length) return
+  index = i
+  drag = null
+  $('#name').textContent = photo.alt = group[i] + '.png'
+  $('#count').textContent = '本轮　' + (i + 1) + ' / ' + group.length
+  $('#prev').disabled = !i
+  $('#next').disabled = i === group.length - 1
+  Array.from(film.children).forEach((b,n) => b.setAttribute('aria-current',n === i))
+  photo.style.visibility = 'hidden'
+  photo.src = url(group[i])
+  scale(1)
+}
+function scale(value) {
+  zoom = Math.min(4,Math.max(1,value))
+  x = y = 0
+  $('#fit').textContent = zoom === 1 ? '适应' : Math.round(zoom * 100) + '%'
+  $('#minus').disabled = zoom === 1
+  $('#plus').disabled = zoom === 4
+  photo.classList.toggle('large',zoom > 1)
+  layout()
+}
+function layout() {
+  if (!modal.open || !photo.naturalWidth) return
+  const width = stage.clientWidth, height = stage.clientHeight
+  const gutter = width <= 650 ? 12 : 144
+  const ratio = Math.min((width - gutter)/photo.naturalWidth,height/photo.naturalHeight)*zoom
+  const w = photo.naturalWidth*ratio, h = photo.naturalHeight*ratio
+  const clamp = (pos,extra) => Math.sign(pos)*Math.min(Math.abs(pos),Math.max(0,extra/2))
+  x = clamp(x,w-width)
+  y = clamp(y,h-height)
+  photo.style.width = w+'px'
+  photo.style.height = h+'px'
+  photo.style.transform = 'translate(-50%,-50%) translate('+x+'px,'+y+'px)'
+  photo.style.visibility = 'visible'
+}
+photo.onload = layout
+window.addEventListener('resize',layout)
+photo.onpointerdown = e => {
+  if (e.button !== 0) return
+  photo.setPointerCapture(e.pointerId)
+  drag = {px:e.clientX,py:e.clientY,x,y}
+}
+photo.onpointermove = e => {
+  if (!drag) return
+  const dx = e.clientX-drag.px, dy = e.clientY-drag.py
+  if (Math.hypot(dx,dy)>4) drag.moved = true
+  if (drag.moved && zoom>1) {
+    x = drag.x + dx
+    y = drag.y + dy
+    layout()
+  }
+}
+photo.onpointerup = () => {
+  if (drag && !drag.moved) scale(zoom === 1 ? 2 : 1)
+  drag = null
+}
+photo.onpointercancel = () => drag = null
+$('#plus').onclick = () => scale(zoom+.5)
+$('#minus').onclick = () => scale(zoom-.5)
+$('#fit').onclick = () => scale(1)
+$('#prev').onclick = () => show(index-1)
+$('#next').onclick = () => show(index+1)
+$('#close').onclick = () => modal.close()
+modal.onclick = e => { if ([modal,stage,film,$('nav')].includes(e.target)) modal.close() }
+document.onkeydown = e => {
+  if (!modal.open) return
+  if (e.metaKey || e.altKey || e.ctrlKey) return
+  if (['ArrowLeft','ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    show(index + (e.key === 'ArrowLeft' ? -1 : 1))
+  }
+}
+document.querySelectorAll('main .strip').forEach((row,t) => thumbnails(row,turns[t],i => openTurn(turns[t],i)))
+openTurn(turns[1],1)
+</script>
+</html>

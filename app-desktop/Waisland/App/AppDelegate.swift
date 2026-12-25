@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mainWindow?.navigation.confirm = request
         }
         self.mainWindow = mainWindow
+        mainWindow.navigation.rightPanel.roll.center = center
         BrowserTools.panel = mainWindow.navigation.rightPanel   // WAI 的浏览器工具把标签开在这里
         TerminalTools.panel = mainWindow.navigation.rightPanel  // WAI 的终端工具把标签开在这里
         TerminalLogStore.pruneClosedSessions()                  // 清理 7 天前或超 100MB 的旧终端记录
@@ -125,10 +126,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // would respond. An Edit menu wires those commands to the first responder.
         installMainMenu()
         ContextMenuRouter.install()
+        NSApp.servicesProvider = mainWindow
 
         // ⌥Space (rebindable in 快捷键) summons WAI from anywhere.
         ShortcutManager.shared.onSummon = { [weak controller] in controller?.summon() }
         ShortcutManager.shared.reloadSummon()
+        ShortcutManager.shared.onCaptureRegion = { [weak mainWindow] in mainWindow?.captureRegion() }
+        ShortcutManager.shared.reloadCaptureRegion()
 
         // Appshot:双 ⌘ 抓前台 app 截图 → 附到输入框并召唤岛(见 AppshotService)。
         AppshotService.shared.onCapture = { [weak controller] url in
@@ -446,6 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     FileHandle.standardError.write(Data("\n[image] \(path)\n".utf8))
                 case .status(let s):
                     FileHandle.standardError.write(Data("\n[status] \(s)\n".utf8))
+                case .panelObjects: break
                 case .step(let step):
                     FileHandle.standardError.write(Data("\n[step] \(step.title) \(String(describing: step.state))\n".utf8))
                 case .segmentSealed(let seg):

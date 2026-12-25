@@ -130,7 +130,7 @@ extension AppServerBridge {
     /// MCP 工具调用征询：内核把工具名/描述/入参放在 `_meta` 里（键见 protocol 的
     /// mcp_approval_meta），据此渲染「调用什么工具、带什么参数」，而不是只显示那句英文。
     func handleMcpElicitationRequest(_ call: ServerCall, params: [String: Any]) {
-        let (turn, readOnly) = withLock { (activeTurn, readOnlyTurn) }
+        let (turn, readOnly, caller) = withLock { (activeTurn, readOnlyTurn, sessionKey) }
         let server = (params["serverName"] as? String) ?? "MCP"
         let message = (params["message"] as? String) ?? "允许 \(server) 执行这次工具调用？"
         let meta = params["_meta"] as? [String: Any]
@@ -144,7 +144,7 @@ extension AppServerBridge {
             return
         }
         let preview = Self.mcpPreview(meta: meta)
-        let terminalBody = Self.terminalApprovalBody(meta: meta)
+        let terminalBody = Self.terminalApprovalBody(meta: meta, caller: caller.flatMap(UUID.init(uuidString:)))
         let request = ApprovalRequest(
             kind: .mcp,
             // 发邮件的卡:岛上、首页与回执里看到的也是收件人、主题、正文,不是一串参数
@@ -217,7 +217,7 @@ extension AppServerBridge {
     }
 
     /// 终端写入类工具的审批正文:标出终端编号与目录,并原样展示完整 `text` / `key`,绝不做 60 字截断。
-    static func terminalApprovalBody(meta: [String: Any]?) -> String? {
+    static func terminalApprovalBody(meta: [String: Any]?, caller: UUID? = nil) -> String? {
         guard let tool = meta?["tool_name"] as? String,
               tool == "terminal_run" || tool == "terminal_send_key" else { return nil }
         var params = meta?["tool_params"] as? [String: Any] ?? [:]
@@ -227,7 +227,7 @@ extension AppServerBridge {
             }
         }
         let session = (params["session"] as? String) ?? "未知终端"
-        let cwd = TerminalTools.cwdSnapshot(for: session)
+        let cwd = caller.flatMap { TerminalTools.location(of: session, for: $0)?.directory.path }
         let target = cwd.map { "\(session)（\($0)）" } ?? session
         if tool == "terminal_run" {
             let text = (params["text"] as? String) ?? ""

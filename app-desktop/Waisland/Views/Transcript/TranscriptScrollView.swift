@@ -223,6 +223,8 @@ final class TranscriptContainerNSView: NSView {
     private let scrollView = TranscriptNSScrollView()
     private let documentView = TranscriptDocumentView()
     private let wheelListener = TranscriptWheelListener.ListenerView()
+    private var replyOverlay: PageReplyOverlayNSView?
+    var isEditingSelection: Bool { replyOverlay?.reply.composing == true }
 
     private struct RowSlot {
         let id: UUID
@@ -369,6 +371,17 @@ final class TranscriptContainerNSView: NSView {
         }
     }
 
+    /// 注释气泡挂在会话视口上，正文行滚出视口被回收时仍能继续输入。
+    func selectionEditor(for surface: SurfaceState) -> PageReplyOverlayNSView {
+        if let replyOverlay { return replyOverlay }
+        let overlay = PageReplyOverlayNSView(reply: PageReply(), source: { "" }, surface: surface)
+        overlay.frame = bounds
+        overlay.autoresizingMask = [.width, .height]
+        addSubview(overlay)
+        replyOverlay = overlay
+        return overlay
+    }
+
     func configure(
         transcript: TranscriptStore,
         bottomInset: CGFloat,
@@ -392,6 +405,9 @@ final class TranscriptContainerNSView: NSView {
         self.pinnedBinding = pinnedBinding
 
         if switchedTranscript {
+            replyOverlay?.reply.close()
+            replyOverlay?.removeFromSuperview()
+            replyOverlay = nil
             resetForTranscriptSwitch(transcript)
         }
 

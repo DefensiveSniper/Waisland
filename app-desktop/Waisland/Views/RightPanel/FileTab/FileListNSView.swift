@@ -147,6 +147,9 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
     private var rows: [Row] = []
     private var hoveredRow: Int = -1
     private var menuTarget: URL?
+    // 目录高亮只属于文件树，预览区继续保留正在编辑的文档。
+    private var selectedFolder: URL?
+    private var highlightedItem: URL? { selectedFolder ?? session.selection }
     private var lastDetailed = false
     private var lastLayoutSize: CGSize = .zero
     private var activeNaming: FileNaming?
@@ -207,7 +210,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
         tableView.dataSource = self
         tableView.delegate = self
         tableView.onHoverRowChanged = { [weak self] next in self?.setHoveredRow(next) }
-        tableView.onRowClicked = { [weak self] row, clickCount in self?.handleRowClick(row: row, clickCount: clickCount) }
+        tableView.onRowClicked = { [weak self] row, event in self?.handleRowClick(row: row, event: event) }
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
@@ -268,7 +271,10 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
 
         session.$folder
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.rebuildRows(preserveNamingFocus: false) }
+            .sink { [weak self] _ in
+                self?.selectedFolder = nil
+                self?.rebuildRows(preserveNamingFocus: false)
+            }
             .store(in: &cancellables)
 
         session.$expanded
@@ -278,7 +284,10 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
 
         session.$selection
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshVisibleSelectionStates() }
+            .sink { [weak self] _ in
+                self?.selectedFolder = nil
+                self?.refreshVisibleSelectionStates()
+            }
             .store(in: &cancellables)
 
         session.$isDirty
@@ -341,6 +350,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
 
         let noticeH = ceil(noticeLabel.intrinsicContentSize.height)
         noticeLabel.frame = NSRect(x: 12, y: 30 + 24, width: max(0, w - 24), height: noticeH)
+        if session.pendingListReveal != nil { scheduleScrollRestoreIfNeeded() }
 
         let isDetailed = detailed
         if isDetailed != lastDetailed {
@@ -473,6 +483,9 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
                 noticeLabel.isHidden = true
                 scrollView.isHidden = false
                 let next = computeRows(from: entries)
+                if let selectedFolder, !next.contains(where: { $0.id == selectedFolder.path }) {
+                    self.selectedFolder = nil
+                }
                 if preserveNamingFocus, activeNaming != nil, activeNaming == session.naming,
                    next.map(\.id) == rows.map(\.id) {
                     return
@@ -481,7 +494,8 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
                 tableView.reloadData()
             }
         }
-        hoveredRow = -1
+        // 展开与目录读取都会重建行，静止指针不会再触发 mouseMoved。
+        tableView.reconcileHover()
         scheduleScrollRestoreIfNeeded()
     }
 
@@ -568,10 +582,9 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
                   let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileListEntryCellView else {
                 continue
             }
-            let selected = session.selection == entry.url
             cell.updateSelectionState(
-                selected: selected,
-                dirty: selected && session.isDirty,
+                selected: highlightedItem == entry.url,
+                dirty: session.selection == entry.url && session.isDirty,
                 menuOpen: menuTarget == entry.url,
                 hovering: hoveredRow == row
             )
@@ -591,18 +604,29 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileListEntryCellView else {
             return
         }
-        cell.updateBackground(selected: session.selection == entry.url,
+        cell.updateBackground(selected: highlightedItem == entry.url,
                               menuOpen: menuTarget == entry.url,
                               hovering: hoveredRow == row)
     }
 
-    private func handleRowClick(row: Int, clickCount: Int) {
+    private func handleRowClick(row: Int, event: NSEvent) {
         guard rows.indices.contains(row), case .entry(let entry, _) = rows[row] else { return }
         if session.naming == .rename(entry.url) { return }
-        if clickCount == 2 {
-            if entry.isFolder { session.navigate(to: entry.url) } else { session.pinFromList(entry.url) }
+        if entry.isFolder {
+            let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileListEntryCellView
+            if cell?.hitsChevron(event.locationInWindow) == true {
+                session.toggleExpanded(entry.url)
+            } else if event.clickCount == 2 {
+                session.navigate(to: entry.url)
+            } else {
+                selectedFolder = entry.url
+                refreshVisibleSelectionStates()
+                session.onSelectFile?(entry.url)
+            }
         } else {
-            if entry.isFolder { session.toggleExpanded(entry.url) } else { session.openFromList(entry.url) }
+            selectedFolder = nil
+            refreshVisibleSelectionStates()
+            if event.clickCount == 2 { session.pinFromList(entry.url) } else { session.openFromList(entry.url) }
         }
     }
 
@@ -614,12 +638,28 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
         session.listScrollY = offset
     }
 
-    private func scheduleScrollRestoreIfNeeded() {
-        guard session.pendingListScrollY != nil else { return }
+    func scheduleScrollRestoreIfNeeded() {
+        guard session.pendingListScrollY != nil || session.pendingListReveal != nil else { return }
         DispatchQueue.main.async { [weak self] in self?.restoreScrollPosition() }
     }
 
     private func restoreScrollPosition() {
+        // 列表数据和标签挂载可先后到达，等行与视口都就绪再消费一次定位请求。
+        if let url = session.pendingListReveal {
+            guard !isHiddenOrHasHiddenAncestor, scrollView.bounds.height > 0,
+                  let read = session.listing.reads[session.folder] else { return }
+            guard case .loaded(let entries) = read, url == (session.selection ?? session.folder) else {
+                session.pendingListReveal = nil
+                return
+            }
+            let row = rows.firstIndex(where: { $0.id == url.path })
+            if row == nil, entries.contains(where: { $0.url == url }) { return }
+            session.pendingListReveal = nil
+            selectedFolder = nil
+            refreshVisibleSelectionStates()
+            if let row { tableView.scrollRowToVisible(row) }
+            return
+        }
         guard let target = session.pendingListScrollY else { return }
         session.pendingListScrollY = nil
         let clip = scrollView.contentView
@@ -725,7 +765,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
             depth: depth,
             detailed: detailed,
             expanded: session.expanded.contains(entry.url),
-            selected: session.selection == entry.url,
+            selected: highlightedItem == entry.url,
             dirty: session.selection == entry.url && session.isDirty,
             menuOpen: menuTarget == entry.url,
             hovering: hoveredRow == row,
@@ -738,7 +778,7 @@ final class FileListNSView: FlippedNSView, NSTableViewDataSource, NSTableViewDel
 
 private final class FileTreeTableView: NSTableView {
     var onHoverRowChanged: ((Int) -> Void)?
-    var onRowClicked: ((Int, Int) -> Void)?
+    var onRowClicked: ((Int, NSEvent) -> Void)?
 
     private var tracking: NSTrackingArea?
 
@@ -768,16 +808,16 @@ private final class FileTreeTableView: NSTableView {
             WaiHoverGate.unregister(self)
             onHoverRowChanged?(-1)
         } else {
-            WaiHoverGate.register(self) { [weak self] in
-                guard let self else { return }
-                if WaiHoverGate.isSuppressed || !self.isPointerInsideHit {
-                    self.onHoverRowChanged?(-1)
-                } else if let window = self.window {
-                    let pt = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-                    self.onHoverRowChanged?(self.row(at: pt))
-                }
-            }
+            WaiHoverGate.register(self) { [weak self] in self?.reconcileHover() }
         }
+    }
+
+    func reconcileHover() {
+        guard !WaiHoverGate.isSuppressed, let window, isPointerInsideHit else {
+            onHoverRowChanged?(-1)
+            return
+        }
+        onHoverRowChanged?(row(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -789,7 +829,7 @@ private final class FileTreeTableView: NSTableView {
             return
         }
         if clicked >= 0 {
-            onRowClicked?(clicked, event.clickCount)
+            onRowClicked?(clicked, event)
         }
     }
 }
@@ -1067,6 +1107,10 @@ private final class FileListEntryCellView: FlippedNSView {
         }
         updateBackground(selected: selected, menuOpen: menuOpen, hovering: hovering)
         if dirtyChanged && !renaming { needsLayout = true }
+    }
+
+    func hitsChevron(_ point: NSPoint) -> Bool {
+        !chevronView.isHidden && chevronView.bounds.insetBy(dx: -4, dy: -5).contains(chevronView.convert(point, from: nil))
     }
 
     func updateBackground(selected: Bool, menuOpen: Bool, hovering: Bool) {

@@ -46,7 +46,7 @@ final class ChatMessage: ObservableObject, Identifiable, Equatable {
     @Published var receipts: [CardReceipt] = []
     /// 这一轮报错了:回复末尾的报错卡(不进正文,不随会话记录重建)
     @Published var turnError: TurnFailure?
-    /// 通知轮的回复,还没有要给用户看的东西:会话区不画它。调 tell_user、弹卡、报错或转成普通轮时清掉。
+    /// 通知尚未发言时，会话区只展示可展开的执行步骤。
     @Published var pendingNotice = false
     /// 报错卡上点重试时原样再发的输入;不参与渲染与比较
     var retryInput: TurnRetryInput?
@@ -161,14 +161,20 @@ final class ChatMessage: ObservableObject, Identifiable, Equatable {
 
 /// A file/image staged in the composer before sending (shown as a chip/thumbnail).
 struct Attachment: Identifiable, Equatable {
+    struct Batch: Equatable {
+        let id = UUID()
+        var frontmostApp: String?
+    }
+
     let id = UUID()
     let url: URL
     /// 本次粘贴新生成的文件(不是用户自己的文件):发送前被移除就随手删掉。
     var isFreshPaste = false
+    var batch: Batch?
     var isImage: Bool { Attachment.isImage(url) }
 
     static func isImage(_ url: URL) -> Bool {
-        ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp"]
+        !url.hasDirectoryPath && ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp"]
             .contains(url.pathExtension.lowercased())
     }
 }

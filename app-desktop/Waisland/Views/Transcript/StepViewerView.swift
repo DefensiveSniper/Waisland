@@ -2,15 +2,19 @@ import AppKit
 
 /// 步骤详情文案解析工具（供视图与单元测试共用）。
 enum StepViewerView {
-    /// exec 的 JS 源码按调用切块且不设上限；思考与生图原样保留；其余去 shell 壳。
+    /// 电脑输入可能包含命令或脚本文字，按参数展示，保留截断的原文。
     static func inputText(for step: AgentStep) -> String {
         guard let raw = step.raw, !raw.isEmpty else { return step.full ?? step.detail ?? "" }
+        if step.kind == .computer, raw.drop(while: { $0.isWhitespace }).first == "{" {
+            guard let args = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { return raw }
+            return AppServerBridge.prettyJSON(args) ?? raw
+        }
         if step.isThinking { return raw }
         if step.imagePath != nil { return raw }
         if CodeModeSummarizer.isExecSource(raw) {
             return CodeModeSummarizer.fullSummary(raw, limit: .max, includeIntent: false) ?? raw
         }
-        return AppServerBridge.unwrapShell(raw)
+        return step.kind == .computer ? raw : AppServerBridge.unwrapShell(raw)
     }
 }
 

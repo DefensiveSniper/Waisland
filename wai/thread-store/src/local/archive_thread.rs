@@ -46,7 +46,7 @@ pub(super) async fn archive_thread(
         message: format!("failed to archive thread: {err}"),
     })?;
     let archived_path = archive_folder.join(&file_name);
-    std::fs::rename(&canonical_rollout_path, &archived_path).map_err(|err| {
+    super::helpers::move_rollout(&canonical_rollout_path, archived_path.as_path()).map_err(|err| {
         ThreadStoreError::Internal {
             message: format!("failed to archive thread: {err}"),
         }
@@ -86,6 +86,7 @@ mod tests {
         let thread_id = ThreadId::from_string(&uuid.to_string()).expect("valid thread id");
         let active_path =
             write_session_file(home.path(), "2025-01-03T12-00-00", uuid).expect("session file");
+        std::fs::create_dir(active_path.with_extension("computer")).expect("steps");
 
         store
             .archive_thread(ArchiveThreadParams { thread_id })
@@ -98,6 +99,8 @@ mod tests {
             .join(ARCHIVED_SESSIONS_SUBDIR)
             .join(active_path.file_name().expect("file name"));
         assert!(archived_path.exists());
+        assert!(archived_path.with_extension("computer").is_dir());
+        assert!(!active_path.with_extension("computer").exists());
 
         let archived = store
             .list_threads(ListThreadsParams {

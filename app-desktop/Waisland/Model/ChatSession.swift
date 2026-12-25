@@ -164,6 +164,7 @@ final class ChatSession: ObservableObject, Identifiable {
 
     // ── composer 草稿（切走时保存、切回时恢复；选中会话的实时值在界面的 SurfaceState 上）──
     var draftInput = ""
+    var draftQuotes: [ReplyQuote] = []
     var draftAttachments: [Attachment] = []
     var draftComposerExtraHeight: CGFloat = 0
 
@@ -257,7 +258,7 @@ final class ChatSession: ObservableObject, Identifiable {
     var canHibernate: Bool { isIdle && !hasRunningBackgroundWork && pendingKernelTurns.isEmpty && unsentInputs.isEmpty }
 
     var isUnused: Bool {
-        role == .side && isIdle && transcript.messages.isEmpty && draftInput.isEmpty && draftAttachments.isEmpty
+        role == .side && isIdle && transcript.messages.isEmpty && draftInput.isEmpty && draftQuotes.isEmpty && draftAttachments.isEmpty
     }
 
     /// 会话条和胶囊点列共用同一套状态判定。
@@ -332,6 +333,7 @@ final class ChatSession: ObservableObject, Identifiable {
     @discardableResult
     func endTurn(_ reason: EndReason = .success) -> (wasNotice: Bool, completion: TurnCompletion?) {
         guard isBusy else { return (false, nil) }
+        BrowserTools.panel?.endBrowserTurn(id)
         lastEndReason = reason
         let ended = (wasNotice: noticeTurn, completion: turnCompletion)
         isBusy = false

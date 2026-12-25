@@ -37,7 +37,7 @@ final class BrowserFeedbackTests: XCTestCase {
                 XCTAssertEqual(params["y"] as? Int, 440)
                 result["backendNodeId"] = 7
             case "DOM.getContentQuads": result["quads"] = [[50, 35, 75, 35, 75, 45, 50, 45]]
-            case "Page.getLayoutMetrics": result["cssVisualViewport"] = ["pageX": 10, "pageY": 400, "zoom": 2]
+            case "Page.getLayoutMetrics": result["cssVisualViewport"] = ["pageX": 10, "pageY": 400, "zoom": 2, "clientWidth": 300, "clientHeight": 200]
             case "Page.captureScreenshot":
                 captures += 1
                 XCTAssertNil(params["clip"])
@@ -306,6 +306,61 @@ final class BrowserFeedbackTests: XCTestCase {
         XCTAssertFalse(session.agentInput)
     }
 
+    func testUploadUsesTurnPermissionAndApprovalCard() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let center = SessionCenter(botCluster: BotCluster(directory: dir))
+        let chat = center.mainChat
+        let page = BrowserPageState()
+        try await BrowserTools.approveUpload("file", permission: .bypass, center: nil, chat: chat, page: page)
+        XCTAssertNil(page.cancelConfirmation)
+        for mode in [PermissionMode.ask, .auto] {
+            for allow in [true, false] {
+                let upload = Task {
+                    try await BrowserTools.approveUpload("file", permission: mode, center: center, chat: chat, page: page)
+                }
+                for _ in 0..<100 where chat.pendingApproval == nil { await Task.yield() }
+                defer { if chat.pendingApproval != nil { page.close() } }
+                let card = try XCTUnwrap(chat.pendingApproval)
+                XCTAssertNil(chat.pendingUserInput)
+                XCTAssertEqual(ApprovalBanner.title(for: card), "WAI 想向网页提供文件")
+                XCTAssertTrue(card.showsFullCommand)
+                XCTAssertEqual(card.command, "file")
+                center.resolveCard(card, approve: allow)
+                do {
+                    try await upload.value
+                    XCTAssertTrue(allow)
+                } catch {
+                    XCTAssertFalse(allow)
+                    XCTAssertTrue(error.localizedDescription.contains("拒绝"))
+                }
+                XCTAssertNil(chat.pendingApproval)
+                XCTAssertNil(page.cancelConfirmation)
+            }
+        }
+    }
+
+    func testCloseWithdrawsQueuedUploadApproval() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let center = SessionCenter(botCluster: BotCluster(directory: dir))
+        let chat = center.mainChat
+        let page = BrowserPageState()
+        let first = ApprovalRequest(command: "first", cwd: nil) { _ in }
+        chat.present(first)
+        let upload = Task {
+            try await BrowserTools.approveUpload("file", permission: .auto, center: center, chat: chat, page: page)
+        }
+        for _ in 0..<100 where page.cancelConfirmation == nil { await Task.yield() }
+        XCTAssertEqual(chat.queuedApprovals.count, 1)
+        page.close()
+        do { try await upload.value; XCTFail("标签关闭后应停止上传") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("关闭")) }
+        XCTAssertTrue(chat.queuedApprovals.isEmpty)
+        XCTAssertTrue(chat.pendingApproval === first)
+        center.resolveCard(first, approve: false)
+    }
+
     func testAnsweredConfirmationReleasesTimerAndCard() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -550,6 +605,66 @@ final class BrowserFeedbackTests: XCTestCase {
         XCTAssertTrue(dismissed)
         do { try await closing.value; XCTFail("关闭后不能继续") } catch is BrowserDriver.Failure {}
         XCTAssertFalse(page.readable)
+    }
+
+    func testReferencesSurviveModalAndNeverAliasNewDocuments() async throws {
+        let cdp = CDPChannel()
+        cdp.page.didSubscribe()
+        var backend = 100
+        cdp.sendRaw = { [weak cdp] message in
+            let command = try! JSONSerialization.jsonObject(with: Data(message.utf8)) as! [String: Any]
+            let node: [String: Any] = ["nodeId": "1", "backendDOMNodeId": backend, "role": ["value": "button"]]
+            cdp?.handle(try! JSONSerialization.data(withJSONObject: ["id": command["id"]!, "result": ["nodes": [node]]]))
+            return true
+        }
+        let driver = BrowserDriver(cdp: cdp)
+        for (node, expected) in [(100, "e1"), (200, "e2"), (100, "e1")] {
+            backend = node
+            let snapshot = try await driver.snapshot()
+            XCTAssertTrue(snapshot.contains("[ref=\(expected)]"))
+            XCTAssertThrowsError(try driver.describe(expected == "e1" ? "e2" : "e1"))
+        }
+        cdp.handle(Data(#"{"method":"Page.frameNavigated","params":{"frame":{"id":"root","loaderId":"new"}}}"#.utf8))
+        let next = try await driver.snapshot()
+        XCTAssertTrue(next.contains("[ref=e3]"))
+        XCTAssertThrowsError(try driver.describe("e1"))
+    }
+
+    func testCaptureInterruptedByNavigationAndLateResult() async throws {
+        let cdp = CDPChannel()
+        cdp.page.didSubscribe()
+        cdp.sendRaw = { [weak cdp] _ in
+            cdp?.handle(Data(#"{"method":"Page.frameNavigated","params":{"frame":{"id":"root","loaderId":"new"}}}"#.utf8))
+            return true
+        }
+        do {
+            _ = try await cdp.call("Page.captureScreenshot", timeout: 1)
+            XCTFail("换页应立即终止截图")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("切换"))
+        }
+        cdp.handle(Data(#"{"id":1,"result":{"data":"late"}}"#.utf8))
+        cdp.sendRaw = { _ in true }
+        let pending = Task { try await cdp.call("Page.captureScreenshot") }
+        await Task.yield()
+        pending.cancel()
+        do { _ = try await pending.value; XCTFail() } catch is CancellationError {}
+        cdp.handle(Data(#"{"id":2,"result":{}}"#.utf8))
+    }
+
+    func testUploadFileIdentityAndType() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("draft.TXT")
+        try Data("sample".utf8).write(to: file)
+        let original = try BrowserDriver.UploadFile(file.path)
+        XCTAssertTrue(original.accepts(".txt"))
+        XCTAssertTrue(original.accepts("text/*"))
+        XCTAssertFalse(original.accepts("image/*,.pdf"))
+        XCTAssertThrowsError(try BrowserDriver.UploadFile(dir.path))
+        try Data("changed".utf8).write(to: file, options: .atomic)
+        XCTAssertNotEqual(try BrowserDriver.UploadFile(file.path), original)
     }
 
     func testReferencesExpireOnMainDocumentReplacement() async throws {

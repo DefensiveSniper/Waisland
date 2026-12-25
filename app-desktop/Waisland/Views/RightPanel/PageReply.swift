@@ -33,22 +33,18 @@ final class PageReply: ObservableObject {
 
     @Published private(set) var picking = false
     @Published private(set) var anchor: Anchor?
-    /// 「回复」已变成气泡
+    /// 「引用」已变成气泡
     @Published var composing = false
     @Published var draft = ""
-    /// 发出去后气泡上显示一下「已发到…」
-    @Published private(set) var sentTo: String?
-    /// 这次发到哪个会话:打开气泡时定成当时正打开的会话,在气泡里可以改。
-    /// 记在这里而不是视图上:切标签、收起面板再回来,写了一半的气泡还发到原来选的会话
-    @Published var sendTarget: ChatSession?
+    /// 记录打开气泡时的来源，页面跳转后仍引用原内容。
+    private var sourceAtOpen = ""
+    @Published var draftTarget: ChatSession?
 
     /// 内置浏览器经它看网页;文件预览的选区由预览页自己报,没有它
     let watcher: PageReplyWatcher?
-    /// 文件预览:发出去后清掉页面上的选区
+    /// 结束注释时释放原文选区。
     var clearsDocumentSelection: (() -> Void)?
     private var escapeMonitor: Any?
-    /// 每关一次气泡加一:发送后延时收起时核对,用户已经关掉又选了新的就不去收新的
-    private var generation = 0
 
     init(cdp: CDPChannel) {
         let watcher = PageReplyWatcher(cdp: cdp)
@@ -82,6 +78,7 @@ final class PageReply: ObservableObject {
             }
             return
         }
+        if selection?.target != anchor?.target { discardRegion() }
         anchor = selection
     }
 
@@ -94,14 +91,14 @@ final class PageReply: ObservableObject {
     private func pointerDown() {
         guard !composing, !picking else { return }
         switch anchor?.target {
-        case .element?, .region?: anchor = nil
+        case .element?, .region?: close()
         default: break
         }
     }
 
     private func pageMoved() {
         if case .region? = anchor?.target {
-            if composing { anchor?.boxHidden = true } else { anchor = nil }
+            if composing { anchor?.boxHidden = true } else { close() }
             return
         }
         guard case .element(let element)? = anchor?.target else { return }
@@ -117,7 +114,7 @@ final class PageReply: ObservableObject {
     func togglePicking() {
         guard watcher != nil, !composing else { return }
         if picking { cancelPicking(); return }
-        anchor = nil
+        close()
         picking = true
         // 选取中按 Esc 退出(焦点在网页里,键盘事件先到这里)
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -135,16 +132,16 @@ final class PageReply: ObservableObject {
         escapeMonitor = nil
     }
 
-    /// 标签不在面板上了:只收「回复」按钮,写了一半的气泡留着
+    /// 标签不在面板上了:只收「引用」按钮,写了一半的气泡留着
     func viewHidden() {
         cancelPicking()
-        if !composing { anchor = nil }
+        if !composing { close() }
     }
 
     /// 换了页面:网页上的位置都不作数了
     func pageChanged() {
         cancelPicking()
-        if !composing { anchor = nil }
+        if !composing { close() }
     }
 
     /// 离屏快照用:直接摆上一个对象
@@ -154,90 +151,72 @@ final class PageReply: ObservableObject {
         self.draft = draft
     }
 
-    func open(target: ChatSession) {
+    func open(target: ChatSession, source: String) {
         guard anchor != nil else { return }
-        sentTo = nil
-        sendTarget = target
+        sourceAtOpen = source
+        draftTarget = target
         composing = true
     }
 
     func close() {
-        generation += 1
+        discardRegion()
+        reset()
+    }
+
+    // 选区取消时删除本次生成的图片，加入草稿后由引用持有。
+    private func discardRegion() {
+        if case .region(_, _, let image)? = anchor?.target { try? FileManager.default.removeItem(at: image) }
+    }
+
+    private func reset() {
+        if composing {
+            if let watcher {
+                if case .text? = anchor?.target { Task { await watcher.clearSelection() } }
+            } else {
+                clearsDocumentSelection?()
+            }
+        }
         composing = false
         anchor = nil
         draft = ""
-        sentTo = nil
-        sendTarget = nil
+        sourceAtOpen = ""
+        draftTarget = nil
     }
 
-    // MARK: 发出去
+    enum Action { case add, send }
 
-    /// 引用:选中的文字或元素,末行是来源(WAI 靠它找回这个标签)
-    func quote(source: String) -> String {
-        switch anchor?.target {
-        case .text(let text)?:
-            return text + "\n" + source
-        case .element(let element)?:
-            return ([element.label, element.text].filter { !$0.isEmpty } + [source]).joined(separator: "\n")
-        case .range(let label, let text)?:
-            return text + "\n" + source + " " + label
-        case .region(let label, let text, _)?:
-            return (text.isEmpty ? "" : text + "\n") + source + " " + label
-        case nil:
-            return source
+    /// 两个入口都先把当前选区交给目标会话，只有明确发送才提交整份草稿。
+    func commit(_ action: Action, on surface: SurfaceState) {
+        guard composing, let anchor, let chat = draftTarget,
+              surface.center.chatSessions.contains(where: { $0 === chat }) else { return }
+        var item: ReplyQuote
+        switch anchor.target {
+        case .text(let text):
+            item = ReplyQuote(text: text)
+        case .element(let element):
+            item = ReplyQuote(text: [element.label, element.text].filter { !$0.isEmpty }.joined(separator: "\n"))
+        case .range(let label, let text):
+            item = ReplyQuote(text: text, label: label)
+        case .region(let label, let text, let image):
+            item = ReplyQuote(text: text, image: image, label: label)
         }
-    }
-
-    func send(source: String, to chat: ChatSession, center: SessionCenter) {
-        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty, anchor != nil else { return }
-        var attached: [Attachment] = []
-        if case .region(_, _, let image)? = anchor?.target { attached = [Attachment(url: image)] }
-        center.sendPageReply(ReplyQuote.compose(quote: quote(source: source), body: typed), to: chat, attached: attached)
-        SoundPlayer.shared.play(.submit)
-        sentTo = chat.displayTitle
-        if let watcher {
-            if case .text? = anchor?.target { Task { await watcher.clearSelection() } }
-        } else {
-            clearsDocumentSelection?()
-        }
-        let sent = generation
-        Task {
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            guard generation == sent else { return }
-            close()
-        }
+        item.source = sourceAtOpen
+        item.note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        reset()
+        surface.switchTo(chat)
+        surface.replyQuotes.append(item)
+        if action == .send { surface.sendDraft() }
     }
 
     static func defaultTarget(_ surface: SurfaceState) -> ChatSession {
         let open = surface.selectedChat
-        return open.role == .main || open.role == .side ? open : surface.center.mainChat
+        return surface.center.chatSessions.contains(where: { $0 === open }) ? open : surface.center.mainChat
     }
 }
-
-extension SessionCenter {
-    /// 网页「回复」发进选定的会话:空闲就起一轮,忙就照输入框的规则插话
-    func sendPageReply(_ text: String, to chat: ChatSession, attached: [Attachment] = []) {
-        if chat.isBusy || chat.isReconfiguring || !chat.isIdle {
-            sendWhileBusy(text: text, attached: attached, on: chat)
-            return
-        }
-        let payload = agentPayload(text: text, attached: attached)
-        runAgentTurn(on: chat, userBubble: text, agentInput: payload.input,
-                     imagePaths: payload.imagePaths, filePaths: payload.filePaths)
-    }
-
-    /// 能收网页回复的会话:主会话与侧聊
-    var pageReplyTargets: [ChatSession] {
-        chatSessions.filter { $0.role == .main || $0.role == .side }
-    }
-}
-
-// MARK: - 去处
 
 // MARK: - 纯 AppKit 回复浮层
 
-/// 盖在网页/预览/终端视图上的纯 AppKit 叠层：点选元素虚线框、浮动「回复」胶囊与展开像素气泡。
+/// 盖在网页/预览/终端视图上的纯 AppKit 叠层：点选元素虚线框、浮动「引用」胶囊与展开像素气泡。
 /// 选取时拦截网页手势，平时仅胶囊与气泡接收鼠标。
 @MainActor
 final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
@@ -256,7 +235,6 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 
     private var menuToken: UUID?
     private var keyMonitor: Any?
-    private var wasComposing = false
     private var cancellables: Set<AnyCancellable> = []
 
     init(reply: PageReply, source: @escaping () -> String, surface: SurfaceState) {
@@ -274,13 +252,16 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         pillButton.isHidden = true
         pillButton.action = { [weak self] in
             guard let self else { return }
-            self.reply.open(target: PageReply.defaultTarget(self.surface))
+            self.reply.open(target: PageReply.defaultTarget(self.surface), source: self.source())
         }
         addSubview(pillButton)
 
         bubbleCard.isHidden = true
         bubbleCard.onClose = { [weak self] in self?.reply.close() }
-        bubbleCard.onSend = { [weak self] in self?.send() }
+        bubbleCard.onCommit = { [weak self] action in
+            guard let self else { return }
+            self.reply.commit(action, on: self.surface)
+        }
         bubbleCard.onPickTarget = { [weak self] anchorView in self?.presentTargets(from: anchorView) }
         bubbleCard.onDraftChanged = { [weak self] text in
             guard let self else { return }
@@ -288,12 +269,12 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         }
         addSubview(bubbleCard)
 
-        if reply.composing, reply.sendTarget == nil {
-            reply.sendTarget = PageReply.defaultTarget(surface)
+        if reply.composing, reply.draftTarget == nil {
+            reply.draftTarget = PageReply.defaultTarget(surface)
         }
 
         bindReply()
-        syncState(animated: false)
+        syncState()
     }
 
     @available(*, unavailable)
@@ -331,7 +312,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
     func resumeAfterShow() {
         if window != nil, reply.composing {
             installKeyMonitor()
-            focusEditor()
+            bubbleCard.focusEditor()
         }
     }
 
@@ -341,50 +322,42 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
 
     private func bindReply() {
         reply.$anchor.receive(on: DispatchQueue.main).sink { [weak self] _ in
-            self?.syncState(animated: false)
+            self?.syncState()
         }.store(in: &cancellables)
 
-        reply.$composing.receive(on: DispatchQueue.main).sink { [weak self] composing in
+        reply.$composing.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             guard let self else { return }
-            let changed = composing != self.wasComposing
-            self.wasComposing = composing
-            self.syncState(animated: changed && self.window != nil)
-            if composing {
-                self.installKeyMonitor()
-                self.focusEditor()
+            self.syncState()
+            if self.reply.composing {
+                self.resumeAfterShow()
             } else {
-                self.removeKeyMonitor()
+                self.pauseForHide()
             }
         }.store(in: &cancellables)
 
-        reply.$draft.receive(on: DispatchQueue.main).sink { [weak self] draft in
-            self?.bubbleCard.syncDraft(draft)
+        reply.$draft.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self else { return }
+            self.bubbleCard.syncDraft(self.reply.draft)
         }.store(in: &cancellables)
 
-        reply.$sentTo.receive(on: DispatchQueue.main).sink { [weak self] _ in
+        reply.$draftTarget.receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.syncBubbleContent()
         }.store(in: &cancellables)
-
-        reply.$sendTarget.receive(on: DispatchQueue.main).sink { [weak self] _ in
-            self?.syncBubbleContent()
-        }.store(in: &cancellables)
-    }
-
-    private func focusEditor() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
-            guard let self, self.reply.composing, self.reply.sentTo == nil else { return }
-            self.bubbleCard.focusEditor()
-        }
     }
 
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.reply.composing, self.bubbleCard.isEditorFocused else { return event }
-            if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
-            if self.menuToken != nil { return event }
-            if (event.keyCode == 36 || event.keyCode == 76), event.modifierFlags.contains(.command) {
-                self.send()
+            guard let self, self.reply.composing, self.menuToken == nil,
+                  event.window === self.window, self.bubbleCard.isEditorFocused,
+                  let editor = event.window?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return event }
+            if event.keyCode == 36 || event.keyCode == 76 {
+                switch event.modifierFlags.intersection([.shift, .option, .control, .command]) {
+                case []: self.reply.commit(.add, on: self.surface)
+                case .command: self.reply.commit(.send, on: self.surface)
+                case .shift, .option: editor.insertNewlineIgnoringFieldEditor(nil)
+                default: return event
+                }
                 return nil
             }
             if event.keyCode == 53 {
@@ -401,7 +374,7 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
     }
 
     private var targetChat: ChatSession {
-        reply.sendTarget ?? PageReply.defaultTarget(surface)
+        reply.draftTarget ?? PageReply.defaultTarget(surface)
     }
 
     private static func singleLine(_ raw: String) -> String {
@@ -422,13 +395,12 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         bubbleCard.configure(
             summary: summary,
             draft: reply.draft,
-            sentTo: reply.sentTo,
             targetTitle: targetChat.displayTitle,
             menuOpen: menuToken != nil
         )
     }
 
-    private func syncState(animated: Bool) {
+    private func syncState() {
         guard let anchor = reply.anchor else {
             pillButton.isHidden = true
             bubbleCard.isHidden = true
@@ -436,64 +408,28 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
         }
 
         syncBubbleContent()
-        layoutAnchor(anchor, animated: animated)
+        layoutAnchor(anchor)
     }
 
     override func layout() {
         super.layout()
         picker?.frame = bounds
         if let anchor = reply.anchor {
-            layoutAnchor(anchor, animated: false)
+            layoutAnchor(anchor)
         }
     }
 
-    private func layoutAnchor(_ anchor: PageReply.Anchor, animated: Bool) {
+    private func layoutAnchor(_ anchor: PageReply.Anchor) {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let placement = Placement(anchor: anchor, size: bounds.size)
-        let composing = reply.composing
-        let visible = placement.visible || composing
-
-        bubbleCard.setTail(below: placement.below, tailX: placement.tailX)
-
-        if !visible {
-            pillButton.isHidden = true
-            bubbleCard.isHidden = true
-            return
-        }
-
-        let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if composing {
-            pillButton.isHidden = true
-            bubbleCard.isHidden = false
-            if animate {
-                bubbleCard.frame = placement.pill
-                bubbleCard.alphaValue = 0.2
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.22
-                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    bubbleCard.animator().frame = placement.bubble
-                    bubbleCard.animator().alphaValue = 1
-                }
-            } else {
-                bubbleCard.frame = placement.bubble
-                bubbleCard.alphaValue = 1
-            }
+        if reply.composing {
+            bubbleCard.setTail(below: placement.below, tailX: placement.tailX)
+            bubbleCard.frame = placement.bubble
         } else {
-            bubbleCard.isHidden = true
-            pillButton.isHidden = false
-            if animate {
-                pillButton.frame = placement.pill
-                pillButton.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.14
-                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    pillButton.animator().alphaValue = 1
-                }
-            } else {
-                pillButton.frame = placement.pill
-                pillButton.alphaValue = 1
-            }
+            pillButton.frame = placement.pill
         }
+        pillButton.isHidden = reply.composing || !placement.visible
+        bubbleCard.isHidden = !reply.composing
     }
 
     private func presentTargets(from anchorView: NSView) {
@@ -505,9 +441,9 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
             return
         }
         let current = targetChat
-        let items = surface.center.pageReplyTargets.map { chat in
+        let items = surface.center.chatSessions.map { chat in
             DeskMenuItem(title: chat.displayTitle, icon: chat === current ? "checkmark" : "") { [weak self] in
-                self?.reply.sendTarget = chat
+                self?.reply.draftTarget = chat
             }
         }
         let anchor = window.convertToScreen(anchorView.convert(anchorView.bounds, to: nil))
@@ -520,10 +456,6 @@ final class PageReplyOverlayNSView: FlippedNSView, NSTextViewDelegate {
                 self?.syncBubbleContent()
             }
         }
-    }
-
-    private func send() {
-        reply.send(source: source(), to: targetChat, center: surface.center)
     }
 
     private struct Placement {
@@ -568,7 +500,7 @@ private final class PageReplyPillButton: FlippedNSView {
     var action: (() -> Void)?
 
     private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "回复")
+    private let label = NSTextField(labelWithString: "引用")
     private let overlayLayer = CALayer()
     private var tracking: NSTrackingArea?
     private var hovering = false
@@ -669,7 +601,7 @@ private final class PageReplyPillButton: FlippedNSView {
 @MainActor
 private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
     var onClose: (() -> Void)?
-    var onSend: (() -> Void)?
+    var onCommit: ((PageReply.Action) -> Void)?
     var onPickTarget: ((NSView) -> Void)?
     var onDraftChanged: ((String) -> Void)?
 
@@ -679,20 +611,16 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
     private let titleLabel = NSTextField(labelWithString: "")
     private let closeBtn = PixelCloseButton()
 
-    private let sentIcon = NSImageView()
-    private let sentLabel = NSTextField(labelWithString: "")
-
     private let editorScroll = NSScrollView()
     private let textView = NSTextView()
-    private let placeholderLabel = NSTextField(labelWithString: "想让 WAI 怎么处理这里")
+    private let placeholderLabel = NSTextField(labelWithString: "添加注释（可选）")
 
     private let targetBtn = PageReplyTargetButton()
-    private let hintLabel = NSTextField(labelWithString: "⌘⏎")
-    private let sendBtn = PageReplySendButton()
+    private let addBtn = PageReplyActionButton(title: "添加注释", shortcut: "↩", primary: true)
+    private let sendBtn = PageReplyActionButton(title: "发送", shortcut: "⌘↩", primary: false)
 
     private var tailBelow = true
     private var tailX: CGFloat = 20
-    private var isSent = false
 
     var isEditorFocused: Bool {
         window?.firstResponder === textView
@@ -714,19 +642,6 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
 
         closeBtn.action = { [weak self] in self?.onClose?() }
         addSubview(closeBtn)
-
-        sentIcon.image = waiSymbolImage("checkmark", pointSize: 11, weight: .bold)
-        sentIcon.contentTintColor = WaiNSInk.done
-        sentIcon.imageScaling = .scaleNone
-        sentIcon.imageAlignment = .alignCenter
-        sentIcon.isHidden = true
-        addSubview(sentIcon)
-
-        sentLabel.font = .systemFont(ofSize: 12.5)
-        sentLabel.textColor = WaiNSInk.done
-        sentLabel.configureSingleLine(truncation: .byTruncatingTail)
-        sentLabel.isHidden = true
-        addSubview(sentLabel)
 
         textView.delegate = self
         textView.isRichText = false
@@ -761,11 +676,9 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
         }
         addSubview(targetBtn)
 
-        hintLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
-        hintLabel.textColor = NSColor.white.withAlphaComponent(0.35)
-        addSubview(hintLabel)
-
-        sendBtn.action = { [weak self] in self?.onSend?() }
+        addBtn.action = { [weak self] in self?.onCommit?(.add) }
+        sendBtn.action = { [weak self] in self?.onCommit?(.send) }
+        addSubview(addBtn)
         addSubview(sendBtn)
     }
 
@@ -779,31 +692,10 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
         needsLayout = true
     }
 
-    func configure(summary: String, draft: String, sentTo: String?, targetTitle: String, menuOpen: Bool) {
-        titleLabel.stringValue = "回复 " + summary
+    func configure(summary: String, draft: String, targetTitle: String, menuOpen: Bool) {
+        titleLabel.stringValue = "引用 " + summary
         syncDraft(draft)
-        targetBtn.configure(title: "发到 \(targetTitle)", menuOpen: menuOpen)
-
-        if let sentTo {
-            isSent = true
-            sentLabel.stringValue = "已发到 \(sentTo)"
-            sentIcon.isHidden = false
-            sentLabel.isHidden = false
-            editorScroll.isHidden = true
-            placeholderLabel.isHidden = true
-            targetBtn.isHidden = true
-            hintLabel.isHidden = true
-            sendBtn.isHidden = true
-        } else {
-            isSent = false
-            sentIcon.isHidden = true
-            sentLabel.isHidden = true
-            editorScroll.isHidden = false
-            placeholderLabel.isHidden = !draft.isEmpty
-            targetBtn.isHidden = false
-            hintLabel.isHidden = false
-            sendBtn.isHidden = false
-        }
+        targetBtn.configure(title: targetTitle, menuOpen: menuOpen)
         needsLayout = true
     }
 
@@ -811,9 +703,7 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
         if textView.string != draft, !textView.hasMarkedText() {
             textView.string = draft
         }
-        placeholderLabel.isHidden = isSent || !draft.isEmpty
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        sendBtn.alphaValue = empty ? 0.45 : 1
+        placeholderLabel.isHidden = !draft.isEmpty
     }
 
     func focusEditor() {
@@ -823,8 +713,6 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         let value = textView.string
         placeholderLabel.isHidden = !value.isEmpty
-        let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        sendBtn.alphaValue = empty ? 0.45 : 1
         onDraftChanged?(value)
     }
 
@@ -845,31 +733,16 @@ private final class PageReplyBubbleCardView: FlippedNSView, NSTextViewDelegate {
                                   width: max(0, closeBtn.frame.minX - 4 - titleX), height: titleH)
 
         let bodyTop = pad + 18 + 8
-        if isSent {
-            let sw = sentLabel.fittedWidth
-            let sh = sentLabel.fittedHeight
-            let total = 14 + 6 + sw
-            let cy = bodyTop + floor((h - pad - bodyTop - sh) / 2)
-            let sx = floor((w - total) / 2)
-            sentIcon.frame = NSRect(x: sx, y: cy + floor((sh - 14) / 2), width: 14, height: 14)
-            sentLabel.frame = NSRect(x: sx + 14 + 6, y: cy, width: sw, height: sh)
-            return
-        }
 
         let footerH: CGFloat = 24
         let footerY = h - pad - footerH
-        let sendSize = sendBtn.intrinsicContentSize
-        let sendX = w - pad - sendSize.width
-        sendBtn.frame = NSRect(x: sendX, y: footerY + floor((footerH - sendSize.height) / 2),
-                               width: sendSize.width, height: sendSize.height)
-
-        let hintW = hintLabel.fittedWidth
-        let hintH = hintLabel.fittedHeight
-        let hintX = sendX - 10 - hintW
-        hintLabel.frame = NSRect(x: hintX, y: footerY + floor((footerH - hintH) / 2), width: hintW, height: hintH)
-
-        let targetMaxW = max(40, hintX - 6 - pad)
-        let targetW = min(targetMaxW, targetBtn.preferredWidth)
+        var trailing = w - pad
+        for button in [sendBtn, addBtn] {
+            let width = button.preferredWidth(compact: w < 278)
+            button.frame = NSRect(x: trailing - width, y: footerY, width: width, height: footerH)
+            trailing = button.frame.minX - 8
+        }
+        let targetW = min(max(0, trailing - pad), targetBtn.preferredWidth)
         targetBtn.frame = NSRect(x: pad, y: footerY, width: targetW, height: footerH)
 
         let editorH = max(20, footerY - 8 - bodyTop)
@@ -1062,14 +935,23 @@ private final class PageReplyTargetButton: FlippedNSView {
     }
 }
 
-private final class PageReplySendButton: FlippedNSView {
+private final class PageReplyActionButton: FlippedNSView {
     var action: (() -> Void)?
-    private let label = NSTextField(labelWithString: "发送")
+    private let label = NSTextField(labelWithString: "")
+    private let title: String
+    private let shortcut: String
+    private let primary: Bool
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(title: String, shortcut: String, primary: Bool) {
+        self.title = title
+        self.shortcut = shortcut
+        self.primary = primary
+        super.init(frame: .zero)
+        toolTip = (primary ? "添加到会话草稿" : "发送当前引用和会话草稿") + "  " + shortcut
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
         label.font = .systemFont(ofSize: 12, weight: .semibold)
-        label.textColor = NSColor.black.withAlphaComponent(0.85)
+        label.textColor = (primary ? NSColor.black : NSColor.white).withAlphaComponent(0.88)
         label.alignment = .center
         label.configureSingleLine(truncation: .byClipping)
         addSubview(label)
@@ -1081,8 +963,19 @@ private final class PageReplySendButton: FlippedNSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: label.fittedWidth + 24, height: label.fittedHeight + 8)
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        action?()
+        return true
+    }
+
+    func preferredWidth(compact: Bool) -> CGFloat {
+        let text = compact ? title : title + "  " + shortcut
+        if label.stringValue != text { label.stringValue = text }
+        return label.fittedWidth + (compact ? 10 : 16)
     }
 
     override func layout() {
@@ -1094,7 +987,7 @@ private final class PageReplySendButton: FlippedNSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.addPath(WaiPixelArt.windowPath(in: bounds, step: 3, stairs: 1))
-        ctx.setFillColor(WaiNSInk.standby.cgColor)
+        ctx.setFillColor((primary ? WaiNSInk.standby : NSColor.white.withAlphaComponent(0.12)).cgColor)
         ctx.fillPath()
     }
 

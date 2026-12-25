@@ -150,6 +150,15 @@ class RuntimeClientTests(unittest.TestCase):
                     readonly.execute("DELETE FROM stage1_outputs")
                 readonly.close()
 
+    def test_gateway_uses_desktop_environment(self) -> None:
+        import app_server_turn
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch("builtins.open", side_effect=AssertionError):
+            self.assertEqual(app_server_turn.gateway_base(), "")
+            os.environ["WAI_SKYSIGHT_BASE_URL"] = " https://example.org/v1/ "
+            self.assertEqual(app_server_turn.gateway_base(), "https://example.org/v1")
+            app_server_turn.text_only_overrides()
+
     def test_text_only_overrides_strip_foreground_context(self) -> None:
         """纯文本后台模式必须关掉前台默认上下文与工具，并允许调用方覆盖 memories 开关。"""
         import app_server_turn as ast_mod

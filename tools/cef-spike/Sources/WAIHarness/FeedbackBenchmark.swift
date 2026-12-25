@@ -71,8 +71,7 @@ private func measure(_ site: Site, events: Bool, round: Int, frames: Int) async 
                 throw BrowserDriver.Failure(message: "找不到 \(name)")
             }
             if kind == "fill" {
-                _ = try await driver.field(String(id), allowedHosts: nil)
-                return try await driver.fill(String(id), text: text, allowedHosts: nil)
+                return try await fillField(driver, String(id), text: text)
             }
             return try await driver.click(String(id))
         }
@@ -235,9 +234,9 @@ func checkFeedback(origin: String) async -> Bool {
         guard let field = ref(in: try await driver.snapshot(), "Name") else {
             throw BrowserDriver.Failure(message: "缺少输入框")
         }
-        _ = try await driver.perform { try await driver.fill(field, text: "sample", allowedHosts: nil) }
+        _ = try await driver.perform { try await fillField(driver, field, text: "sample") }
         _ = try await driver.perform { try await driver.press("Tab") }
-        _ = try await driver.perform { try await driver.scroll(dy: -800) }
+        _ = try await driver.perform { try await driver.scroll(dy: -800).receipt }
         let filled = try await driver.snapshot()
         try require(tab.loading && filled.contains("sample"), "输入等待了旧资源或填写失败")
         let old = page.document

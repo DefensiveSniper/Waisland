@@ -1204,6 +1204,11 @@ async fn interrupted_fork_snapshot_preserves_explicit_turn_id() {
         },
     );
 
+    // 附件损坏时，主记录中的轮次和中断边界仍应完整复制。
+    let steps = source_path.with_extension("computer");
+    std::fs::create_dir(&steps).unwrap();
+    std::fs::write(steps.join("turn-explicit.steps"), [0xff]).unwrap();
+
     let forked = manager
         .fork_thread(
             ForkSnapshot::Interrupted,
@@ -1217,6 +1222,7 @@ async fn interrupted_fork_snapshot_preserves_explicit_turn_id() {
         .thread
         .rollout_path()
         .expect("forked rollout path should exist");
+    assert!(!forked_path.with_extension("computer").exists());
     let history = RolloutRecorder::get_rollout_history(&forked_path)
         .await
         .expect("read forked rollout history");

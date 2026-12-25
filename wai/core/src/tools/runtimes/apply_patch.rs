@@ -4,9 +4,14 @@
 //! selected turn environment filesystem for both local and remote turns, with
 //! sandboxing enforced by the explicit filesystem sandbox context.
 use crate::exec::is_likely_sandbox_denied;
+use crate::function_tool::FunctionCallError;
 use crate::guardian::GuardianApprovalRequest;
 use crate::guardian::review_approval_request;
+use crate::session::session::Session;
+use crate::session::turn_context::TurnContext;
 use crate::session::turn_context::TurnEnvironment;
+use crate::tools::handlers::island_common::ask_island;
+use crate::tools::handlers::island_policy;
 use crate::tools::hook_names::HookToolName;
 use crate::tools::sandboxing::Approvable;
 use crate::tools::sandboxing::ApprovalCtx;
@@ -20,6 +25,7 @@ use crate::tools::sandboxing::ToolRuntime;
 use crate::tools::sandboxing::with_cached_approval;
 use futures::future::BoxFuture;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 use wai_apply_patch::AppliedPatchDelta;
 use wai_apply_patch::ApplyPatchAction;
@@ -57,6 +63,7 @@ pub struct ApplyPatchRequest {
 #[derive(Default)]
 pub struct ApplyPatchRuntime {
     committed_delta: AppliedPatchDelta,
+    desktop_versions: Option<String>,
 }
 
 #[derive(Debug)]
@@ -68,6 +75,46 @@ pub struct ApplyPatchRuntimeOutput {
 impl ApplyPatchRuntime {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    // 在发起审批前绑定整份补丁的源和目标，版本串只在本次调用内比较。
+    pub(crate) async fn prepare(
+        session: &Arc<Session>,
+        turn: &Arc<TurnContext>,
+        environment: &TurnEnvironment,
+        paths: &[AbsolutePathBuf],
+    ) -> Result<Self, FunctionCallError> {
+        let mut runtime = Self::new();
+        if environment.environment_id == wai_exec_server::LOCAL_ENVIRONMENT_ID
+            && turn.config.island_wrapup.is_none()
+            && island_policy::allowed(turn, "internal_context")
+        {
+            let versions = Self::desktop_check(session, turn, paths)
+                .await
+                .map_err(FunctionCallError::RespondToModel)?;
+            runtime.desktop_versions = Some(versions);
+        }
+        Ok(runtime)
+    }
+
+    async fn desktop_check(
+        session: &Arc<Session>,
+        turn: &Arc<TurnContext>,
+        paths: &[AbsolutePathBuf],
+    ) -> Result<String, String> {
+        let id = format!("file-check-{}", uuid::Uuid::new_v4());
+        let result = ask_island(
+            session,
+            turn,
+            &id,
+            "internal_file_check",
+            &serde_json::json!({ "paths": paths }),
+        )
+        .await?;
+        if result.is_empty() {
+            return Err("无法核对目标文件，请重新确认当前对象。".to_string());
+        }
+        Ok(result)
     }
 
     pub fn committed_delta(&self) -> &AppliedPatchDelta {
@@ -218,8 +265,19 @@ impl ToolRuntime<ApplyPatchRequest, ApplyPatchRuntimeOutput> for ApplyPatchRunti
         &mut self,
         req: &ApplyPatchRequest,
         attempt: &SandboxAttempt<'_>,
-        _ctx: &ToolCtx,
+        ctx: &ToolCtx,
     ) -> Result<ApplyPatchRuntimeOutput, ToolError> {
+        // 自动批准、人工审批和沙箱重试都在真正写盘前核对同一份版本。
+        if let Some(expected) = &self.desktop_versions {
+            let current = Self::desktop_check(&ctx.session, &ctx.turn, &req.file_paths)
+                .await
+                .map_err(ToolError::Rejected)?;
+            if current != *expected {
+                return Err(ToolError::Rejected(
+                    "本次操作期间文件已变化，已停止整份补丁。请重新读取目标和内容。".to_string(),
+                ));
+            }
+        }
         let started_at = Instant::now();
         let fs = req.turn_environment.environment.get_filesystem();
         let sandbox = Self::file_system_sandbox_context_for_attempt(req, attempt);

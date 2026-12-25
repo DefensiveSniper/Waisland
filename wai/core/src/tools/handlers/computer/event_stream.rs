@@ -257,6 +257,7 @@ mod tests {
 
     fn scope_for_tests(session: &str, thread: &str, turn: &str) -> ComputerScope {
         ComputerScope {
+            history: None,
             code_mode_cell: None,
             code_first: false,
             session_id: session.to_string(),

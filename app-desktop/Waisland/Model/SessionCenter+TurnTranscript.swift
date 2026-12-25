@@ -108,12 +108,20 @@ extension SessionCenter {
         }
     }
 
-    /// 交接或收尾时:通知轮还没露出来的回复连同步骤撤掉,其余照 `dropEmptyReply`。
-    func dropHiddenOrEmptyReply(_ chat: ChatSession, _ id: UUID) {
-        if chat.messages.first(where: { $0.id == id })?.pendingNotice == true {
-            chat.transcript.remove(ids: [id])
-        } else {
+    /// 静默时只留工具步骤，截图仍归步骤详情，独立附件须随可见回复展示。
+    func finishReplyVisibility(_ chat: ChatSession, _ id: UUID) {
+        guard let message = chat.messages.first(where: { $0.id == id }), message.pendingNotice else {
             dropEmptyReply(chat, id)
+            return
+        }
+        guard !message.steps.isEmpty else {
+            chat.transcript.remove(ids: [id])
+            return
+        }
+        chat.transcript.updateMessage(id: id) {
+            $0.imagePaths = []
+            $0.pendingNotice = false
+            return true
         }
     }
 

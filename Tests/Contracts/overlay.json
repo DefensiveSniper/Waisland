@@ -1,7 +1,8 @@
 [
   {"kind":"cell","thread":"t","cell":"c","callId":"a","description":null,"source":"run()"},
   {"kind":"nested","thread":"t","cell":"c","callId":"b","tool":"read"},
-  {"kind":"step","thread":"t","cell":"c","action":"click","app":null,"ok":false,"label":null},
+  {"kind":"step","ownerId":"a","stepId":"cu-1","completedAtMs":1000,"thread":"t","cell":"c","action":"click","app":null,"ok":false,"label":null,"durationMs":443,"input":"{\"action\":\"click\",\"element_index\":\"17\"}","output":"missing element","inlineImage":false,"imagePath":null},
+  {"kind":"step","ownerId":"a","stepId":"cu-2","completedAtMs":2000,"thread":"t","cell":"c","action":"get_app_state","app":"RoxyChrome","ok":true,"label":null,"durationMs":842,"input":"{\"action\":\"get_app_state\",\"app\":\"RoxyChrome\",\"disable_diff\":true}","output":"App: RoxyChrome\n[1] Window","inlineImage":true,"imagePath":"/tmp/state.jpg"},
   {"kind":"progress","thread":"t","cell":"c","text":"working"},
   {"kind":"status","thread":"t","text":"ready"},
   {"kind":"cellEnd","thread":"t","cell":"c","ok":true,"output":"done"}

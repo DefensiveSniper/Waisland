@@ -61,7 +61,13 @@ With an email tool connected, Waisland drafts the message on your Mac. Already o
 
 ## Quick Start
 
-Waisland is in **alpha**. Signed releases are not yet available. Build from source and bring your own model provider or compatible gateway. The app UI is currently in Chinese.
+Waisland is in **alpha**. Bring your own model provider or compatible gateway. The app UI is currently in Chinese.
+
+### Install
+
+On an Apple Silicon Mac with macOS 14 or later, download the zip from [Releases](https://github.com/DefensiveSniper/Waisland/releases), unzip it and move `WAI.app` to Applications. If no release is listed yet, build from source with the steps below.
+
+The app is signed with a self-signed certificate and is not notarized by Apple, so macOS blocks the first launch. Open it once, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**. Repeat this for each version you download.
 
 ### Requirements
 
@@ -329,7 +335,7 @@ Everything below goes only to endpoints you configure or pages you open:
 
 The Mac app uses [SwiftPM](Package.swift). For local builds, `WAI_HELPER_PROFILE=release-fast ./build-app.sh` packages the kernel from [Quick Start](#quick-start) into `build/WAI.app` without launching it.
 
-For distribution, build the [Rust kernel](wai/) with `(cd wai && cargo build --release -p wai-app-server)` and run `./build-app.sh` (thin LTO).
+For distribution, build the [Rust kernel](wai/) with `(cd wai && cargo build --release -p wai-app-server)` and run `./build-app.sh` (thin LTO). Pushing a `v1.2.3` tag runs the [release workflow](.github/workflows/release.yml), which builds, signs and publishes the zip.
 
 [Architecture](#architecture) · [Development guidelines](AGENTS.md) · [Contributing](#contributing)
 

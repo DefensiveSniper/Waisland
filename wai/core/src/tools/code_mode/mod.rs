@@ -57,6 +57,13 @@ pub(crate) struct ExecContext {
     pub(super) turn: Arc<TurnContext>,
 }
 
+#[derive(Clone)]
+pub(crate) struct CellInfo {
+    pub(crate) call_id: String,
+    pub(crate) turn_id: String,
+    pub(crate) description: Option<String>,
+}
+
 pub(crate) struct CodeModeService {
     session: Option<Arc<dyn CodeModeSession>>,
     dispatch_broker: Arc<CodeModeDispatchBroker>,
@@ -80,25 +87,14 @@ impl CodeModeService {
         }
     }
 
-    pub(crate) fn register_cell_description(
-        &self,
-        cell_id: &CellId,
-        description: Option<String>,
-    ) {
-        if let Some(description) = description
-            && let Ok(mut map) = self.dispatch_broker.cell_descriptions.lock()
-        {
-            map.insert(cell_id.to_string(), description);
+    fn register_cell(&self, cell_id: &CellId, info: CellInfo) {
+        if let Ok(mut cells) = self.dispatch_broker.cells.lock() {
+            cells.insert(cell_id.to_string(), info);
         }
     }
 
-    pub(crate) fn cell_description(&self, cell_id: &str) -> Option<String> {
-        self.dispatch_broker
-            .cell_descriptions
-            .lock()
-            .ok()?
-            .get(cell_id)
-            .cloned()
+    pub(crate) fn cell_info(&self, cell_id: &str) -> Option<CellInfo> {
+        self.dispatch_broker.cells.lock().ok()?.get(cell_id).cloned()
     }
 
     pub(crate) async fn execute(

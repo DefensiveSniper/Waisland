@@ -69,6 +69,8 @@ mod shot;
 #[cfg(target_os = "macos")]
 mod session_meta;
 mod session_scope;
+pub(crate) use step_history::fork_computer_steps;
+mod step_history;
 #[cfg(target_os = "macos")]
 mod session_store;
 #[cfg(target_os = "macos")]
@@ -122,7 +124,7 @@ pub(crate) fn emit_code_mode_cell_end(
 pub struct ComputerHandler;
 
 /// Flexible element index: the model may send a JSON number or a string.
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, serde::Serialize, Clone)]
 #[serde(untagged)]
 enum FlexIndex {
     Int(i64),
@@ -138,7 +140,7 @@ impl FlexIndex {
     }
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, serde::Serialize, Clone)]
 struct ComputerArgs {
     action: String,
     #[serde(default)]
@@ -214,6 +216,8 @@ struct ComputerArgs {
     /// 模型无法自行置位 —— 闸门的裁决权在用户手里,不在模型的自述里。
     #[serde(skip)]
     approved: bool,
+    #[serde(skip)]
+    in_batch: bool,
     /// `get_app_state` 专用:跳过增量 diff,强制回全树 + 重发该 app 的操作手册。
     #[serde(default)]
     disable_diff: Option<bool>,
@@ -231,6 +235,7 @@ enum ActionResult {
     State {
         tree: String,
         image_url: Option<String>,
+        screenshot: Option<AbsolutePathBuf>,
     },
     /// `batch`: ordered sub-results, rendered as interleaved text + images.
     Multi(Vec<ActionResult>),
@@ -312,7 +317,7 @@ fn create_computer_tool() -> ToolSpec {
 
     ToolSpec::Function(ResponsesApiTool {
         name: "computer".to_string(),
-        description: "Control macOS apps using AX actions and window-targeted input while preserving the user's foreground app and cursor. Background support depends on the target and action. Observe with get_app_state, act using current elements, and verify expected results at decision boundaries. Execution acceptance, event posting, AX changes and screenshot changes are separate evidence. Requires Accessibility; screenshots additionally need Screen Recording.".to_string(),
+        description: "Never use computer to inspect or control WAI’s built-in browser through its window, even inside exec or when a ref is missing. Use browser_* for its tabs, dialogs and overlays. Control macOS apps using AX actions and window-targeted input while preserving the user's foreground app and cursor. Background support depends on the target and action. Observe with get_app_state, act using current elements, and verify expected results at decision boundaries. Execution acceptance, event posting, AX changes and screenshot changes are separate evidence. Requires Accessibility; screenshots additionally need Screen Recording.".to_string(),
         strict: false,
         defer_loading: None,
         parameters: JsonSchema::object(properties, Some(vec!["action".to_string()]), Some(false.into())),
@@ -397,7 +402,7 @@ impl ToolExecutor<ToolInvocation> for ComputerHandler {
 
         let action = args.action.clone();
         let app = args.app.clone().unwrap_or_default();
-        let scope = session_scope::ComputerScope::from_invocation(&session, &turn, &source);
+        let scope = session_scope::ComputerScope::from_invocation(&session, &turn, &source, &call_id).await;
         // 本机应用操作不受工作目录限制，按本轮生效的权限请求单次授权。
         if matches!(
             turn.config.island_lane.as_deref(),
@@ -514,35 +519,20 @@ impl ToolExecutor<ToolInvocation> for ComputerHandler {
             }
             Err(e) => eprintln!("[computer] {action} app={app:?} -> ERROR: {e:?}"),
         }
-        let session_id = session.session_id().to_string();
         Ok(match result? {
             ActionResult::Text(text) => boxed_tool_output(TextToolOutput { text }),
             ActionResult::Done(outcome) => boxed_tool_output(DoneOutput { outcome }),
             ActionResult::Json(value) => boxed_tool_output(JsonOutput { value }),
-            ActionResult::State {
-                tree,
-                image_url: None,
-            } => boxed_tool_output(StateOutput {
-                tree,
-                image_url: None,
-            }),
-            ActionResult::State {
-                tree,
-                image_url: Some(image_url),
-            } => {
-                // 把给模型看的那张截图也推给用户(岛内联渲染),让用户「看见」wai 在看什么。
-                push_state_screenshot(
-                    session.as_ref(),
-                    turn.as_ref(),
-                    &call_id,
-                    &session_id,
-                    &image_url,
-                )
-                .await;
-                boxed_tool_output(StateOutput {
-                    tree,
-                    image_url: Some(image_url),
-                })
+            ActionResult::State { tree, image_url, screenshot } => {
+                if let Some(path) = screenshot {
+                    let item = TurnItem::ImageView(ImageViewItem {
+                        id: format!("{call_id}-screenshot"),
+                        path,
+                    });
+                    session.emit_turn_item_started(&turn, &item).await;
+                    session.emit_turn_item_completed(&turn, item).await;
+                }
+                boxed_tool_output(StateOutput { tree, image_url })
             }
             ActionResult::Multi(items) => boxed_tool_output(MultiToolOutput { items }),
             // 兜底:没有活跃 turn 可提问时 resolve_approval 已转成文本,这里不该再出现。
@@ -589,7 +579,8 @@ async fn resolve_approval(
             let program = session
                 .services
                 .code_mode_service
-                .cell_description(cell)
+                .cell_info(cell)
+                .and_then(|info| info.description)
                 .unwrap_or_else(|| "未提供程序描述".to_string());
             format!("来自 exec 程序「{program}」(本程序内第 {ordinal} 次)\n{}", ask.prompt())
         }
@@ -750,58 +741,27 @@ fn denied_text(ask: &sensitivity::ApprovalAsk) -> String {
     )
 }
 
-/// 把 `get_app_state` 返回给模型的那张截图(set-of-marks 标注的 `data:image/...;base64,` URL)
-/// 也推送给用户:解码落成本地临时文件 → emit `ImageView`,岛据此在聊天里内联渲染。让用户
-/// 「看见」wai 此刻在看的画面(与虚拟光标「看见点哪」互补)。全程 best-effort:任何一步失败
-/// 都静默跳过,绝不影响返回给模型的结果。env `WAI_COMPUTER_PUSH_SCREENSHOTS=0` 关闭。
-async fn push_state_screenshot(
-    session: &crate::session::session::Session,
-    turn: &crate::session::turn_context::TurnContext,
-    call_id: &str,
-    session_id: &str,
-    image_url: &str,
-) {
+/// 聊天与详情共享截图，临时会话只写系统临时目录。
+fn save_state_screenshot(scope: &session_scope::ComputerScope, image_url: &str) -> Option<AbsolutePathBuf> {
     if matches!(
         std::env::var("WAI_COMPUTER_PUSH_SCREENSHOTS").as_deref(),
         Ok("0") | Ok("false")
     ) {
-        return;
+        return None;
     }
-    let Some((bytes, ext)) = decode_image_data_url(image_url) else {
-        return;
+    let (bytes, ext) = decode_image_data_url(image_url)?;
+    let directory = match &scope.history {
+        Some(history) => history.directory().ok()?.to_owned(),
+        None => {
+            let dir = std::env::temp_dir().join("wai-computer-shots");
+            std::fs::create_dir_all(&dir).ok()?;
+            dir
+        }
     };
-    // 仅保留路径安全字符,防御性兜底(call_id/session_id 本就安全)。
-    let safe = |s: &str| -> String {
-        s.chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect()
-    };
-    // 落到系统临时目录下(temp_dir 必为绝对路径 → 可转 AbsolutePathBuf,正是 ImageView 所需)。
-    let Ok(base) = AbsolutePathBuf::from_absolute_path(std::env::temp_dir()) else {
-        return;
-    };
-    let dir = base.join("wai-computer-shots").join(safe(session_id));
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let path = dir.join(format!("{}.{}", safe(call_id), ext));
-    if std::fs::write(&path, &bytes).is_err() {
-        return;
-    }
-    // 复用 send_image 的 ImageView 通道(本地路径,UI 从磁盘读取渲染);id 加后缀避免与本次
-    // 工具调用的函数输出 item 冲突。
-    let item = TurnItem::ImageView(ImageViewItem {
-        id: format!("{call_id}-screenshot"),
-        path,
-    });
-    session.emit_turn_item_started(turn, &item).await;
-    session.emit_turn_item_completed(turn, item).await;
+    let dir = AbsolutePathBuf::from_absolute_path(directory).ok()?;
+    let path = dir.join(format!("{}.{}", uuid::Uuid::new_v4(), ext));
+    std::fs::write(&path, bytes).ok()?;
+    Some(path)
 }
 
 /// 解析 `data:image/<fmt>;base64,<payload>` → (原始字节, 落盘扩展名)。非此形态返回 None。
@@ -1014,7 +974,7 @@ impl ToolOutput for MultiToolOutput {
                 ActionResult::Done(o) => content.push(FunctionCallOutputContentItem::InputText {
                     text: o.render_text(),
                 }),
-                ActionResult::State { tree, image_url } => {
+                ActionResult::State { tree, image_url, .. } => {
                     content.push(FunctionCallOutputContentItem::InputText { text: tree.clone() });
                     if let Some(image_url) = image_url {
                         content.push(FunctionCallOutputContentItem::InputImage {
@@ -1048,7 +1008,7 @@ impl ToolOutput for MultiToolOutput {
             .map(|it| match it {
                 ActionResult::Text(t) => observation_json(t, None, false),
                 ActionResult::Done(o) => o.to_json(),
-                ActionResult::State { tree, image_url } => {
+                ActionResult::State { tree, image_url, .. } => {
                     observation_json(tree, image_url.as_deref(), true)
                 }
                 ActionResult::Json(v) => v.clone(),
@@ -2297,7 +2257,8 @@ mod macos {
             Some(e) => format!("(note: tried to relaunch {app} with accessibility enabled but {e}; use the visual targets / screenshot)"),
         };
         match result {
-            ActionResult::State { tree, image_url } => ActionResult::State {
+            ActionResult::State { tree, image_url, screenshot } => ActionResult::State {
+                screenshot,
                 tree: format!("{tree}\n\n{note}"),
                 image_url,
             },
@@ -3364,6 +3325,7 @@ mod macos {
             "Zoomed region ({px0:.0},{py0:.0})–({px1:.0},{py1:.0}) of the last screenshot, shown at higher resolution. Element indices and click x,y still refer to the ORIGINAL get_app_state screenshot, not this zoom."
         );
         Ok(ActionResult::State {
+            screenshot: None,
             tree,
             image_url: Some(image_url),
         })
@@ -3631,7 +3593,9 @@ mod macos {
                 )));
                 break;
             }
-            match run_serialized(step.clone(), scope.clone()) {
+            let mut child = step.clone();
+            child.in_batch = true;
+            match run_serialized(child, scope.clone()) {
                 Ok(ActionResult::Text(t)) => {
                     eprintln!(
                         "[computer]   batch {n}/{total} {} -> {}",
@@ -3653,13 +3617,14 @@ mod macos {
                     o.message = format!("step {n} ({}): {}", step.action, o.message);
                     out.push(ActionResult::Done(o))
                 }
-                Ok(ActionResult::State { tree, image_url }) => {
+                Ok(ActionResult::State { tree, image_url, screenshot }) => {
                     eprintln!(
                         "[computer]   batch {n}/{total} {} -> state ({} chars)",
                         step.action,
                         tree.len()
                     );
                     out.push(ActionResult::State {
+                        screenshot,
                         tree: format!("step {n} ({}):\n{tree}", step.action),
                         image_url,
                     })
@@ -4250,8 +4215,12 @@ mod macos {
         timing::reset();
         // 会话保活:工具活跃期间阻止显示器空闲睡眠(熄屏→锁屏会打断长任务),空闲后自动释放。
         super::keep_awake::touch();
-        let result = dispatch(&args, &scope);
-        observe(&scope, &args, &result, started.elapsed().as_millis() as u64);
+        let mut result = dispatch(&args, &scope);
+        let duration_ms = started.elapsed().as_millis() as u64;
+        if let Ok(ActionResult::State { image_url: Some(url), screenshot, .. }) = &mut result {
+            *screenshot = super::save_state_screenshot(&scope, url);
+        }
+        observe(&scope, &args, &result, duration_ms);
         result
     }
 
@@ -4262,16 +4231,15 @@ mod macos {
         }
     }
 
-    /// observe 钩子:动作完成后统一写事件流与会话元数据,全部 best-effort,绝不影响动作
-    /// 结果。只记录会改变状态的动作与 get_app_state(纯读缓存的 find/inspect/zoom 等不记,
-    /// 见 `event_stream::event_type`)。
+    /// 变更动作与状态读取写入事件日志，放大截图只展示步骤。
     fn observe(
         scope: &ComputerScope,
         args: &ComputerArgs,
         result: &Result<ActionResult, String>,
         duration_ms: u64,
     ) {
-        if event_stream::event_type(&args.action).is_none() {
+        let logged = event_stream::event_type(&args.action).is_some();
+        if !logged && args.action != "zoom" {
             return;
         }
         let (ok, summary) = match result {
@@ -4305,6 +4273,25 @@ mod macos {
                 .flatten()
             })
             .unzip();
+        // 状态日志只存摘要，详情需要保留树的换行和实际返回的截图。
+        let (output, image_path) = match result {
+            Ok(ActionResult::State { tree, screenshot, .. }) => {
+                (tree.as_str(), screenshot.as_ref().and_then(|p| p.as_path().to_str()))
+            }
+            _ => (summary.as_str(), None),
+        };
+        cursor_sink::emit_step(
+            sink_ctx(scope, &app, pid),
+            args,
+            ok,
+            label.as_deref(),
+            duration_ms,
+            output,
+            image_path,
+        );
+        if !logged {
+            return;
+        }
         // 动作参数摘要:足够复盘定位,文本类截 80 字符。凭证原文先换回占位符(这份落盘不经 send_event)。
         let shown = |t: &str| {
             let clean = crate::tools::credential_vault::scrub_text(&scope.thread_id, t);
@@ -4329,7 +4316,6 @@ mod macos {
             "get_app_state" => args.app.clone(),
             _ => None,
         };
-        let step_label = label.clone(); // record 会取走 label,处理过程上报另留一份
         event_stream::record(
             scope,
             &args.action,
@@ -4353,15 +4339,6 @@ mod macos {
             ok,
             &summary,
             duration_ms,
-        );
-        // 处理过程上报:内置 computer 工具不产生 app-server thread item(那是给客户端注册的
-        // 动态工具用的),CU 动作此前在岛上完全不可见。这里借已有的旁路补一步,状态取本次
-        // 真实成败,标签取动作命中的元素——比事后猜测准。
-        cursor_sink::emit_step(
-            sink_ctx(scope, &app, pid),
-            &args.action,
-            ok,
-            step_label.as_deref(),
         );
         session_meta::on_action(
             scope,
@@ -4422,6 +4399,7 @@ mod macos {
             window: bound_window_id(scope),
             frame: with_snapshot(scope, |s| s.window_frame).ok().flatten(),
             cell: scope.code_mode_cell.as_deref(),
+            history: scope.history.as_ref(),
         }
     }
 
@@ -4702,6 +4680,7 @@ mod macos {
                 session_id: "live-localcoord".into(),
                 thread_id: "live-localcoord".into(),
                 turn_id: "live-localcoord".into(),
+                history: None,
                 code_mode_cell: None,
                 code_first: false,
             };
@@ -4810,6 +4789,7 @@ mod macos {
                 session_id: "s".to_string(),
                 thread_id: "t".to_string(),
                 turn_id: "turn".to_string(),
+                history: None,
                 code_mode_cell: cell.map(str::to_string),
                 code_first,
             }

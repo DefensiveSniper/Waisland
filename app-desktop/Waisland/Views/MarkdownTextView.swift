@@ -679,6 +679,7 @@ final class SelectableMarkdownTextView: NSTextView {
     }
     /// 选中文字后「回复」交给的界面;nil 时不弹回复按钮(见 SelectionReplyPopup)
     weak var quoteReplyTarget: SurfaceState?
+    private var quotedRanges: [NSValue]?
     /// 任一会话正文正在拖选:会话区据此暂停流式贴底跟随 —— 否则内容在指针下被推走,
     /// 选区会一路扩到别的行。
     static private(set) var isAnySelectionDragActive = false
@@ -886,12 +887,20 @@ final class SelectableMarkdownTextView: NSTextView {
         return storage.attributedSubstring(from: range).string
     }
 
-    /// 每条回复各是一个 NSTextView:焦点移走(点了别的消息、输入框、或岛收起)时
-    /// 系统会保留旧选区并照常画出来,看上去像「怎么点都取消不掉」。失焦即收起选区。
+    /// 注释框接走键盘焦点时保留原文高亮，结束时只收起这一处选区。
+    func keepSelection(for reply: PageReply) {
+        quotedRanges = selectedRanges
+        reply.clearsDocumentSelection = { [weak self] in
+            guard let self else { return }
+            if self.selectedRanges == self.quotedRanges { self.collapseSelection() }
+            self.quotedRanges = nil
+        }
+    }
+
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
-            collapseSelection()
+            if quotedRanges != selectedRanges { collapseSelection() }
             SelectionReplyPopup.shared.hide(ifOwnedBy: self)
         }
         return resigned
@@ -1591,8 +1600,8 @@ extension SelectableMarkdownTextView: TextMenuProviding {
         let selectAll = DeskMenuItem(title: "全选", icon: "selection.pin.in.out") { [weak self] in self?.selectAll(nil) }
         if selectedRange().length > 0 {
             var items: [DeskMenuItem] = []
-            if quoteReplyTarget != nil {
-                items.append(DeskMenuItem(title: "回复", icon: "arrowshape.turn.up.left") { [weak self] in
+            if availableQuoteTranscript != nil {
+                items.append(DeskMenuItem(title: "引用", icon: "arrowshape.turn.up.left") { [weak self] in
                     SelectionReplyPopup.shared.reply(from: self)
                 })
             }

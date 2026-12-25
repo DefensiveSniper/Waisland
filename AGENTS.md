@@ -105,11 +105,18 @@ Use plain words, and write in clear, understandable full sentences. Do not use a
 
 - 可复用的、长期调用的测试、fixture、工具脚本应放在repo内合适位置并纳入维护。根目录下的 `tools/` 是用于存放开发过程中的可复用测试工具的，并不是开发目标的工具。
 
+- **增量测试优先**。新功能、Bug 修复和重构都按改动影响范围选择测试。
+  - 开发时先跑直接相关的最小用例，修复 Bug 时优先用能复现问题的用例验证。
+  - 改动稳定后，集中跑一轮受影响模块及上下游的回归测试。跨模块重构、公共接口或协议变更须覆盖调用方和被调用方。
+  - 影响范围难以界定、定向测试不足以覆盖风险，或开发者明确要求时，再跑全量测试。
+  - 复用增量构建缓存，合并同一目标的测试，避免重复排队编译和链接。仅在验证需要或开发者要求时打包。
+  - Swift 定向测试用 `swift test --filter '<测试类或方法>'`。
+
 - 离屏 UI 自检只出改动对应的那几张图：`WAI_SNAPSHOT_ONLY=<产物名>`（逗号分隔，前缀命中，
   设置页为 `settings-<分区>`）配合 `WAI_SNAPSHOT_DIR` 使用；不带该变量才是全量。
 
 - Rust 内核日常本地开发、单测与打包优先使用 `release-fast` 档（定义在 `wai/Cargo.toml`，关闭跨 crate LTO 并开启 16 核并行与增量编译，复用 `wai/target/release-fast/` 缓存，避免重新生成庞大的 `wai/target/debug/`）：
-  - 跑单测：`(cd wai && cargo test --profile release-fast -p <crate>)`
+  - 定向单测用 `(cd wai && cargo test --profile release-fast -p <crate> --lib -- <模块或用例过滤串> ...)`，集成测试用 `--test <测试目标>` 替换 `--lib`。
   - 增量编内核并打包：`(cd wai && cargo build --profile release-fast -p wai-app-server) && WAI_HELPER_PROFILE=release-fast ./build-app.sh`
   - 正式分发打包时仍用默认 `./build-app.sh`（走 `release` 档的 `thin LTO`）。
 
@@ -133,6 +140,6 @@ Use plain words, and write in clear, understandable full sentences. Do not use a
 
 ### 常用开发指令
 
-- 内置浏览器回归测试复用 [`tools/browser-bench/`](tools/browser-bench/README.md)，覆盖 11 个工具、30 个场景。真实模型测试默认读取 `~/.config/wai-browser-bench/gateway.json`，网关配置和测试报告保存在仓库外。
+- 内置浏览器回归测试复用 [`tools/browser-bench/`](tools/browser-bench/README.md)，覆盖 13 个工具、33 个场景。真实模型测试默认读取 `~/.config/wai-browser-bench/gateway.json`，网关配置和测试报告保存在仓库外。
 
 - 运行 [`./app-ios/renew-signing.sh`](app-ios/renew-signing.sh) 为 iPhone 和 Apple Watch 无线续签并安装（免费签名有效期 7 天）。加 `--status` 查看状态，`--install-schedule` 启用自动续签，`--uninstall-schedule` 停用。
